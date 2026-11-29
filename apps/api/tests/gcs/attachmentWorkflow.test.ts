@@ -8,6 +8,7 @@ import {
     type UserRole,
 } from "@workflow/contracts";
 import { createTestDatabase } from "../helpers/testDatabase";
+import { loadTestEnvironment } from "../helpers/testEnvironment";
 import { AttachmentCleanupWorker } from "../../src/Applications/Requests/AttachmentCleanupWorker";
 import { AttachmentService } from "../../src/Applications/Requests/AttachmentService";
 import { RequestService } from "../../src/Applications/Requests/RequestService";
@@ -243,6 +244,7 @@ describe.runIf(hasTestBucket)("Live GCS Attachment Workflows and Recovery (GCS-I
 
     beforeAll(async () =>
     {
+        loadTestEnvironment();
         database = createTestDatabase();
         observer = createTestDatabase();
         db = database.connection;
