@@ -242,4 +242,160 @@ describe("RequestAccessPolicy", () =>
             ),
         ).toThrowError(expect.objectContaining<Partial<RequestError>>({ code: "INVALID_REQUEST_TRANSITION" }));
     });
+
+    it("ACC-UT-03 denies unrelated reviewers and owner-delegates from inheriting another user's delegation", () =>
+    {
+        const unrelatedReviewer = makeActor("10000000-0000-4000-8000-000000000099", ["REVIEWER"]);
+        const ownerWithReviewerRole = makeActor(OWNER_ID, ["REQUESTER", "REVIEWER"]);
+        const activeDelegate = makeActor(DELEGATE_ID, ["REVIEWER"]);
+        const originalReviewer = makeActor(REVIEWER_WAITING_ID, ["REVIEWER"]);
+
+        const context = makeRequestContext({
+            status: "PENDING",
+            currentApprovers: [
+                {
+                    reviewerId: REVIEWER_WAITING_ID,
+                    status: "ACTIONABLE",
+                    delegation: {
+                        delegateId: DELEGATE_ID,
+                        expiresAt: new Date(NOW.getTime() + 60_000),
+                        revokedAt: null,
+                    },
+                },
+                {
+                    reviewerId: REVIEWER_ACTIONABLE_ID,
+                    status: "WAITING",
+                    delegation: {
+                        delegateId: OWNER_ID,
+                        expiresAt: new Date(NOW.getTime() + 60_000),
+                        revokedAt: null,
+                    },
+                },
+            ],
+        });
+
+        expect(RequestAccessPolicy.CanReadCurrentRequest(unrelatedReviewer, context)).toBe(false);
+        expect(RequestAccessPolicy.CanPostComment(unrelatedReviewer, context)).toBe(false);
+        expect(
+            RequestAccessPolicy.CanDownloadAttachment(unrelatedReviewer, context, {
+                revisionId: SUBMITTED_REVISION_ID,
+                submittedAt: NOW,
+            }),
+        ).toBe(false);
+
+        expect(RequestAccessPolicy.CanReadCurrentRequest(activeDelegate, context)).toBe(true);
+        expect(RequestAccessPolicy.CanPostComment(activeDelegate, context)).toBe(true);
+        expect(RequestAccessPolicy.CanReadCurrentRequest(originalReviewer, context)).toBe(true);
+        expect(RequestAccessPolicy.CanPostComment(originalReviewer, context)).toBe(true);
+
+        // Owner cannot gain reviewer-slot access via delegation even if they hold REVIEWER role
+        expect(RequestAccessPolicy.CanReadCurrentRequest(ownerWithReviewerRole, context)).toBe(true);
+        const ownerWithoutRequester = makeActor(OWNER_ID, ["REVIEWER"]);
+        expect(RequestAccessPolicy.CanPostComment(ownerWithoutRequester, context)).toBe(false);
+    });
+
+    it("ACC-UT-04 denies future, expired, revoked, inactive, and non-REVIEWER delegations", () =>
+    {
+        const activeDelegate = makeActor(DELEGATE_ID, ["REVIEWER"]);
+        const delegateWithoutReviewerRole = makeActor(DELEGATE_ID, ["REQUESTER"]);
+        const inactiveDelegate = makeActor(DELEGATE_ID, ["REVIEWER"], false);
+
+        const futureContext = makeRequestContext({
+            status: "PENDING",
+            currentApprovers: [
+                {
+                    reviewerId: REVIEWER_WAITING_ID,
+                    status: "ACTIONABLE",
+                    delegation: {
+                        delegateId: DELEGATE_ID,
+                        startsAt: new Date(NOW.getTime() + 1_000),
+                        expiresAt: new Date(NOW.getTime() + 60_000),
+                        revokedAt: null,
+                    },
+                },
+            ],
+        });
+        expect(RequestAccessPolicy.CanReadCurrentRequest(activeDelegate, futureContext)).toBe(false);
+        expect(RequestAccessPolicy.CanPostComment(activeDelegate, futureContext)).toBe(false);
+
+        const expiredContext = makeRequestContext({
+            status: "PENDING",
+            currentApprovers: [
+                {
+                    reviewerId: REVIEWER_WAITING_ID,
+                    status: "ACTIONABLE",
+                    delegation: {
+                        delegateId: DELEGATE_ID,
+                        startsAt: new Date(NOW.getTime() - 60_000),
+                        expiresAt: NOW,
+                        revokedAt: null,
+                    },
+                },
+            ],
+        });
+        expect(RequestAccessPolicy.CanReadCurrentRequest(activeDelegate, expiredContext)).toBe(false);
+
+        const revokedContext = makeRequestContext({
+            status: "PENDING",
+            currentApprovers: [
+                {
+                    reviewerId: REVIEWER_WAITING_ID,
+                    status: "ACTIONABLE",
+                    delegation: {
+                        delegateId: DELEGATE_ID,
+                        startsAt: new Date(NOW.getTime() - 60_000),
+                        expiresAt: new Date(NOW.getTime() + 60_000),
+                        revokedAt: NOW,
+                    },
+                },
+            ],
+        });
+        expect(RequestAccessPolicy.CanReadCurrentRequest(activeDelegate, revokedContext)).toBe(false);
+
+        const validContext = makeRequestContext({ status: "PENDING" });
+        expect(RequestAccessPolicy.CanReadCurrentRequest(delegateWithoutReviewerRole, validContext)).toBe(false);
+        expect(RequestAccessPolicy.CanPostComment(delegateWithoutReviewerRole, validContext)).toBe(false);
+        expect(RequestAccessPolicy.CanReadCurrentRequest(inactiveDelegate, validContext)).toBe(false);
+        expect(RequestAccessPolicy.CanPostComment(inactiveDelegate, validContext)).toBe(false);
+    });
+
+    it("ACC-UT-05 denies previous-cycle, decided-slot, and reassigned-slot delegates", () =>
+    {
+        const activeDelegate = makeActor(DELEGATE_ID, ["REVIEWER"]);
+        const nonActionableStatuses = ["APPROVED", "REJECTED", "RETURNED", "CANCELLED"] as const;
+
+        for (const slotStatus of nonActionableStatuses)
+        {
+            const context = makeRequestContext({
+                status: "PENDING",
+                currentApprovers: [
+                    {
+                        reviewerId: REVIEWER_WAITING_ID,
+                        status: slotStatus,
+                        delegation: {
+                            delegateId: DELEGATE_ID,
+                            expiresAt: new Date(NOW.getTime() + 60_000),
+                            revokedAt: null,
+                        },
+                    },
+                ],
+            });
+            expect(RequestAccessPolicy.CanReadCurrentRequest(activeDelegate, context)).toBe(false);
+            expect(RequestAccessPolicy.CanPostComment(activeDelegate, context)).toBe(false);
+        }
+
+        // Previous-cycle / reassigned slot no longer present in currentApprovers
+        const reassignedContext = makeRequestContext({
+            status: "PENDING",
+            currentApprovers: [
+                {
+                    reviewerId: REVIEWER_ACTIONABLE_ID,
+                    status: "ACTIONABLE",
+                    delegation: null,
+                },
+            ],
+        });
+        expect(RequestAccessPolicy.CanReadCurrentRequest(activeDelegate, reassignedContext)).toBe(false);
+        expect(RequestAccessPolicy.CanPostComment(activeDelegate, reassignedContext)).toBe(false);
+    });
 });

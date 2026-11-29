@@ -15,7 +15,6 @@ export interface IRequestApproverContext
     reviewerId: string;
     status: "WAITING" | "ACTIONABLE" | "APPROVED" | "REJECTED" | "RETURNED" | "CANCELLED";
     delegation?: IDelegationContext | null;
-    delegationValid?: boolean;
 }
 
 export interface IRequestAccessContext
@@ -95,10 +94,6 @@ function isCurrentAssignedReviewer(actor: IActor, requestContext: IRequestAccess
             return false;
         }
         if (slot.reviewerId === actor.account.id)
-        {
-            return true;
-        }
-        if (slot.delegationValid === true)
         {
             return true;
         }
