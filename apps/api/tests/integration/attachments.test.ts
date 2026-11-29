@@ -1024,4 +1024,68 @@ describe("Attachments HTTP API", () =>
         );
         await expectHttpError(downloadAfter, 404);
     });
+
+    it("ATT-API-RO-01..03 preserves working attachment list and download for read-only owner while forbidding upload and delete", async () =>
+    {
+        const fx = createAttachmentsFixture();
+        const ownerToken = await fx.login(fx.identity.account.email);
+        const payload = pdfBytes("read-only-owner");
+
+        const upload = await fx.app.handle(
+            new Request(`http://localhost/api/v1/requests/${fx.requestId}/attachments`, {
+                method: "POST",
+                headers: { authorization: `Bearer ${ownerToken}` },
+                body: makeUploadForm({ bytes: payload, name: "draft-evidence.pdf", type: "application/pdf" }),
+            }),
+        );
+        expect(upload.status).toBe(201);
+        const created = attachmentSchema.parse(await upload.json());
+
+        // Remove REQUESTER role from the active owner account.
+        fx.identity.identities.set(fx.identity.account.id, { roles: ["REVIEWER"], department: null });
+
+        // ATT-API-RO-01: Read-only owner can list working attachments (both unscoped and revisionId-scoped).
+        const listAll = await fx.app.handle(
+            new Request(`http://localhost/api/v1/requests/${fx.requestId}/attachments`, {
+                headers: { authorization: `Bearer ${ownerToken}` },
+            }),
+        );
+        expect(listAll.status).toBe(200);
+        expect(attachmentSchema.array().parse(await listAll.json()).map((item) => item.id)).toEqual([created.id]);
+
+        const listWorking = await fx.app.handle(
+            new Request(`http://localhost/api/v1/requests/${fx.requestId}/attachments?revisionId=${fx.workingRevisionId}`, {
+                headers: { authorization: `Bearer ${ownerToken}` },
+            }),
+        );
+        expect(listWorking.status).toBe(200);
+        expect(attachmentSchema.array().parse(await listWorking.json()).map((item) => item.id)).toEqual([created.id]);
+
+        // ATT-API-RO-02: Same owner can download known working attachment.
+        const download = await fx.app.handle(
+            new Request(`http://localhost/api/v1/attachments/${created.id}/download`, {
+                headers: { authorization: `Bearer ${ownerToken}` },
+            }),
+        );
+        expect(download.status).toBe(200);
+        expect(new Uint8Array(await download.arrayBuffer())).toEqual(payload);
+
+        // ATT-API-RO-03: Upload and delete return 403 FORBIDDEN.
+        const forbiddenUpload = await fx.app.handle(
+            new Request(`http://localhost/api/v1/requests/${fx.requestId}/attachments`, {
+                method: "POST",
+                headers: { authorization: `Bearer ${ownerToken}` },
+                body: makeUploadForm({ bytes: pdfBytes("blocked"), name: "blocked.pdf", type: "application/pdf" }),
+            }),
+        );
+        await expectHttpError(forbiddenUpload, 403);
+
+        const forbiddenDelete = await fx.app.handle(
+            new Request(`http://localhost/api/v1/requests/${fx.requestId}/attachments/${created.id}`, {
+                method: "DELETE",
+                headers: { authorization: `Bearer ${ownerToken}` },
+            }),
+        );
+        await expectHttpError(forbiddenDelete, 403);
+    });
 });

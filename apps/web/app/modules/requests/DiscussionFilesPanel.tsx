@@ -94,7 +94,9 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
         && user.roles.includes("REVIEWER")
         && detail.status === "PENDING",
     );
-    const canEditWorking = isRequesterOwner && (detail.status === "DRAFT" || detail.status === "RETURNED") && detail.workingRevision !== null;
+    const hasWorkingRevision = (detail.status === "DRAFT" || detail.status === "RETURNED") && detail.workingRevision !== null;
+    const canViewWorking = isOwnerAccount && hasWorkingRevision;
+    const canEditWorking = isRequesterOwner && hasWorkingRevision;
     const workingRevisionId = detail.workingRevision?.id ?? null;
     const hasSubmittedRevisions = detail.submittedRevision !== null || detail.revisionNumber !== null;
 
@@ -166,7 +168,7 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
     const workingRequestScope = `${sessionScope}:${workingRevisionId ?? ""}:${workingAttempt}`;
     useEffect(() =>
     {
-        if (!signedIn || !canEditWorking || !workingRevisionId)
+        if (!signedIn || !canViewWorking || !workingRevisionId)
         {
             return;
         }
@@ -196,7 +198,7 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
                 }
             });
         return () => controller.abort();
-    }, [signedIn, canEditWorking, detail.id, workingRevisionId, generation, sessionScope, workingRequestScope]);
+    }, [signedIn, canViewWorking, detail.id, workingRevisionId, generation, sessionScope, workingRequestScope]);
 
     const revisionsRequestScope = `${sessionScope}:${detail.submittedRevision?.id ?? ""}:${detail.revisionNumber ?? ""}:${revisionPage}:${revisionAttempt}`;
     useEffect(() =>
@@ -569,13 +571,13 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
         <section aria-label="Files" className="space-y-6 border-t pt-6">
             <h2 className="text-lg font-semibold">Files</h2>
 
-            {canEditWorking && <WorkingAttachmentsUploader
+            {canViewWorking && <WorkingAttachmentsUploader
                 requestId={detail.id}
                 workingRevisionId={workingRevisionId}
                 attachments={workingAttachments}
                 loading={!currentWorking?.data && !workingListError}
                 loadError={workingListError ? (workingListError.requestId ? `${workingListError.message} Request ID: ${workingListError.requestId}` : workingListError.message) : ""}
-                canEdit={true}
+                canEdit={canEditWorking}
                 heading="Working Revision Files"
                 onUploaded={handleWorkingUploaded}
                 onDeleted={handleWorkingDeleted}
@@ -583,7 +585,7 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
                 onReload={workingListError?.terminal ? undefined : () => setWorkingAttempt((value) => value + 1)}
             />}
 
-            {(!canEditWorking || hasSubmittedRevisions) && <section aria-label="Submitted Revision Evidence" className="space-y-3">
+            {(!canViewWorking || hasSubmittedRevisions) && <section aria-label="Submitted Revision Evidence" className="space-y-3">
                 <h3 className="text-base font-semibold">Submitted Revision Evidence</h3>
                 {downloadError && <div role="alert" className="flex items-start gap-2 rounded-md border border-destructive/60 bg-destructive/5 p-3 text-sm text-destructive">
                     <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />

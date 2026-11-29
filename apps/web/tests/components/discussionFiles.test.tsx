@@ -799,3 +799,53 @@ test("CMT-UI-08 removes comment compose controls immediately when account or rol
     expect(await screen.findByText("Visible comment")).toBeVisible();
     expect(screen.queryByLabelText("Add a comment")).not.toBeInTheDocument();
 });
+
+test("ATT-UI-RO-01 read-only owner without REQUESTER role sees working attachments with download controls and no mutation controls", async () =>
+{
+    session.user = { id: ownerId, displayName: "Read-Only Owner", roles: ["REVIEWER"] };
+    const workingFile = makeAttachment(1, workingRevId, "ro-working-file.pdf");
+    const submittedFile = makeAttachment(2, submittedRevId, "ro-submitted-file.pdf");
+
+    vi.spyOn(requestApi, "listComments").mockResolvedValue({ items: [], pagination: makePage(0) });
+    vi.spyOn(requestApi, "revisions").mockResolvedValue({ items: [makeRevisionMeta(1, submittedRevId)], pagination: makePage(1) });
+    const listSpy = vi.spyOn(requestApi, "listAttachments").mockImplementation(async (_id, query) =>
+    {
+        if (query?.revisionId === workingRevId)
+        {
+            return { items: [workingFile], pagination: makePage(1) };
+        }
+        return { items: [submittedFile], pagination: makePage(1) };
+    });
+
+    // DRAFT request: working files visible read-only, no submitted section noise.
+    const view = renderTabs(baseDetail, `/requests/${requestId}?tab=discussion`);
+    expect(await screen.findByText("ro-working-file.pdf")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Download" })).toBeEnabled();
+    expect(screen.queryByLabelText("Attach supporting file")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Delete/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Submitted Revision Evidence" })).not.toBeInTheDocument();
+    expect(listSpy).toHaveBeenCalledWith(requestId, { revisionId: workingRevId, pageNumber: 1, pageSize: 100 }, expect.any(AbortSignal), currentGeneration());
+
+    // RETURNED request: both working files (read-only) and submitted evidence (read-only) visible.
+    const returnedDetail: RequestDetail = {
+        ...baseDetail,
+        status: "RETURNED",
+        revisionNumber: 1,
+        workingRevision: { ...baseDetail.workingRevision!, revisionNumber: 2 },
+        submittedRevision: { id: submittedRevId, revisionNumber: 1, formDefinitionVersionId: versionId, fields: {}, lineItems: [], amount: null, currency: null, submittedAt: "2026-11-06T09:00:00Z", submittedBy: ownerId },
+        availableActions: [],
+    };
+    view.rerender(
+        <MemoryRouter initialEntries={[`/requests/${requestId}?tab=discussion`]}>
+            <Routes>
+                <Route path="/requests/:id" element={<RequestDetailTabs detail={returnedDetail} definition={definition} />} />
+            </Routes>
+        </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("ro-working-file.pdf")).toBeVisible();
+    expect(await screen.findByText("ro-submitted-file.pdf")).toBeVisible();
+    expect(screen.getAllByRole("button", { name: "Download" })).toHaveLength(2);
+    expect(screen.queryByLabelText("Attach supporting file")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Delete/i })).not.toBeInTheDocument();
+});

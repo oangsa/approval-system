@@ -699,3 +699,54 @@ test("ATT-PG-08 direct SQL INSERT into attachments with R1.id and R2.working_rev
         "23503",
     );
 });
+
+test("ATT-PG-RO-01 removing REQUESTER role preserves working attachment metadata, list visibility, and download while forbidding mutations", async () =>
+{
+    const fx = await seedAttachmentFixture(false);
+    const workingRevisionId = fx.draft.workingRevision!.id;
+    const payload = pdfBytes("pg-read-only-owner");
+
+    const upload = await fx.http.upload(
+        fx.draft.id,
+        fx.owner.actor,
+        { bytes: payload, name: "owner-draft.pdf", type: "application/pdf" },
+        workingRevisionId,
+    );
+    expect(upload.status).toBe(201);
+    const created = attachmentSchema.parse(await upload.json());
+
+    // Remove REQUESTER role in PostgreSQL while keeping the owner account active.
+    await db.delete(userRoles).where(eq(userRoles.userId, fx.owner.id));
+    await db.insert(userRoles).values({ userId: fx.owner.id, roleCode: "REVIEWER" });
+
+    // Metadata remains intact in PostgreSQL.
+    const metadataRows = await observer.connection
+        .select()
+        .from(attachments)
+        .where(eq(attachments.id, created.id));
+    expect(metadataRows).toHaveLength(1);
+
+    // Owner can list working attachments and download the binary.
+    const listRes = await fx.http.get(
+        `/requests/${fx.draft.id}/attachments?revisionId=${workingRevisionId}`,
+        fx.owner.actor,
+    );
+    expect(listRes.status).toBe(200);
+    expect(z.array(attachmentSchema).parse(await listRes.json()).map((item) => item.id)).toEqual([created.id]);
+
+    const dlRes = await fx.http.get(`/attachments/${created.id}/download`, fx.owner.actor);
+    expect(dlRes.status).toBe(200);
+    expect(sha256Hex(new Uint8Array(await dlRes.arrayBuffer()))).toBe(sha256Hex(payload));
+
+    // Upload and delete mutations are forbidden (403 FORBIDDEN).
+    const postRes = await fx.http.upload(
+        fx.draft.id,
+        fx.owner.actor,
+        { bytes: pdfBytes("denied"), name: "denied.pdf", type: "application/pdf" },
+        workingRevisionId,
+    );
+    await expectHttpError(postRes, 403);
+
+    const delRes = await fx.http.delete(fx.draft.id, created.id, fx.owner.actor);
+    await expectHttpError(delRes, 403);
+});

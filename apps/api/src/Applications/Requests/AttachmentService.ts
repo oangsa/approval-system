@@ -74,9 +74,7 @@ export class AttachmentService
             }
 
             RequestAccessPolicy.AssertCanReadCurrentRequest(currentActor, context);
-            const includeWorkingRevision =
-                currentActor.account.id === context.requesterId
-                && currentActor.roles.includes("REQUESTER");
+            const includeWorkingRevision = RequestAccessPolicy.CanReadWorkingAttachments(currentActor, context);
 
             return repository.ListByRequest(normalizedRequestId, normalizedQuery, includeWorkingRevision);
         });

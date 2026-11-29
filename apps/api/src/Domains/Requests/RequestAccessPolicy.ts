@@ -193,6 +193,11 @@ export class RequestAccessPolicy
         }
     }
 
+    public static CanReadWorkingAttachments(actor: IActor, requestContext: IRequestAccessContext): boolean
+    {
+        return isActiveOwner(actor, requestContext);
+    }
+
     public static CanDownloadAttachment(
         actor: IActor,
         requestContext: IRequestAccessContext,
@@ -209,7 +214,7 @@ export class RequestAccessPolicy
         }
         if (attachmentRevisionContext.submittedAt === null)
         {
-            return isActiveOwner(actor, requestContext);
+            return RequestAccessPolicy.CanReadWorkingAttachments(actor, requestContext);
         }
         return true;
     }
@@ -225,53 +230,5 @@ export class RequestAccessPolicy
         {
             throw new RequestError("NOT_FOUND");
         }
-    }
-
-    public CanReadCurrentRequest(actor: IActor, requestContext: IRequestAccessContext): boolean
-    {
-        return RequestAccessPolicy.CanReadCurrentRequest(actor, requestContext);
-    }
-
-    public AssertCanReadCurrentRequest(actor: IActor, requestContext: IRequestAccessContext): void
-    {
-        RequestAccessPolicy.AssertCanReadCurrentRequest(actor, requestContext);
-    }
-
-    public CanPostComment(actor: IActor, requestContext: IRequestAccessContext): boolean
-    {
-        return RequestAccessPolicy.CanPostComment(actor, requestContext);
-    }
-
-    public AssertCanPostComment(actor: IActor, requestContext: IRequestAccessContext): void
-    {
-        RequestAccessPolicy.AssertCanPostComment(actor, requestContext);
-    }
-
-    public CanMutateWorkingAttachment(actor: IActor, requestContext: IRequestAccessContext): boolean
-    {
-        return RequestAccessPolicy.CanMutateWorkingAttachment(actor, requestContext);
-    }
-
-    public AssertCanMutateWorkingAttachment(actor: IActor, requestContext: IRequestAccessContext): void
-    {
-        RequestAccessPolicy.AssertCanMutateWorkingAttachment(actor, requestContext);
-    }
-
-    public CanDownloadAttachment(
-        actor: IActor,
-        requestContext: IRequestAccessContext,
-        attachmentRevisionContext: IAttachmentRevisionContext,
-    ): boolean
-    {
-        return RequestAccessPolicy.CanDownloadAttachment(actor, requestContext, attachmentRevisionContext);
-    }
-
-    public AssertCanDownloadAttachment(
-        actor: IActor,
-        requestContext: IRequestAccessContext,
-        attachmentRevisionContext: IAttachmentRevisionContext,
-    ): void
-    {
-        RequestAccessPolicy.AssertCanDownloadAttachment(actor, requestContext, attachmentRevisionContext);
     }
 }

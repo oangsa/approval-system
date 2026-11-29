@@ -205,6 +205,9 @@ describe("RequestAccessPolicy", () =>
         // Active owner whose REQUESTER role was revoked retains read-only visibility of their own request
         // (matching B03 availableActions: []) while write operations remain forbidden.
         expect(RequestAccessPolicy.CanReadCurrentRequest(ownerWithoutRequester, context)).toBe(true);
+        expect(RequestAccessPolicy.CanReadWorkingAttachments(ownerWithoutRequester, draftContext)).toBe(true);
+        expect(RequestAccessPolicy.CanReadWorkingAttachments(currentReviewer, draftContext)).toBe(false);
+        expect(RequestAccessPolicy.CanReadWorkingAttachments(disabledOwner, draftContext)).toBe(false);
         expect(RequestAccessPolicy.CanPostComment(ownerWithoutRequester, context)).toBe(false);
         expect(() => RequestAccessPolicy.AssertCanPostComment(ownerWithoutRequester, context)).toThrowError(
             expect.objectContaining<Partial<RequestError>>({ code: "FORBIDDEN" }),
