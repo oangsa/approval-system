@@ -978,3 +978,581 @@ test("ATT-REC-11 expired reservation already reclaimed by cleanup cannot finaliz
         await db.delete(attachmentUploadReservations).where(eq(attachmentUploadReservations.id, reservationId));
     }
 });
+
+test("ATT-REC-12 object written after initial cleanup SUCCEEDED is removed on next reconciliation interval", async () =>
+{
+    const fx = await seedDraftFixture();
+    const storage = new InMemoryPrivateObjectStorage();
+    const unit = new AttachmentUnitOfWork(db);
+    const cleanupRepo = new AttachmentCleanupRepository(db);
+    let currentTime = new Date("2026-11-28T10:00:00.000Z");
+    const worker = new AttachmentCleanupWorker(cleanupRepo, storage, () => currentTime);
+
+    const bytes = pdfBytes("late-write");
+    const attachmentId = randomUUID();
+    const reservationId = randomUUID();
+    const storageKey = `requests/${fx.requestId}/revisions/${fx.workingRevisionId}/${attachmentId}/late-write.pdf`;
+
+    try
+    {
+        await unit.Run((repo) =>
+            repo.CreateUploadReservation({
+                id: reservationId,
+                attachmentId,
+                requestId: fx.requestId,
+                revisionId: fx.workingRevisionId,
+                uploadedBy: fx.owner.id,
+                storageKey,
+                fileName: "late-write.pdf",
+                mediaType: "application/pdf",
+                sizeBytes: bytes.byteLength,
+                sha256: sha256Hex(bytes),
+                expiresAt: new Date(currentTime.getTime() - 60_000),
+            }),
+        );
+
+        // First cleanup runs while delayed storage write has not completed yet.
+        const firstRun = await worker.RunOnce({ now: currentTime });
+        expect(firstRun.reconciledUploading).toBeGreaterThanOrEqual(1);
+        expect(firstRun.succeededJobs).toBeGreaterThanOrEqual(1);
+
+        const abandonedReservation = (await observer.connection
+            .select()
+            .from(attachmentUploadReservations)
+            .where(eq(attachmentUploadReservations.id, reservationId)))[0]!;
+        expect(abandonedReservation.status).toBe("ABANDONED");
+
+        const initialJob = (await observer.connection
+            .select()
+            .from(attachmentCleanupJobs)
+            .where(eq(attachmentCleanupJobs.reservationId, reservationId)))[0]!;
+        expect(initialJob.status).toBe("SUCCEEDED");
+
+        // Delayed storage write completes after cleanup succeeded; API never finalizes.
+        await storage.PutObject({ storageKey, contentType: "application/pdf", bytes });
+        expect(storage.Has(storageKey)).toBe(true);
+
+        // Advance injected clock by 10 minutes to next reconciliation interval.
+        currentTime = new Date(currentTime.getTime() + 10 * 60_000);
+        const secondRun = await worker.RunOnce({ now: currentTime });
+        expect(secondRun.reconciledTombstones).toBeGreaterThanOrEqual(1);
+        expect(secondRun.succeededJobs).toBeGreaterThanOrEqual(1);
+        expect(storage.Has(storageKey)).toBe(false);
+
+        const attachmentRows = await observer.connection
+            .select()
+            .from(attachments)
+            .where(eq(attachments.id, attachmentId));
+        expect(attachmentRows).toHaveLength(0);
+    }
+    finally
+    {
+        await db.delete(attachmentCleanupJobs).where(eq(attachmentCleanupJobs.reservationId, reservationId));
+        await db.delete(attachmentUploadReservations).where(eq(attachmentUploadReservations.id, reservationId));
+    }
+});
+
+test("ATT-REC-13 reconciliation leaves finalized attachment metadata and binary untouched", async () =>
+{
+    const fx = await seedDraftFixture();
+    const storage = new InMemoryPrivateObjectStorage();
+    const unit = new AttachmentUnitOfWork(db);
+    const cleanupRepo = new AttachmentCleanupRepository(db);
+    const worker = new AttachmentCleanupWorker(cleanupRepo, storage);
+
+    const bytes = pdfBytes("finalized-live");
+    const attachmentId = randomUUID();
+    const reservationId = randomUUID();
+    const storageKey = `requests/${fx.requestId}/revisions/${fx.workingRevisionId}/${attachmentId}/finalized-live.pdf`;
+
+    try
+    {
+        await unit.Run((repo) =>
+            repo.CreateUploadReservation({
+                id: reservationId,
+                attachmentId,
+                requestId: fx.requestId,
+                revisionId: fx.workingRevisionId,
+                uploadedBy: fx.owner.id,
+                storageKey,
+                fileName: "finalized-live.pdf",
+                mediaType: "application/pdf",
+                sizeBytes: bytes.byteLength,
+                sha256: sha256Hex(bytes),
+                expiresAt: new Date(Date.now() - 60_000),
+            }),
+        );
+        await storage.PutObject({ storageKey, contentType: "application/pdf", bytes });
+
+        const finalized = await unit.Run((repo) =>
+            repo.FinalizeUpload({
+                actor: fx.owner.actor,
+                reservationId,
+                attachmentId,
+                requestId: fx.requestId,
+                revisionId: fx.workingRevisionId,
+                uploadedBy: fx.owner.id,
+                storageKey,
+                fileName: "finalized-live.pdf",
+                mediaType: "application/pdf",
+                sizeBytes: bytes.byteLength,
+                sha256: sha256Hex(bytes),
+            }),
+        );
+        expect(finalized.status).toBe("FINALIZED");
+
+        const summary = await worker.RunOnce({ now: new Date(Date.now() + 20 * 60_000) });
+        expect(summary.failedJobs).toBe(0);
+        expect(storage.Has(storageKey)).toBe(true);
+
+        const rows = await observer.connection.select().from(attachments).where(eq(attachments.id, attachmentId));
+        expect(rows).toHaveLength(1);
+    }
+    finally
+    {
+        await db.delete(attachments).where(eq(attachments.id, attachmentId));
+        await db.delete(attachmentCleanupJobs).where(eq(attachmentCleanupJobs.attachmentId, attachmentId));
+        await db.delete(attachmentUploadReservations).where(eq(attachmentUploadReservations.id, reservationId));
+    }
+});
+
+test("ATT-REC-14 two workers reconciling the same tombstone produce no duplicate active cleanup job", async () =>
+{
+    const fx = await seedDraftFixture();
+    const repo1 = new AttachmentCleanupRepository(db);
+    const repo2 = new AttachmentCleanupRepository(observer.connection);
+    const now = new Date("2026-11-28T11:00:00.000Z");
+
+    const attachmentId = randomUUID();
+    const reservationId = randomUUID();
+    const storageKey = `requests/${fx.requestId}/revisions/${fx.workingRevisionId}/${attachmentId}/concurrent-tombstone.pdf`;
+
+    try
+    {
+        await db.insert(attachmentUploadReservations).values({
+            id: reservationId,
+            attachmentId,
+            requestId: fx.requestId,
+            revisionId: fx.workingRevisionId,
+            uploadedBy: fx.owner.id,
+            storageKey,
+            fileName: "concurrent-tombstone.pdf",
+            mediaType: "application/pdf",
+            sizeBytes: 32,
+            sha256: "e".repeat(64),
+            status: "ABANDONED",
+            createdAt: new Date(now.getTime() - 120_000),
+            updatedAt: new Date(now.getTime() - 60_000),
+            expiresAt: new Date(now.getTime() - 60_000),
+            abandonedAt: new Date(now.getTime() - 60_000),
+        });
+
+        await Promise.all([
+            repo1.ReconcileAbandonedTombstones(now, 100),
+            repo2.ReconcileAbandonedTombstones(now, 100),
+        ]);
+
+        const jobs = await observer.connection
+            .select()
+            .from(attachmentCleanupJobs)
+            .where(eq(attachmentCleanupJobs.reservationId, reservationId));
+        expect(jobs).toHaveLength(1);
+        expect(jobs[0]!.status).toBe("PENDING");
+    }
+    finally
+    {
+        await db.delete(attachmentCleanupJobs).where(eq(attachmentCleanupJobs.reservationId, reservationId));
+        await db.delete(attachmentUploadReservations).where(eq(attachmentUploadReservations.id, reservationId));
+    }
+});
+
+test("ATT-REC-15 terminal FAILED cleanup job reports failedJobs=1, sanitizes error, and is not reset by future reconciliation", async () =>
+{
+    const fx = await seedDraftFixture();
+    const cleanupRepo = new AttachmentCleanupRepository(db);
+    let currentTime = new Date("2026-11-28T12:00:00.000Z");
+
+    const attachmentId = randomUUID();
+    const reservationId = randomUUID();
+    const jobId = randomUUID();
+    const storageKey = `requests/${fx.requestId}/revisions/${fx.workingRevisionId}/${attachmentId}/terminal-fail.pdf`;
+
+    const failingStorage = {
+        PutObject: async () => undefined,
+        ReadObjectStream: async () =>
+        {
+            throw new Error("unused");
+        },
+        HeadObject: async () => ({ exists: false }),
+        DeleteObject: async () =>
+        {
+            throw new Error(`GCS delete failed for gs://approval-system-attachments/${storageKey} with private_key=secret`);
+        },
+    };
+    const worker = new AttachmentCleanupWorker(cleanupRepo, failingStorage, () => currentTime);
+
+    try
+    {
+        await db.insert(attachmentUploadReservations).values({
+            id: reservationId,
+            attachmentId,
+            requestId: fx.requestId,
+            revisionId: fx.workingRevisionId,
+            uploadedBy: fx.owner.id,
+            storageKey,
+            fileName: "terminal-fail.pdf",
+            mediaType: "application/pdf",
+            sizeBytes: 32,
+            sha256: "f".repeat(64),
+            status: "ABANDONED",
+            createdAt: new Date(currentTime.getTime() - 600_000),
+            updatedAt: new Date(currentTime.getTime() - 600_000),
+            expiresAt: new Date(currentTime.getTime() - 500_000),
+            abandonedAt: new Date(currentTime.getTime() - 500_000),
+        });
+
+        await db.insert(attachmentCleanupJobs).values({
+            id: jobId,
+            reservationId,
+            attachmentId,
+            storageKey,
+            reason: "STALE_RESERVATION",
+            status: "PENDING",
+            attemptCount: 9,
+            maxAttempts: 10,
+            nextAttemptAt: new Date(currentTime.getTime() - 1_000),
+            createdAt: currentTime,
+            updatedAt: currentTime,
+        });
+
+        const firstRun = await worker.RunOnce({ now: currentTime });
+        expect(firstRun.failedJobs).toBe(1);
+
+        const failedJob = (await observer.connection
+            .select()
+            .from(attachmentCleanupJobs)
+            .where(eq(attachmentCleanupJobs.id, jobId)))[0]!;
+        expect(failedJob.status).toBe("FAILED");
+        expect(failedJob.attemptCount).toBe(10);
+        expect(failedJob.lastError).toBeTruthy();
+        expect(failedJob.lastError).not.toContain(storageKey);
+        expect(failedJob.lastError).not.toContain("gs://");
+
+        // Advancing clock past recheck interval must NOT reopen terminal FAILED job.
+        currentTime = new Date(currentTime.getTime() + 20 * 60_000);
+        const laterRun = await worker.RunOnce({ now: currentTime });
+        expect(laterRun.failedJobs).toBe(0);
+
+        const stillFailed = (await observer.connection
+            .select()
+            .from(attachmentCleanupJobs)
+            .where(eq(attachmentCleanupJobs.id, jobId)))[0]!;
+        expect(stillFailed.status).toBe("FAILED");
+        expect(stillFailed.attemptCount).toBe(10);
+    }
+    finally
+    {
+        await db.delete(attachmentCleanupJobs).where(eq(attachmentCleanupJobs.id, jobId));
+        await db.delete(attachmentUploadReservations).where(eq(attachmentUploadReservations.id, reservationId));
+    }
+});
+
+test("ATT-REC-16 recheck interval not reached does not prematurely reprocess SUCCEEDED tombstone", async () =>
+{
+    const fx = await seedDraftFixture();
+    const storage = new InMemoryPrivateObjectStorage();
+    const unit = new AttachmentUnitOfWork(db);
+    const cleanupRepo = new AttachmentCleanupRepository(db);
+    let currentTime = new Date("2026-11-28T13:00:00.000Z");
+    const worker = new AttachmentCleanupWorker(cleanupRepo, storage, () => currentTime);
+
+    const bytes = pdfBytes("not-due-yet");
+    const attachmentId = randomUUID();
+    const reservationId = randomUUID();
+    const storageKey = `requests/${fx.requestId}/revisions/${fx.workingRevisionId}/${attachmentId}/not-due-yet.pdf`;
+
+    try
+    {
+        await unit.Run((repo) =>
+            repo.CreateUploadReservation({
+                id: reservationId,
+                attachmentId,
+                requestId: fx.requestId,
+                revisionId: fx.workingRevisionId,
+                uploadedBy: fx.owner.id,
+                storageKey,
+                fileName: "not-due-yet.pdf",
+                mediaType: "application/pdf",
+                sizeBytes: bytes.byteLength,
+                sha256: sha256Hex(bytes),
+                expiresAt: new Date(currentTime.getTime() - 60_000),
+            }),
+        );
+
+        await worker.RunOnce({ now: currentTime });
+        await storage.PutObject({ storageKey, contentType: "application/pdf", bytes });
+
+        // Advance only 9 minutes (< 10-minute recheck interval): should not rearm yet.
+        currentTime = new Date(currentTime.getTime() + 9 * 60_000);
+        const earlyRun = await worker.RunOnce({ now: currentTime });
+        expect(earlyRun.claimedJobs).toBe(0);
+        expect(storage.Has(storageKey)).toBe(true);
+    }
+    finally
+    {
+        await db.delete(attachmentCleanupJobs).where(eq(attachmentCleanupJobs.reservationId, reservationId));
+        await db.delete(attachmentUploadReservations).where(eq(attachmentUploadReservations.id, reservationId));
+    }
+});
+
+test("ATT-REC-17 when due tombstones exceed batch limit, later due records are eventually processed without starvation", async () =>
+{
+    const fx = await seedDraftFixture();
+    const storage = new InMemoryPrivateObjectStorage();
+    const cleanupRepo = new AttachmentCleanupRepository(db);
+    let currentTime = new Date("2026-11-28T14:00:00.000Z");
+    const worker = new AttachmentCleanupWorker(cleanupRepo, storage, () => currentTime);
+
+    const ids = [randomUUID(), randomUUID(), randomUUID()];
+    const resIds = [randomUUID(), randomUUID(), randomUUID()];
+    const keys = ids.map((id, i) => `requests/${fx.requestId}/revisions/${fx.workingRevisionId}/${id}/batch-${i}.pdf`);
+
+    try
+    {
+        for (let i = 0; i < 3; i++)
+        {
+            const bytes = pdfBytes(`batch-${i}`);
+            await storage.PutObject({ storageKey: keys[i]!, contentType: "application/pdf", bytes });
+            await db.insert(attachmentUploadReservations).values({
+                id: resIds[i]!,
+                attachmentId: ids[i]!,
+                requestId: fx.requestId,
+                revisionId: fx.workingRevisionId,
+                uploadedBy: fx.owner.id,
+                storageKey: keys[i]!,
+                fileName: `batch-${i}.pdf`,
+                mediaType: "application/pdf",
+                sizeBytes: bytes.byteLength,
+                sha256: sha256Hex(bytes),
+                status: "ABANDONED",
+                createdAt: new Date(currentTime.getTime() - (300 - i * 10) * 1000),
+                updatedAt: new Date(currentTime.getTime() - (300 - i * 10) * 1000),
+                expiresAt: new Date(currentTime.getTime() - (200 - i * 10) * 1000),
+                abandonedAt: new Date(currentTime.getTime() - (200 - i * 10) * 1000),
+            });
+        }
+
+        const firstBatch = await worker.RunOnce({ now: currentTime, reconcileLimit: 2, batchSize: 2 });
+        expect(firstBatch.reconciledTombstones).toBe(2);
+        expect(firstBatch.succeededJobs).toBe(2);
+
+        // Next run at +1s: the first two now have nextAttemptAt = +10m, so the 3rd record is processed.
+        currentTime = new Date(currentTime.getTime() + 1_000);
+        const secondBatch = await worker.RunOnce({ now: currentTime, reconcileLimit: 2, batchSize: 2 });
+        expect(secondBatch.reconciledTombstones).toBeGreaterThanOrEqual(1);
+        expect(secondBatch.succeededJobs).toBeGreaterThanOrEqual(1);
+
+        expect(storage.Has(keys[0]!)).toBe(false);
+        expect(storage.Has(keys[1]!)).toBe(false);
+        expect(storage.Has(keys[2]!)).toBe(false);
+    }
+    finally
+    {
+        await db.delete(attachmentCleanupJobs).where(inArray(attachmentCleanupJobs.reservationId, resIds));
+        await db.delete(attachmentUploadReservations).where(inArray(attachmentUploadReservations.id, resIds));
+    }
+});
+
+test("ATT-REC-18 finalization or compensation on an already finalized reservation never enqueues cleanup of live object", async () =>
+{
+    const fx = await seedDraftFixture();
+    const storage = new InMemoryPrivateObjectStorage();
+    const unit = new AttachmentUnitOfWork(db);
+
+    const bytes = pdfBytes("protect-finalized");
+    const attachmentId = randomUUID();
+    const reservationId = randomUUID();
+    const storageKey = `requests/${fx.requestId}/revisions/${fx.workingRevisionId}/${attachmentId}/protect-finalized.pdf`;
+
+    try
+    {
+        await unit.Run((repo) =>
+            repo.CreateUploadReservation({
+                id: reservationId,
+                attachmentId,
+                requestId: fx.requestId,
+                revisionId: fx.workingRevisionId,
+                uploadedBy: fx.owner.id,
+                storageKey,
+                fileName: "protect-finalized.pdf",
+                mediaType: "application/pdf",
+                sizeBytes: bytes.byteLength,
+                sha256: sha256Hex(bytes),
+                expiresAt: new Date(Date.now() + 300_000),
+            }),
+        );
+        await storage.PutObject({ storageKey, contentType: "application/pdf", bytes });
+
+        const firstFinalize = await unit.Run((repo) =>
+            repo.FinalizeUpload({
+                actor: fx.owner.actor,
+                reservationId,
+                attachmentId,
+                requestId: fx.requestId,
+                revisionId: fx.workingRevisionId,
+                uploadedBy: fx.owner.id,
+                storageKey,
+                fileName: "protect-finalized.pdf",
+                mediaType: "application/pdf",
+                sizeBytes: bytes.byteLength,
+                sha256: sha256Hex(bytes),
+            }),
+        );
+        expect(firstFinalize.status).toBe("FINALIZED");
+
+        // Duplicate FinalizeUpload and direct AbandonReservationAndEnqueueCleanup must not enqueue cleanup.
+        const duplicateFinalize = await unit.Run((repo) =>
+            repo.FinalizeUpload({
+                actor: fx.owner.actor,
+                reservationId,
+                attachmentId,
+                requestId: fx.requestId,
+                revisionId: fx.workingRevisionId,
+                uploadedBy: fx.owner.id,
+                storageKey,
+                fileName: "protect-finalized.pdf",
+                mediaType: "application/pdf",
+                sizeBytes: bytes.byteLength,
+                sha256: sha256Hex(bytes),
+            }),
+        );
+        expect(duplicateFinalize).toEqual({ status: "CONFLICT", errorCode: "REQUEST_STALE" });
+
+        await unit.Run((repo) =>
+            repo.AbandonReservationAndEnqueueCleanup({
+                reservationId,
+                attachmentId,
+                storageKey,
+                reason: "COMMIT_CONFLICT",
+            }),
+        );
+
+        const cleanupJobs = await observer.connection
+            .select()
+            .from(attachmentCleanupJobs)
+            .where(eq(attachmentCleanupJobs.storageKey, storageKey));
+        expect(cleanupJobs).toHaveLength(0);
+
+        const liveAttachments = await observer.connection
+            .select()
+            .from(attachments)
+            .where(eq(attachments.id, attachmentId));
+        expect(liveAttachments).toHaveLength(1);
+        expect(storage.Has(storageKey)).toBe(true);
+    }
+    finally
+    {
+        await db.delete(attachments).where(eq(attachments.id, attachmentId));
+        await db.delete(attachmentCleanupJobs).where(eq(attachmentCleanupJobs.storageKey, storageKey));
+        await db.delete(attachmentUploadReservations).where(eq(attachmentUploadReservations.id, reservationId));
+    }
+});
+
+test("ATT-REC-19 missing reservation or ABANDONED reservation with FAILED job never crashes FK or reopens terminal failure", async () =>
+{
+    const fx = await seedDraftFixture();
+    const unit = new AttachmentUnitOfWork(db);
+
+    const missingReservationId = randomUUID();
+    const missingAttachmentId = randomUUID();
+    const missingStorageKey = `requests/${fx.requestId}/revisions/${fx.workingRevisionId}/${missingAttachmentId}/missing.pdf`;
+
+    const abandonedReservationId = randomUUID();
+    const abandonedAttachmentId = randomUUID();
+    const abandonedStorageKey = `requests/${fx.requestId}/revisions/${fx.workingRevisionId}/${abandonedAttachmentId}/failed.pdf`;
+    const failedJobId = randomUUID();
+    const now = new Date("2026-11-28T15:00:00.000Z");
+
+    try
+    {
+        // Missing reservation must return REQUEST_STALE cleanly without FK violation.
+        const missingResult = await unit.Run((repo) =>
+            repo.FinalizeUpload({
+                actor: fx.owner.actor,
+                reservationId: missingReservationId,
+                attachmentId: missingAttachmentId,
+                requestId: fx.requestId,
+                revisionId: fx.workingRevisionId,
+                uploadedBy: fx.owner.id,
+                storageKey: missingStorageKey,
+                fileName: "missing.pdf",
+                mediaType: "application/pdf",
+                sizeBytes: 32,
+                sha256: "a".repeat(64),
+            }),
+        );
+        expect(missingResult).toEqual({ status: "CONFLICT", errorCode: "REQUEST_STALE" });
+
+        // ABANDONED reservation with terminal FAILED job must not get duplicate PENDING job or reopen FAILED.
+        await db.insert(attachmentUploadReservations).values({
+            id: abandonedReservationId,
+            attachmentId: abandonedAttachmentId,
+            requestId: fx.requestId,
+            revisionId: fx.workingRevisionId,
+            uploadedBy: fx.owner.id,
+            storageKey: abandonedStorageKey,
+            fileName: "failed.pdf",
+            mediaType: "application/pdf",
+            sizeBytes: 32,
+            sha256: "b".repeat(64),
+            status: "ABANDONED",
+            createdAt: now,
+            updatedAt: now,
+            expiresAt: now,
+            abandonedAt: now,
+        });
+        await db.insert(attachmentCleanupJobs).values({
+            id: failedJobId,
+            reservationId: abandonedReservationId,
+            attachmentId: abandonedAttachmentId,
+            storageKey: abandonedStorageKey,
+            reason: "STALE_RESERVATION",
+            status: "FAILED",
+            attemptCount: 10,
+            maxAttempts: 10,
+            nextAttemptAt: now,
+            lastError: "STORAGE_UNAVAILABLE",
+            createdAt: now,
+            updatedAt: now,
+        });
+
+        const abandonedResult = await unit.Run((repo) =>
+            repo.FinalizeUpload({
+                actor: fx.owner.actor,
+                reservationId: abandonedReservationId,
+                attachmentId: abandonedAttachmentId,
+                requestId: fx.requestId,
+                revisionId: fx.workingRevisionId,
+                uploadedBy: fx.owner.id,
+                storageKey: abandonedStorageKey,
+                fileName: "failed.pdf",
+                mediaType: "application/pdf",
+                sizeBytes: 32,
+                sha256: "b".repeat(64),
+            }),
+        );
+        expect(abandonedResult).toEqual({ status: "CONFLICT", errorCode: "REQUEST_STALE" });
+
+        const jobs = await observer.connection
+            .select()
+            .from(attachmentCleanupJobs)
+            .where(eq(attachmentCleanupJobs.reservationId, abandonedReservationId));
+        expect(jobs).toHaveLength(1);
+        expect(jobs[0]!.status).toBe("FAILED");
+    }
+    finally
+    {
+        await db.delete(attachmentCleanupJobs).where(eq(attachmentCleanupJobs.id, failedJobId));
+        await db.delete(attachmentUploadReservations).where(eq(attachmentUploadReservations.id, abandonedReservationId));
+    }
+});

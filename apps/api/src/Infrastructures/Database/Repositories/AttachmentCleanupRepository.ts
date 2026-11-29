@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, lte, or, sql } from "drizzle-orm";
 import { ComputeCleanupBackoffMinutes } from "../../../Applications/Requests/AttachmentCleanupWorker";
 import type {
     CleanupJobFailureOutcome,
@@ -14,6 +14,8 @@ import {
 } from "../schema";
 
 type Connection = Database["connection"];
+
+const TOMBSTONE_RECHECK_INTERVAL_MS = 10 * 60 * 1000;
 
 export class AttachmentCleanupRepository implements IAttachmentCleanupRepository
 {
@@ -100,37 +102,126 @@ export class AttachmentCleanupRepository implements IAttachmentCleanupRepository
                     and(
                         eq(attachmentUploadReservations.status, "ABANDONED"),
                         sql`NOT EXISTS (
+                            SELECT 1 FROM attachments AS a
+                            WHERE a.id = ${attachmentUploadReservations.attachmentId}
+                               OR a.storage_key = ${attachmentUploadReservations.storageKey}
+                        )`,
+                        sql`NOT EXISTS (
                             SELECT 1 FROM attachment_cleanup_jobs AS j
-                            WHERE j.reservation_id = ${attachmentUploadReservations.id}
-                               OR j.storage_key = ${attachmentUploadReservations.storageKey}
+                            WHERE (j.reservation_id = ${attachmentUploadReservations.id}
+                                   OR j.storage_key = ${attachmentUploadReservations.storageKey})
+                              AND j.status IN ('PENDING', 'PROCESSING')
+                        )`,
+                        sql`(
+                            NOT EXISTS (
+                                SELECT 1 FROM attachment_cleanup_jobs AS j
+                                WHERE j.reservation_id = ${attachmentUploadReservations.id}
+                                   OR j.storage_key = ${attachmentUploadReservations.storageKey}
+                            )
+                            OR (
+                                (
+                                    SELECT j.status FROM attachment_cleanup_jobs AS j
+                                    WHERE j.reservation_id = ${attachmentUploadReservations.id}
+                                       OR j.storage_key = ${attachmentUploadReservations.storageKey}
+                                    ORDER BY j.updated_at DESC, j.created_at DESC, j.id DESC
+                                    LIMIT 1
+                                ) = 'SUCCEEDED'
+                                AND (
+                                    SELECT j.next_attempt_at FROM attachment_cleanup_jobs AS j
+                                    WHERE j.reservation_id = ${attachmentUploadReservations.id}
+                                       OR j.storage_key = ${attachmentUploadReservations.storageKey}
+                                    ORDER BY j.updated_at DESC, j.created_at DESC, j.id DESC
+                                    LIMIT 1
+                                ) <= ${now.toISOString()}::timestamptz
+                            )
                         )`,
                     ),
                 )
-                .orderBy(asc(attachmentUploadReservations.abandonedAt), asc(attachmentUploadReservations.id))
+                .orderBy(
+                    sql`COALESCE(
+                        (
+                            SELECT j.next_attempt_at FROM attachment_cleanup_jobs AS j
+                            WHERE j.reservation_id = ${attachmentUploadReservations.id}
+                               OR j.storage_key = ${attachmentUploadReservations.storageKey}
+                            ORDER BY j.updated_at DESC, j.created_at DESC, j.id DESC
+                            LIMIT 1
+                        ),
+                        ${attachmentUploadReservations.abandonedAt},
+                        ${attachmentUploadReservations.createdAt}
+                    ) ASC`,
+                    asc(attachmentUploadReservations.id),
+                )
                 .limit(limit)
                 .for("update", { skipLocked: true });
 
+            let reconciledCount = 0;
+
             for (const tombstone of tombstones)
             {
-                await tx
-                    .insert(attachmentCleanupJobs)
-                    .values({
-                        id: randomUUID(),
-                        reservationId: tombstone.id,
-                        attachmentId: tombstone.attachmentId,
-                        storageKey: tombstone.storageKey,
-                        reason: "STALE_RESERVATION",
-                        status: "PENDING",
-                        attemptCount: 0,
-                        maxAttempts: 10,
-                        nextAttemptAt: now,
-                        createdAt: now,
-                        updatedAt: now,
-                    })
-                    .onConflictDoNothing();
+                const latestJob = (await tx
+                    .select()
+                    .from(attachmentCleanupJobs)
+                    .where(
+                        or(
+                            eq(attachmentCleanupJobs.reservationId, tombstone.id),
+                            eq(attachmentCleanupJobs.storageKey, tombstone.storageKey),
+                        ),
+                    )
+                    .orderBy(
+                        desc(attachmentCleanupJobs.updatedAt),
+                        desc(attachmentCleanupJobs.createdAt),
+                        desc(attachmentCleanupJobs.id),
+                    )
+                    .limit(1)
+                    .for("update"))[0];
+
+                if (!latestJob)
+                {
+                    await tx
+                        .insert(attachmentCleanupJobs)
+                        .values({
+                            id: randomUUID(),
+                            reservationId: tombstone.id,
+                            attachmentId: tombstone.attachmentId,
+                            storageKey: tombstone.storageKey,
+                            reason: "STALE_RESERVATION",
+                            status: "PENDING",
+                            attemptCount: 0,
+                            maxAttempts: 10,
+                            nextAttemptAt: now,
+                            createdAt: now,
+                            updatedAt: now,
+                        })
+                        .onConflictDoNothing();
+                    reconciledCount++;
+                    continue;
+                }
+
+                if (latestJob.status === "SUCCEEDED" && latestJob.nextAttemptAt <= now)
+                {
+                    await tx
+                        .update(attachmentCleanupJobs)
+                        .set({
+                            status: "PENDING",
+                            attemptCount: 0,
+                            nextAttemptAt: now,
+                            claimToken: null,
+                            leaseExpiresAt: null,
+                            completedAt: null,
+                            lastError: null,
+                            updatedAt: now,
+                        })
+                        .where(
+                            and(
+                                eq(attachmentCleanupJobs.id, latestJob.id),
+                                eq(attachmentCleanupJobs.status, "SUCCEEDED"),
+                            ),
+                        );
+                    reconciledCount++;
+                }
             }
 
-            return tombstones.length;
+            return reconciledCount;
         });
     }
 
@@ -189,11 +280,13 @@ export class AttachmentCleanupRepository implements IAttachmentCleanupRepository
 
     public async MarkJobSucceeded(jobId: string, claimToken: string, now: Date): Promise<boolean>
     {
+        const nextRecheckAt = new Date(now.getTime() + TOMBSTONE_RECHECK_INTERVAL_MS);
         const updated = await this.db
             .update(attachmentCleanupJobs)
             .set({
                 status: "SUCCEEDED",
                 completedAt: now,
+                nextAttemptAt: nextRecheckAt,
                 leaseExpiresAt: null,
                 claimToken: null,
                 updatedAt: now,

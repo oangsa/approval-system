@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, eq, isNotNull } from "drizzle-orm";
+import { and, asc, count, eq, isNotNull, or } from "drizzle-orm";
 import {
     attachmentSchema,
     MAX_ATTACHMENTS_PER_REVISION,
@@ -236,12 +236,6 @@ export class AttachmentRepository implements IAttachmentRepository
 
         if (!reservationRow || reservationRow.status !== "UPLOADING")
         {
-            await this.AbandonReservationAndEnqueueCleanup({
-                reservationId: input.reservationId,
-                attachmentId: input.attachmentId,
-                storageKey: input.storageKey,
-                reason: "COMMIT_CONFLICT",
-            });
             return { status: "CONFLICT", errorCode: "REQUEST_STALE" };
         }
 
@@ -266,7 +260,12 @@ export class AttachmentRepository implements IAttachmentRepository
                 finalizedAt: now,
                 updatedAt: now,
             })
-            .where(eq(attachmentUploadReservations.id, input.reservationId));
+            .where(
+                and(
+                    eq(attachmentUploadReservations.id, input.reservationId),
+                    eq(attachmentUploadReservations.status, "UPLOADING"),
+                ),
+            );
 
         return {
             status: "FINALIZED",
@@ -285,6 +284,30 @@ export class AttachmentRepository implements IAttachmentRepository
 
     public async AbandonReservationAndEnqueueCleanup(input: IAbandonReservationInput): Promise<void>
     {
+        const reservation = (await this.db
+            .select({
+                id: attachmentUploadReservations.id,
+                status: attachmentUploadReservations.status,
+            })
+            .from(attachmentUploadReservations)
+            .where(eq(attachmentUploadReservations.id, input.reservationId))
+            .for("update"))[0];
+
+        const existingAttachment = (await this.db
+            .select({ id: attachments.id })
+            .from(attachments)
+            .where(
+                or(
+                    eq(attachments.id, input.attachmentId),
+                    eq(attachments.storageKey, input.storageKey),
+                ),
+            ))[0];
+
+        if (!reservation || reservation.status !== "UPLOADING" || existingAttachment)
+        {
+            return;
+        }
+
         const now = new Date();
         await this.db
             .update(attachmentUploadReservations)
