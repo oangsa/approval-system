@@ -25,13 +25,13 @@
 | `EV-13-03` | Lint | `npm run lint` | `PASS` | exit 0 |
 | `EV-13-04` | Build | `npm run build` | `PASS` | API (`--external:@google-cloud/storage`), web SSR+client, contracts built |
 | `EV-13-05` | Contracts | `npm run test:contracts` | `PASS` | 11 files, 64/64 |
-| `EV-13-06` | API unit + route tests | `npm run test:api` | `PASS` | 32 files, 270/270 (includes bounded upload tests `ATT-API-05b`, `ATT-API-05c`) |
+| `EV-13-06` | API unit + route tests | `npm run test:api` | `PASS` | 32 files, 273/273 (includes `ACC-UT-01..05` in `requestAccessPolicy.test.ts` 5/5 and bounded upload tests `ATT-API-05b`, `ATT-API-05c`) |
 | `EV-13-07` | Migration and privileges (`MIG-13-01..08`) | `npm run db:test:migrate` + `npm run test:initialization` + `attachmentMigration`, `migratorOwnership`, `runtimePrivileges` | `PASS` | Migration `0017_polite_absorbing_man.sql` applied cleanly and repeatable; initialization 1/1; ownership 32 tables / 9 functions |
 | `EV-13-08` | Real PostgreSQL (`CMT-PG`, `ATT-PG`, `ATT-CX`, `ATT-REC`) | `npm run test:integration` on a freshly reset, migrated and seeded DB | `PASS` | 21 files, 244 passed, 2 skipped (pre-existing), 0 failed (includes `ATT-REC-11..19` in `attachmentCleanup.test.ts` 19/19) |
-| `EV-13-09` | Live GCS (`GCS-IT-01..08`) | `GCS_PROJECT_ID=cpe334-514311 GCS_TEST_BUCKET=approval-system-attachments-test npm run test:storage` | `PASS` | 1 file, 9/9 passed (production-bucket guard + `GCS-IT-01..08`, 0 skipped) |
-| `EV-13-10` | Web components (`CMT-UI`, `ATT-UI`) | `npm run test:web` | `PASS` (pre-existing exception) | `requestWizardAttachments.test.tsx` 16/16 (`ATT-UI-15..20`) + `discussionFiles.test.tsx` 10/10; prior full-suite run 302/304 with only `adminRequestTypes.test.tsx` two >5 s timeouts, identical to the Phase 0 baseline |
-| `EV-13-11` | Browser E2E (`E2E-12` + regression) | `npm run test:e2e` on a freshly reset, migrated and seeded DB | `PASS` | 54/54 (reproduced 22/54 failure on reused DB after `test:integration`, then 54/54 passed after clean DB recreation; `.github/workflows/ci.yml` updated to isolate DB) |
-| `EV-13-12` | Release tooling & container packaging | `npm run test:release` (Git Bash on `PATH`) + `deploy/Dockerfile` container `npm run attachments:cleanup` | `PASS` | 14/14 release tests pass (ordering + failure + `CLEANUP_JOB_NAME`); built container lists `attachments:cleanup` and exits 0 (`ATTACHMENT_CLEANUP_COMPLETED`) against local test PostgreSQL |
+| `EV-13-09` | Live GCS (`GCS-IT-01..13`) | `npm run test:storage` (without `GCS_TEST_BUCKET` in local/CI run) | `PARTIAL (OPT-IN)` | Production-bucket isolation guard passed (`1/1`); live adapter (`GCS-IT-01..06, 08`) and live workflow/recovery (`GCS-IT-07, 09..13`) tests implemented and skipped (`14 skipped`) when `GCS_TEST_BUCKET` is unset. Prior 2026-11-28 run covered `GCS-IT-01..08` (`9/9`); fresh run with `GCS_TEST_BUCKET` + ADC required to verify `GCS-IT-07, 09..13` against live GCS. |
+| `EV-13-10` | Web components (`CMT-UI`, `ATT-UI`) | `npm run test:web` | `PASS` (pre-existing exception) | `discussionFiles.test.tsx` 19/19 (`CMT-UI-01..08`, `ATT-UI-09..11, 14, 21..28`), `requestWizardAttachments.test.tsx` 16/16 (`ATT-UI-15..20`), `requestTypes.test.tsx` 8/8, `returnedLifecycle.test.tsx` 9/9; full-suite run had only `adminRequestTypes.test.tsx` two >5 s timeouts (pre-existing) |
+| `EV-13-11` | Browser E2E (`E2E-12`) | `npx playwright test e2e/comments-private-attachments.spec.ts` on freshly recreated, migrated and seeded DB | `PASS` | `E2E-12` passed (`1/1`), including historical `Revision 1` selection and download after resubmit |
+| `EV-13-12` | Release tooling & container packaging | `npm run test:release` (Git Bash on `PATH`) | `PASS` | 14/14 release tests pass |
 | `EV-13-13` | Self-review greps | `git grep` on `apps/web/app`, `apps/api/src/Presentations`, migrations | `PASS` | No `dangerouslySetInnerHTML`; no `storageKey`/`sha256` in presentation or web code; `ReviewTaskPage.tsx` untouched; only `0017_*` added (journal updated, `0000`–`0016` untouched); no key material or `GOOGLE_APPLICATION_CREDENTIALS` |
 | `EV-13-14` | Independent review (`review-pr` subagent) | Three launches | `NOT_RUN` | All runs ended with `RESOURCE_EXHAUSTED (429)` before producing findings |
 
@@ -40,14 +40,14 @@
 ## 3. Test Case Status Summary
 
 - Contract (`CMT-CT-01..04`, `ATT-CT-01..05`): pass
-- Domain and service unit (`ACC-UT-01..02`, `CMT-UT-01..02`, `ATT-UT-01..13`): pass
+- Domain and service unit (`ACC-UT-01..05`, `CMT-UT-01..02`, `ATT-UT-01..13`): pass
 - API integration (`CMT-API-01..05`, `ATT-API-01..15`): pass
 - PostgreSQL functional (`CMT-PG-01..05`, `ATT-PG-01..08`): pass
 - PostgreSQL concurrency (`ATT-CX-01..09`): pass
 - Cleanup and recovery (`ATT-REC-01..19`): pass
 - Migration and privileges (`MIG-13-01..08`): pass
-- Live GCS (`GCS-IT-01..08`): **pass** (9/9 with production-bucket guard)
-- Frontend component (`CMT-UI-01..05`, `ATT-UI-01..20`): pass
+- Live GCS (`GCS-IT-01..13`): isolation guard pass; `GCS-IT-01..13` implemented and opt-in (`GCS_TEST_BUCKET` + ADC required for fresh live run)
+- Frontend component (`CMT-UI-01..08`, `ATT-UI-01..28`): pass
 - Browser E2E (`E2E-12`): pass
 
 ---
