@@ -441,14 +441,70 @@ describe.runIf(hasTestBucket)("Live GCS Attachment Workflows and Recovery (GCS-I
         }
     });
 
-    it("GCS-IT-10 transitions interrupted upload reservation to ABANDONED after expiry with no downloadable orphan", async () =>
+    it("GCS-IT-10 removes orphan GCS object and transitions interrupted post-write upload reservation to ABANDONED", async () =>
+    {
+        const fx = await seedDraftFixture();
+        const baseNow = new Date();
+        let capturedKey = "";
+        const interruptedAfterWriteStorage: IPrivateObjectStorage = {
+            async PutObject(input)
+            {
+                capturedKey = input.storageKey;
+                createdStorageKeys.add(input.storageKey);
+                await liveStorage.PutObject(input);
+                throw new PrivateObjectStorageError("STORAGE_UNAVAILABLE", "Simulated connection drop after GCS write");
+            },
+            ReadObjectStream: (key) => liveStorage.ReadObjectStream(key),
+            DeleteObject: (key) => liveStorage.DeleteObject(key),
+            HeadObject: (key) => liveStorage.HeadObject(key),
+        };
+
+        const service = new AttachmentService(new AttachmentUnitOfWork(db), interruptedAfterWriteStorage, () => baseNow);
+        await expect(
+            service.UploadAttachment({
+                actor: fx.owner.actor,
+                requestId: fx.requestId,
+                fileName: "interrupted-after-write.pdf",
+                declaredMediaType: "application/pdf",
+                bytes: pdfBytes("it-10-interrupted-after-write"),
+                workingRevisionId: fx.workingRevisionId,
+            }),
+        ).rejects.toThrowError(expect.objectContaining<Partial<PrivateObjectStorageError>>({ code: "STORAGE_UNAVAILABLE" }));
+
+        try
+        {
+            const [reservation] = await db
+                .select()
+                .from(attachmentUploadReservations)
+                .where(eq(attachmentUploadReservations.requestId, fx.requestId));
+            expect(reservation).toBeDefined();
+            expect(reservation!.status).toBe("ABANDONED");
+            expect(await db.select().from(attachments).where(eq(attachments.requestId, fx.requestId))).toHaveLength(0);
+            expect((await liveStorage.HeadObject(reservation!.storageKey)).exists).toBe(true);
+
+            const worker = new AttachmentCleanupWorker(new AttachmentCleanupRepository(db), liveStorage);
+            const summary = await worker.RunOnce({ now: new Date(baseNow.getTime() + 10_000) });
+            expect(summary.succeededJobs).toBeGreaterThanOrEqual(1);
+            expect(await liveStorage.HeadObject(reservation!.storageKey)).toEqual({ exists: false });
+            expect(await db.select().from(attachments).where(eq(attachments.requestId, fx.requestId))).toHaveLength(0);
+        }
+        finally
+        {
+            if (capturedKey)
+            {
+                await liveStorage.DeleteObject(capturedKey).catch(() => undefined);
+            }
+        }
+    });
+
+    it("GCS-IT-10b transitions immediate pre-write PutObject failure reservation to ABANDONED with zero orphans", async () =>
     {
         const fx = await seedDraftFixture();
         const baseNow = new Date();
         const failingStorage: IPrivateObjectStorage = {
             async PutObject()
             {
-                throw new PrivateObjectStorageError("STORAGE_UNAVAILABLE", "Simulated interrupted upload");
+                throw new PrivateObjectStorageError("STORAGE_UNAVAILABLE", "Simulated immediate storage failure");
             },
             ReadObjectStream: (key) => liveStorage.ReadObjectStream(key),
             DeleteObject: (key) => liveStorage.DeleteObject(key),
@@ -460,9 +516,9 @@ describe.runIf(hasTestBucket)("Live GCS Attachment Workflows and Recovery (GCS-I
             service.UploadAttachment({
                 actor: fx.owner.actor,
                 requestId: fx.requestId,
-                fileName: "interrupted.pdf",
+                fileName: "interrupted-immediate.pdf",
                 declaredMediaType: "application/pdf",
-                bytes: pdfBytes("it-10-interrupted"),
+                bytes: pdfBytes("it-10b-immediate"),
                 workingRevisionId: fx.workingRevisionId,
             }),
         ).rejects.toThrowError(expect.objectContaining<Partial<PrivateObjectStorageError>>({ code: "STORAGE_UNAVAILABLE" }));
@@ -481,7 +537,7 @@ describe.runIf(hasTestBucket)("Live GCS Attachment Workflows and Recovery (GCS-I
         expect(await db.select().from(attachments).where(eq(attachments.requestId, fx.requestId))).toHaveLength(0);
     });
 
-    it("GCS-IT-11 removes late GCS object completion after an earlier cleanup run succeeded and stays idempotent on retry", async () =>
+    it("GCS-IT-11 automatically reconciles tombstone and deletes late GCS object after scheduled recheck without manual job updates", async () =>
     {
         const fx = await seedDraftFixture();
         const baseNow = new Date();
@@ -529,31 +585,60 @@ describe.runIf(hasTestBucket)("Live GCS Attachment Workflows and Recovery (GCS-I
             expect(firstCleanup.reconciledUploading).toBeGreaterThanOrEqual(1);
             expect(firstCleanup.succeededJobs).toBeGreaterThanOrEqual(1);
 
-            // Late object write completes to GCS after earlier cleanup succeeded.
-            allowPutFinish.resolve();
-            await expect(uploadPromise).rejects.toBeDefined();
-            expect((await liveStorage.HeadObject(capturedKey)).exists).toBe(true);
-
-            // Re-enqueue/reconcile tombstone or verify subsequent cleanup removes late orphan.
-            const [job] = await db
+            const [initialJob] = await db
                 .select()
                 .from(attachmentCleanupJobs)
                 .where(eq(attachmentCleanupJobs.storageKey, capturedKey));
-            expect(job).toBeDefined();
-
-            // Simulate tombstone/cleanup recovery for late completion.
-            await db
-                .update(attachmentCleanupJobs)
-                .set({ status: "PENDING", nextAttemptAt: afterExpiry, completedAt: null })
-                .where(eq(attachmentCleanupJobs.id, job!.id));
-
-            const secondCleanup = await worker.RunOnce({ now: new Date(afterExpiry.getTime() + 5_000) });
-            expect(secondCleanup.succeededJobs).toBeGreaterThanOrEqual(1);
+            expect(initialJob).toBeDefined();
+            expect(initialJob!.status).toBe("SUCCEEDED");
             expect(await liveStorage.HeadObject(capturedKey)).toEqual({ exists: false });
 
-            // Retrying worker is idempotent and leaves no unsafe state.
-            const thirdCleanup = await worker.RunOnce({ now: new Date(afterExpiry.getTime() + 10_000) });
+            // Late object write completes to GCS after earlier cleanup succeeded.
+            allowPutFinish.resolve();
+            await expect(uploadPromise).rejects.toBeDefined();
+            expect(await db.select().from(attachments).where(eq(attachments.requestId, fx.requestId))).toHaveLength(0);
+            expect((await liveStorage.HeadObject(capturedKey)).exists).toBe(true);
+
+            // Before nextAttemptAt, scheduled tombstone recheck must not run prematurely for this job.
+            const beforeScheduledRecheck = new Date(initialJob!.nextAttemptAt.getTime() - 1_000);
+            await worker.RunOnce({ now: beforeScheduledRecheck });
+            const [prematureJob] = await db
+                .select()
+                .from(attachmentCleanupJobs)
+                .where(eq(attachmentCleanupJobs.id, initialJob!.id));
+            expect(prematureJob).toBeDefined();
+            expect(prematureJob!.status).toBe("SUCCEEDED");
+            expect(prematureJob!.nextAttemptAt.getTime()).toBe(initialJob!.nextAttemptAt.getTime());
+            expect(prematureJob!.completedAt!.getTime()).toBe(initialJob!.completedAt!.getTime());
+            expect((await liveStorage.HeadObject(capturedKey)).exists).toBe(true);
+
+            // After nextAttemptAt, worker automatically reconciles the tombstone and deletes the late orphan.
+            const afterScheduledRecheck = new Date(initialJob!.nextAttemptAt.getTime() + 1_000);
+            const secondCleanup = await worker.RunOnce({ now: afterScheduledRecheck });
+            expect(secondCleanup.reconciledTombstones).toBeGreaterThanOrEqual(1);
+            expect(secondCleanup.succeededJobs).toBeGreaterThanOrEqual(1);
+            expect(await liveStorage.HeadObject(capturedKey)).toEqual({ exists: false });
+            expect(await db.select().from(attachments).where(eq(attachments.requestId, fx.requestId))).toHaveLength(0);
+
+            const [reconciledJob] = await db
+                .select()
+                .from(attachmentCleanupJobs)
+                .where(eq(attachmentCleanupJobs.id, initialJob!.id));
+            expect(reconciledJob).toBeDefined();
+            expect(reconciledJob!.status).toBe("SUCCEEDED");
+            expect(reconciledJob!.completedAt!.getTime()).toBeGreaterThan(initialJob!.completedAt!.getTime());
+
+            // Running worker again is safe and idempotent for this job.
+            const thirdCleanup = await worker.RunOnce({ now: new Date(afterScheduledRecheck.getTime() + 5_000) });
             expect(thirdCleanup.failedJobs).toBe(0);
+            expect(await liveStorage.HeadObject(capturedKey)).toEqual({ exists: false });
+            const [steadyJob] = await db
+                .select()
+                .from(attachmentCleanupJobs)
+                .where(eq(attachmentCleanupJobs.id, initialJob!.id));
+            expect(steadyJob!.status).toBe("SUCCEEDED");
+            expect(steadyJob!.completedAt!.getTime()).toBe(reconciledJob!.completedAt!.getTime());
+            expect(steadyJob!.nextAttemptAt.getTime()).toBe(reconciledJob!.nextAttemptAt.getTime());
         }
         finally
         {
