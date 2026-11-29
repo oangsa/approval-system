@@ -357,6 +357,7 @@ function createAttachmentsFixture()
         submittedRevisionId,
         requestContext,
         revisionsMap,
+        reservations,
         storedAttachments,
         cleanupJobs,
         actionableReviewerId,
@@ -693,6 +694,123 @@ describe("Attachments HTTP API", () =>
         );
         expect(staleRevision.status).toBe(409);
         expect(errorResponseSchema.parse(await staleRevision.json()).code).toBe("REQUEST_STALE");
+    });
+
+    it("ATT-API-07a rejects unknown multipart fields with 422 VALIDATION_ERROR and zero side effects", async () =>
+    {
+        const fx = createAttachmentsFixture();
+        const ownerToken = await fx.login(fx.identity.account.email);
+        const form = makeUploadForm({ bytes: pdfBytes(), name: "quote.pdf", type: "application/pdf" }, fx.workingRevisionId);
+        form.append("extraField", "unexpected");
+
+        const response = await fx.app.handle(
+            new Request(`http://localhost/api/v1/requests/${fx.requestId}/attachments`, {
+                method: "POST",
+                headers: { authorization: `Bearer ${ownerToken}` },
+                body: form,
+            }),
+        );
+
+        expect(response.status).toBe(422);
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        expect(errorResponseSchema.parse(await response.json()).code).toBe("VALIDATION_ERROR");
+        expect(fx.storage.Size()).toBe(0);
+        expect(fx.storedAttachments).toHaveLength(0);
+        expect(fx.reservations.size).toBe(0);
+        expect(fx.cleanupJobs).toHaveLength(0);
+    });
+
+    it("ATT-API-07b rejects duplicate file multipart fields with 422 VALIDATION_ERROR and zero side effects", async () =>
+    {
+        const fx = createAttachmentsFixture();
+        const ownerToken = await fx.login(fx.identity.account.email);
+        const form = makeUploadForm({ bytes: pdfBytes("1.7-a"), name: "first.pdf", type: "application/pdf" });
+        const secondBytes = pdfBytes("1.7-b");
+        const secondBuffer = new ArrayBuffer(secondBytes.byteLength);
+        new Uint8Array(secondBuffer).set(secondBytes);
+        form.append("file", new File([secondBuffer], "second.pdf", { type: "application/pdf" }));
+
+        const response = await fx.app.handle(
+            new Request(`http://localhost/api/v1/requests/${fx.requestId}/attachments`, {
+                method: "POST",
+                headers: { authorization: `Bearer ${ownerToken}` },
+                body: form,
+            }),
+        );
+
+        expect(response.status).toBe(422);
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        expect(errorResponseSchema.parse(await response.json()).code).toBe("VALIDATION_ERROR");
+        expect(fx.storage.Size()).toBe(0);
+        expect(fx.storedAttachments).toHaveLength(0);
+        expect(fx.reservations.size).toBe(0);
+        expect(fx.cleanupJobs).toHaveLength(0);
+    });
+
+    it("ATT-API-07c rejects duplicate workingRevisionId multipart fields with 422 VALIDATION_ERROR and zero side effects", async () =>
+    {
+        const fx = createAttachmentsFixture();
+        const ownerToken = await fx.login(fx.identity.account.email);
+        const form = makeUploadForm({ bytes: pdfBytes(), name: "quote.pdf", type: "application/pdf" }, fx.workingRevisionId);
+        form.append("workingRevisionId", fx.workingRevisionId);
+
+        const response = await fx.app.handle(
+            new Request(`http://localhost/api/v1/requests/${fx.requestId}/attachments`, {
+                method: "POST",
+                headers: { authorization: `Bearer ${ownerToken}` },
+                body: form,
+            }),
+        );
+
+        expect(response.status).toBe(422);
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        expect(errorResponseSchema.parse(await response.json()).code).toBe("VALIDATION_ERROR");
+        expect(fx.storage.Size()).toBe(0);
+        expect(fx.storedAttachments).toHaveLength(0);
+        expect(fx.reservations.size).toBe(0);
+        expect(fx.cleanupJobs).toHaveLength(0);
+    });
+
+    it("ATT-API-07d accepts valid file with single valid workingRevisionId and creates 1 attachment", async () =>
+    {
+        const fx = createAttachmentsFixture();
+        const ownerToken = await fx.login(fx.identity.account.email);
+
+        const response = await fx.app.handle(
+            new Request(`http://localhost/api/v1/requests/${fx.requestId}/attachments`, {
+                method: "POST",
+                headers: { authorization: `Bearer ${ownerToken}` },
+                body: makeUploadForm({ bytes: pdfBytes(), name: "quote.pdf", type: "application/pdf" }, fx.workingRevisionId),
+            }),
+        );
+
+        expect(response.status).toBe(201);
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        const created = attachmentSchema.parse(await response.json());
+        expect(created.workingOrSubmittedRevisionId).toBe(fx.workingRevisionId);
+        expect(fx.storedAttachments).toHaveLength(1);
+        expect(fx.storage.Size()).toBe(1);
+    });
+
+    it("ATT-API-07e accepts valid file without optional workingRevisionId and creates 1 attachment", async () =>
+    {
+        const fx = createAttachmentsFixture();
+        const ownerToken = await fx.login(fx.identity.account.email);
+
+        const response = await fx.app.handle(
+            new Request(`http://localhost/api/v1/requests/${fx.requestId}/attachments`, {
+                method: "POST",
+                headers: { authorization: `Bearer ${ownerToken}` },
+                body: makeUploadForm({ bytes: pdfBytes(), name: "quote.pdf", type: "application/pdf" }),
+            }),
+        );
+
+        expect(response.status).toBe(201);
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        const created = attachmentSchema.parse(await response.json());
+        expect(created.workingOrSubmittedRevisionId).toBe(fx.workingRevisionId);
+        expect(fx.storedAttachments).toHaveLength(1);
+        expect(fx.storage.Size()).toBe(1);
     });
 
     it("ATT-API-08 rejects 11th attachment on same working revision with 422 VALIDATION_ERROR", async () =>

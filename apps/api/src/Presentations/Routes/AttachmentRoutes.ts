@@ -16,6 +16,7 @@ import { HttpError } from "../errors";
 
 // File limit plus 1 MiB of headroom for multipart framing and the workingRevisionId field.
 const MAX_UPLOAD_REQUEST_BYTES = MAX_ATTACHMENT_BYTES + 1024 * 1024;
+const ALLOWED_MULTIPART_FIELDS = new Set(["file", "workingRevisionId"]);
 
 export function createAttachmentOpenApiPaths(): Record<string, Record<string, unknown>>
 {
@@ -168,6 +169,24 @@ export function registerAttachmentRoutes(app: {
         catch
         {
             throw new HttpError("BAD_REQUEST");
+        }
+
+        for (const key of formData.keys())
+        {
+            if (!ALLOWED_MULTIPART_FIELDS.has(key))
+            {
+                throw new HttpError("VALIDATION_ERROR");
+            }
+        }
+
+        if (formData.getAll("file").length !== 1)
+        {
+            throw new HttpError("VALIDATION_ERROR");
+        }
+
+        if (formData.getAll("workingRevisionId").length > 1)
+        {
+            throw new HttpError("VALIDATION_ERROR");
         }
 
         const fileEntry = formData.get("file");
