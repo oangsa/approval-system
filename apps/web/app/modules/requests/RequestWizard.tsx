@@ -16,9 +16,27 @@ import { useSession } from "~/modules/auth/sessionContext";
 import { readAttachments, RequestEditingSession } from "~/services/requestService";
 import { formatFileSize, preferredBrowserLocale, presentFailure, requestPriorityLabel } from "./requestPresentation";
 import { RequestResult } from "./RequestResult";
-import { WorkingAttachmentsUploader } from "./WorkingAttachmentsUploader";
+import { WorkingAttachmentsUploader, type IWorkingAttachmentOperationState } from "./WorkingAttachmentsUploader";
 
 const baseSteps = ["Request Type", "Basic Information", "Request Details", "Review & Submit"];
+const IDLE_ATTACHMENT_OPERATIONS: IWorkingAttachmentOperationState = {
+    ensuringDraft: false,
+    uploadingCount: 0,
+    finalizingCount: 0,
+    reconcilingCount: 0,
+    unknownCount: 0,
+    deleting: false,
+    hasUnresolvedOperations: false,
+};
+
+function unresolvedAttachmentMessage(state: IWorkingAttachmentOperationState): string
+{
+    if (state.unknownCount > 0 && state.uploadingCount === 0 && state.finalizingCount === 0 && state.reconcilingCount === 0 && !state.ensuringDraft && !state.deleting)
+    {
+        return "Verify or dismiss unconfirmed attachments before continuing.";
+    }
+    return "Wait for active attachment operations to finish before continuing.";
+}
 function fieldInputId(field: string): string
 {
     return field.replace(/\[(\d+)\]/g, ".$1");
@@ -54,11 +72,15 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
     const [workingRevisionId, setWorkingRevisionId] = useState<string | null>(initial?.detail.workingRevision?.id ?? null);
     const [workingAttachments, setWorkingAttachments] = useState<AttachmentDTO[]>([]);
     const [attachmentsLoading, setAttachmentsLoading] = useState(false);
+    const [attachmentsLoaded, setAttachmentsLoaded] = useState(false);
     const [attachmentsError, setAttachmentsError] = useState("");
     const [attachmentsReload, setAttachmentsReload] = useState(0);
+    const [attachmentOps, setAttachmentOps] = useState<IWorkingAttachmentOperationState>(IDLE_ATTACHMENT_OPERATIONS);
+    const [attachmentBlockFeedback, setAttachmentBlockFeedback] = useState("");
     const [confirming, setConfirming] = useState(false);
     const [focusField, setFocusField] = useState<string | null>(null);
     const session = useRef(new RequestEditingSession(initial?.detail, initial?.content));
+    const attachmentMutationSeqRef = useRef(0);
     const dialog = useRef<HTMLDialogElement>(null);
     const stepHeading = useRef<HTMLHeadingElement>(null);
     const previousStep = useRef(step);
@@ -66,6 +88,10 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
     completedStep.current = Math.max(completedStep.current, step);
     const submitButton = useRef<HTMLButtonElement>(null);
     const steps = type ? [...baseSteps.slice(0, 3), "Items & Attachments", baseSteps[3]!] : baseSteps;
+    const reviewStepIndex = steps.length - 1;
+    const isReviewStep = step === reviewStepIndex;
+    const hasUnresolvedAttachments = attachmentOps.hasUnresolvedOperations;
+    const reviewAttachmentsUnavailable = Boolean(savedId && workingRevisionId && (attachmentsLoading || Boolean(attachmentsError) || !attachmentsLoaded));
     const sessionScope = `${generation}:${user?.id ?? ""}`;
     const sessionScopeRef = useRef(sessionScope);
     sessionScopeRef.current = sessionScope;
@@ -137,16 +163,29 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
     useEffect(() =>
     {
         setWorkingAttachments([]);
+        setAttachmentsLoading(false);
+        setAttachmentsLoaded(false);
         setAttachmentsError("");
+        setAttachmentOps(IDLE_ATTACHMENT_OPERATIONS);
+        setAttachmentBlockFeedback("");
     }, [sessionScope]);
+    useEffect(() =>
+    {
+        if (!hasUnresolvedAttachments)
+        {
+            setAttachmentBlockFeedback("");
+        }
+    }, [hasUnresolvedAttachments]);
     useEffect(() =>
     {
         if (!savedId || !workingRevisionId || !user)
         {
             setAttachmentsLoading(false);
+            setAttachmentsLoaded(false);
             return;
         }
         const controller = new AbortController();
+        const fetchStartedAtSeq = attachmentMutationSeqRef.current;
         setAttachmentsLoading(true);
         setAttachmentsError("");
         void readAttachments(savedId, { revisionId: workingRevisionId, pageNumber: 1, pageSize: 100 }, controller.signal, generation)
@@ -154,7 +193,14 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
             {
                 if (!controller.signal.aborted && sessionScopeRef.current === sessionScope)
                 {
+                    if (attachmentMutationSeqRef.current !== fetchStartedAtSeq)
+                    {
+                        setAttachmentsReload((value) => value + 1);
+                        return;
+                    }
                     setWorkingAttachments(response.items);
+                    setAttachmentsError("");
+                    setAttachmentsLoaded(true);
                 }
             })
             .catch((failure: unknown) =>
@@ -163,6 +209,7 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
                 {
                     const view = presentFailure(failure, "Could not load working attachments.");
                     setAttachmentsError(view.requestId ? `${view.message} Request ID: ${view.requestId}` : view.message);
+                    setAttachmentsLoaded(false);
                 }
             })
             .finally(() =>
@@ -228,9 +275,26 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
         if (type?.monetary && !type.supportsLineItems && !values.monetaryAmount) errors.push({ field: "monetaryAmount", code: "REQUIRED", message: "Amount is required." });
         return errors.filter((issue) => all || issueStep(issue.field) === step);
     }
+    function navigateToStep(targetStep: number): void
+    {
+        if (hasUnresolvedAttachments && targetStep !== step)
+        {
+            setAttachmentBlockFeedback(unresolvedAttachmentMessage(attachmentOps));
+            return;
+        }
+        if (targetStep === reviewStepIndex && savedId && workingRevisionId)
+        {
+            setAttachmentsLoading(true);
+            setAttachmentsLoaded(false);
+            setAttachmentsError("");
+            setAttachmentsReload((value) => value + 1);
+        }
+        setStep(targetStep);
+    }
     async function save(submit = false): Promise<void>
     {
         if (!type || busy || staleDraft) return;
+        if (submit && (hasUnresolvedAttachments || reviewAttachmentsUnavailable)) return;
         if (submit && showIssues(validate(true))) return;
         setBusy(true);
         setError("");
@@ -284,7 +348,10 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
         setSavedId("");
         setWorkingRevisionId(null);
         setWorkingAttachments([]);
+        setAttachmentsLoaded(false);
         setAttachmentsError("");
+        setAttachmentOps(IDLE_ATTACHMENT_OPERATIONS);
+        setAttachmentBlockFeedback("");
         setError("");
         setStaleForm(false);
         setStaleDraft(false);
@@ -335,7 +402,10 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
             setSavedId(restored.detail.id);
             setWorkingRevisionId(restored.detail.workingRevision?.id ?? null);
             setWorkingAttachments([]);
+            setAttachmentsLoaded(false);
             setAttachmentsError("");
+            setAttachmentOps(IDLE_ATTACHMENT_OPERATIONS);
+            setAttachmentBlockFeedback("");
             setAttachmentsReload((value) => value + 1);
             setStaleDraft(false);
             setStaleForm(false);
@@ -432,10 +502,15 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
             <nav aria-label="Request steps" className="rounded-xl border bg-card p-4">
                 <p aria-hidden="true" className="mb-3 text-xs font-medium text-muted-foreground">Step {step + 1} of {steps.length}</p>
                 <ol className="flex flex-wrap gap-1 sm:gap-2 xl:flex-col">{steps.map((label, index) => <li key={label} aria-current={index === step ? "step" : undefined} className={index === step ? "flex items-center gap-2 rounded-md bg-muted px-2 py-1.5 text-sm font-semibold" : "flex items-center gap-2 px-2 py-1.5 text-sm text-muted-foreground"}>
-                    <button type="button" disabled={busy || loading || index > completedStep.current} onClick={() =>
+                    <button type="button" disabled={busy || loading || index > completedStep.current || (hasUnresolvedAttachments && index !== step)} onClick={() =>
                     {
+                        if (hasUnresolvedAttachments && index !== step)
+                        {
+                            setAttachmentBlockFeedback(unresolvedAttachmentMessage(attachmentOps));
+                            return;
+                        }
                         if (index > step && showIssues(validate(true).filter((issue) => issueStep(issue.field) < index))) return;
-                        setStep(index);
+                        navigateToStep(index);
                     }} className="flex min-h-11 items-center gap-2 rounded-md text-left transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none">
                         <span aria-hidden="true" className={index < step ? "flex size-6 shrink-0 items-center justify-center rounded-full border border-primary/30 bg-primary/10 text-xs tabular-nums" : "flex size-6 shrink-0 items-center justify-center rounded-full border bg-background text-xs tabular-nums"}>{index + 1}</span>
                         <span className="sr-only xl:not-sr-only">{label}{index < step ? <span className="sr-only">, completed</span> : null}</span>
@@ -450,9 +525,21 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
                 <ManagedForm busy={busy || loading} onSubmit={(event) =>
                 {
                     event.preventDefault();
-                    if (showIssues(validate(step === steps.length - 1))) return;
-                    if (step === steps.length - 1) setConfirming(true);
-                    else setStep((value) => value + 1);
+                    if (step === 3 && hasUnresolvedAttachments)
+                    {
+                        setAttachmentBlockFeedback(unresolvedAttachmentMessage(attachmentOps));
+                        return;
+                    }
+                    if (showIssues(validate(isReviewStep))) return;
+                    if (isReviewStep)
+                    {
+                        if (hasUnresolvedAttachments || reviewAttachmentsUnavailable) return;
+                        setConfirming(true);
+                    }
+                    else
+                    {
+                        navigateToStep(step + 1);
+                    }
                 }}>
                     <section className="space-y-6 rounded-xl border bg-card p-5 sm:p-8" aria-labelledby="request-step-heading">
                         <h2 id="request-step-heading" ref={stepHeading} tabIndex={-1} className="text-xl font-semibold tracking-tight">{steps[step]}</h2>
@@ -514,10 +601,24 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
                                     canEdit={!staleDraft}
                                     disabled={busy}
                                     onEnsureDraft={ensureDraftForUpload}
-                                    onUploaded={(attachment) => setWorkingAttachments((current) => current.some((item) => item.id === attachment.id) ? current : [...current, attachment])}
-                                    onDeleted={(attachmentId) => setWorkingAttachments((current) => current.filter((item) => item.id !== attachmentId))}
-                                    onReconciled={(items) => setWorkingAttachments(items)}
+                                    onUploaded={(attachment) =>
+                                    {
+                                        attachmentMutationSeqRef.current += 1;
+                                        setWorkingAttachments((current) => current.some((item) => item.id === attachment.id) ? current : [...current, attachment]);
+                                    }}
+                                    onDeleted={(attachmentId) =>
+                                    {
+                                        attachmentMutationSeqRef.current += 1;
+                                        setWorkingAttachments((current) => current.filter((item) => item.id !== attachmentId));
+                                    }}
+                                    onReconciled={(items) =>
+                                    {
+                                        attachmentMutationSeqRef.current += 1;
+                                        setWorkingAttachments(items);
+                                        setAttachmentsLoaded(true);
+                                    }}
                                     onReload={() => setAttachmentsReload((value) => value + 1)}
+                                    onOperationStateChange={setAttachmentOps}
                                 />
                             </div>}
                             {step === steps.length - 1 && <div className="space-y-5 wrap-anywhere">
@@ -543,8 +644,22 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
                                 })}</ul>}
                                 {type?.monetary && <p className="font-medium tabular-nums">Total: {reviewTotal ? formatMoney(reviewTotal, "THB", locale) : "—"}</p>}
                                 <div className="space-y-2 border-t pt-4">
-                                    <h3 className="text-sm font-medium text-muted-foreground">Attachments ({workingAttachments.length})</h3>
-                                    {workingAttachments.length === 0 ? <p className="text-sm text-muted-foreground">No attachments uploaded.</p> : <ul aria-label="Review attachments" className="divide-y rounded-md border">
+                                    <h3 className="text-sm font-medium text-muted-foreground">
+                                        {attachmentsLoading || attachmentsError ? "Attachments" : `Attachments (${workingAttachments.length})`}
+                                    </h3>
+                                    {attachmentsLoading ? <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                                        <LoaderCircle aria-hidden="true" className="size-4 text-primary motion-safe:animate-spin" />
+                                        Refreshing working attachments…
+                                    </p> : attachmentsError ? <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/60 bg-destructive/5 p-3 text-sm text-destructive">
+                                        <span>{attachmentsError}</span>
+                                        <ActionButton type="button" size="small" onClick={() =>
+                                        {
+                                            setAttachmentsLoading(true);
+                                            setAttachmentsLoaded(false);
+                                            setAttachmentsError("");
+                                            setAttachmentsReload((value) => value + 1);
+                                        }}>Retry attachments</ActionButton>
+                                    </div> : workingAttachments.length === 0 ? <p className="text-sm text-muted-foreground">No attachments uploaded.</p> : <ul aria-label="Review attachments" className="divide-y rounded-md border">
                                         {workingAttachments.map((attachment) => <li key={attachment.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
                                             <span className="font-medium wrap-anywhere">{attachment.fileName}</span>
                                             <span className="tabular-nums text-muted-foreground">{formatFileSize(attachment.sizeBytes)}</span>
@@ -557,13 +672,24 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
                     </section>
                     <div className="space-y-3">
                         <div className="flex flex-wrap items-center gap-3">
-                            {step > 0 && <ActionButton type="button" variant="ghost" onClick={() => setStep((value) => value - 1)}><ChevronLeft aria-hidden="true" className="size-4" />Back</ActionButton>}
+                            {step > 0 && <ActionButton type="button" variant="ghost" disabled={hasUnresolvedAttachments} onClick={() => navigateToStep(step - 1)}><ChevronLeft aria-hidden="true" className="size-4" />Back</ActionButton>}
                             <div className="ml-auto flex flex-wrap justify-end gap-2">
                                 <ActionButton type="button" disabled={!type || staleDraft} aria-describedby={!type ? "save-draft-hint" : undefined} onClick={() => void save()}>Save Draft</ActionButton>
-                                <ActionButton ref={submitButton} type="submit" variant="primary" disabled={!type || staleDraft}>{busy ? "Saving…" : step === steps.length - 1 ? returned ? "Resubmit request" : "Submit request" : "Next"}{step < steps.length - 1 && <ChevronRight aria-hidden="true" className="size-4" />}</ActionButton>
+                                <ActionButton
+                                    ref={submitButton}
+                                    type="submit"
+                                    variant="primary"
+                                    disabled={!type || staleDraft || (step === 3 && hasUnresolvedAttachments) || (isReviewStep && (hasUnresolvedAttachments || reviewAttachmentsUnavailable))}
+                                    aria-describedby={(step === 3 && hasUnresolvedAttachments) || attachmentBlockFeedback ? "attachment-lifecycle-hint" : isReviewStep && reviewAttachmentsUnavailable ? "review-attachments-hint" : undefined}
+                                >
+                                    {busy ? "Saving…" : isReviewStep ? returned ? "Resubmit request" : "Submit request" : "Next"}
+                                    {!isReviewStep && <ChevronRight aria-hidden="true" className="size-4" />}
+                                </ActionButton>
                             </div>
                         </div>
                         {!type && <p id="save-draft-hint" className="text-right text-sm text-muted-foreground">Select a request type to enable Save Draft.</p>}
+                        {((step === 3 && hasUnresolvedAttachments) || attachmentBlockFeedback) && <p id="attachment-lifecycle-hint" role="status" className="text-right text-sm text-muted-foreground">{attachmentBlockFeedback || unresolvedAttachmentMessage(attachmentOps)}</p>}
+                        {isReviewStep && reviewAttachmentsUnavailable && <p id="review-attachments-hint" role="status" className="text-right text-sm text-muted-foreground">Resolve working attachment loading before submitting.</p>}
                     </div>
                 </ManagedForm>
             </div>

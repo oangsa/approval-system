@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { AlertCircle, CheckCircle2, Download, FileText, LoaderCircle, RefreshCw, Trash2, Upload, X } from "lucide-react";
 import { ALLOWED_ATTACHMENT_MEDIA_TYPES, MAX_ATTACHMENTS_PER_REVISION, type AttachmentDTO } from "@workflow/contracts";
 import { isApiFailure } from "~/api/errors";
@@ -25,6 +25,17 @@ interface IUploadQueueItem
     controller: AbortController;
 }
 
+export interface IWorkingAttachmentOperationState
+{
+    ensuringDraft: boolean;
+    uploadingCount: number;
+    finalizingCount: number;
+    reconcilingCount: number;
+    unknownCount: number;
+    deleting: boolean;
+    hasUnresolvedOperations: boolean;
+}
+
 export interface IWorkingAttachmentsUploaderProps
 {
     requestId: string;
@@ -40,6 +51,7 @@ export interface IWorkingAttachmentsUploaderProps
     onDeleted: (attachmentId: string) => void;
     onReconciled?: (attachments: AttachmentDTO[]) => void;
     onReload?: () => void;
+    onOperationStateChange?: (state: IWorkingAttachmentOperationState) => void;
 }
 
 export function WorkingAttachmentsUploader({
@@ -56,6 +68,7 @@ export function WorkingAttachmentsUploader({
     onDeleted,
     onReconciled,
     onReload,
+    onOperationStateChange,
 }: IWorkingAttachmentsUploaderProps)
 {
     const { user, generation } = useSession();
@@ -69,12 +82,37 @@ export function WorkingAttachmentsUploader({
     attachmentsRef.current = attachments;
     const confirmedIdsRef = useRef<Set<string>>(new Set());
     const controllersRef = useRef<Set<AbortController>>(new Set());
+    const onOperationStateChangeRef = useRef(onOperationStateChange);
+    onOperationStateChangeRef.current = onOperationStateChange;
 
     const [queue, setQueue] = useState<IUploadQueueItem[]>([]);
     const [ensuringDraft, setEnsuringDraft] = useState(false);
     const [deletingId, setDeletingId] = useState<string | null>(null);
     const [downloadingId, setDownloadingId] = useState<string | null>(null);
     const [actionError, setActionError] = useState("");
+
+    const operationState = useMemo<IWorkingAttachmentOperationState>(() =>
+    {
+        const uploadingCount = queue.filter((item) => item.status === "Uploading").length;
+        const finalizingCount = queue.filter((item) => item.status === "Finalizing").length;
+        const reconcilingCount = queue.filter((item) => item.status === "Unknown" && item.reconciling).length;
+        const unknownCount = queue.filter((item) => item.status === "Unknown").length;
+        const deleting = deletingId !== null;
+        return {
+            ensuringDraft,
+            uploadingCount,
+            finalizingCount,
+            reconcilingCount,
+            unknownCount,
+            deleting,
+            hasUnresolvedOperations: ensuringDraft || uploadingCount > 0 || finalizingCount > 0 || unknownCount > 0 || deleting,
+        };
+    }, [deletingId, ensuringDraft, queue]);
+
+    useEffect(() =>
+    {
+        onOperationStateChangeRef.current?.(operationState);
+    }, [operationState]);
 
     const abortAllActive = useCallback(() =>
     {
@@ -106,6 +144,15 @@ export function WorkingAttachmentsUploader({
     useEffect(() => () =>
     {
         abortAllActive();
+        onOperationStateChangeRef.current?.({
+            ensuringDraft: false,
+            uploadingCount: 0,
+            finalizingCount: 0,
+            reconcilingCount: 0,
+            unknownCount: 0,
+            deleting: false,
+            hasUnresolvedOperations: false,
+        });
     }, [abortAllActive]);
 
     const reconcileUnknownUpload = useCallback(async (
@@ -133,6 +180,7 @@ export function WorkingAttachmentsUploader({
             if (matches.length === 1)
             {
                 const matched = matches[0]!;
+                confirmedIdsRef.current.add(matched.id);
                 if (onReconciled)
                 {
                     onReconciled(result.items);
@@ -164,9 +212,9 @@ export function WorkingAttachmentsUploader({
             {
                 setQueue((current) => current.map((item) => item.localId === localId ? {
                     ...item,
-                    status: "Error",
+                    status: "Unknown",
                     reconciling: false,
-                    errorMessage: "Upload was interrupted before server confirmation. You can retry safely.",
+                    errorMessage: "UNKNOWN — the server has not confirmed this upload yet. Wait a moment and verify status before retrying.",
                 } : item));
             }
         }

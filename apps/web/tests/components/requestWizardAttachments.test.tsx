@@ -397,8 +397,9 @@ test("ATT-UI-06 reconciles UNKNOWN drop during Finalizing with server list (comm
         xhrInstances[1]!.onerror?.();
     });
 
-    expect(await screen.findByRole("button", { name: "Retry" })).toBeVisible();
-    expect(screen.getByRole("alert")).toHaveTextContent(/interrupted/i);
+    expect(await screen.findByText("UNKNOWN")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Verify status" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
 });
 
 test.each([
@@ -451,7 +452,7 @@ test("ATT-UI-12 Step 5 Review & Submit summarizes uploaded attachment filenames,
     const file1Dto = makeAttachment(1, "budget-sheet.pdf", 1536);
     const file2Dto = makeAttachment(2, "receipt.png", 3 * 1024 * 1024);
     vi.spyOn(requestApi, "create").mockResolvedValue(makeDraftDetail());
-    vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
+    const listSpy = vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
 
     const user = userEvent.setup({ applyAccept: false });
     await advanceToStep4(user, false);
@@ -473,9 +474,10 @@ test("ATT-UI-12 Step 5 Review & Submit summarizes uploaded attachment filenames,
     });
 
     expect(await screen.findByText("2 / 10 files")).toBeVisible();
+    listSpy.mockResolvedValueOnce({ items: [file1Dto, file2Dto], pagination: makePage(2) });
     await user.click(screen.getByRole("button", { name: /^Next$/ }));
     expect(screen.getByRole("heading", { name: "Review & Submit" })).toBeVisible();
-    expect(screen.getByRole("heading", { name: "Attachments (2)" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Attachments (2)" })).toBeVisible();
     const summaryList = screen.getByRole("list", { name: "Review attachments" });
     expect(summaryList).toHaveTextContent("budget-sheet.pdf");
     expect(summaryList).toHaveTextContent("1.5 KB");
@@ -563,7 +565,9 @@ test("ATT-UI-15 reconciliation rejects filename-only match when sizeBytes differ
         xhrInstances[0]!.onload?.();
     });
 
-    expect(await screen.findByRole("button", { name: "Retry" })).toBeVisible();
+    expect(await screen.findByText("UNKNOWN")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Verify status" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
     expect(screen.queryByText("Uploaded")).not.toBeInTheDocument();
 });
 
@@ -629,7 +633,9 @@ test("ATT-UI-17 reconciliation ignores existing attachment with matching filenam
         xhrInstances[1]!.onload?.();
     });
 
-    expect(await screen.findByRole("button", { name: "Retry" })).toBeVisible();
+    expect(await screen.findByText("UNKNOWN")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Verify status" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
 });
 
 test("ATT-UI-18 reconciliation preserves UNKNOWN state when server list request fails", async () =>
@@ -752,6 +758,294 @@ test("ATT-UI-20 concurrent identical uploads do not falsely confirm the second u
         xhrInstances[1]!.onload?.();
     });
 
-    expect(await screen.findByRole("button", { name: "Retry" })).toBeVisible();
+    expect(await screen.findByText("UNKNOWN")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Verify status" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
     expect(screen.getAllByText("Uploaded")).toHaveLength(1);
+});
+
+test("ATT-UI-LC-01 blocks Next and remains on Step 4 while upload is active", async () =>
+{
+    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    vi.spyOn(requestApi, "create").mockResolvedValue(makeDraftDetail());
+    vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
+
+    const user = userEvent.setup({ applyAccept: false });
+    await advanceToStep4(user, false);
+
+    const file = new File(["%PDF-1.4\n"], "uploading.pdf", { type: "application/pdf" });
+    await user.upload(screen.getByLabelText("Attach supporting file"), file);
+    await waitFor(() => expect(xhrInstances).toHaveLength(1));
+
+    await act(async () =>
+    {
+        xhrInstances[0]!.upload.onprogress?.({ lengthComputable: true, loaded: 40, total: 100 } as ProgressEvent);
+    });
+    expect(screen.getByText("Uploading (40%)")).toBeVisible();
+
+    const nextButton = screen.getByRole("button", { name: /^Next$/ });
+    expect(nextButton).toBeDisabled();
+    expect(screen.getByText(/Wait for active attachment operations to finish/i)).toBeVisible();
+    await user.click(nextButton);
+    expect(screen.getByRole("heading", { name: "Items & Attachments" })).toBeVisible();
+});
+
+test("ATT-UI-LC-02 blocks Next during Finalizing and re-enables after upload confirms", async () =>
+{
+    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    vi.spyOn(requestApi, "create").mockResolvedValue(makeDraftDetail());
+    const listSpy = vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
+
+    const user = userEvent.setup({ applyAccept: false });
+    await advanceToStep4(user, false);
+
+    const file = new File(["%PDF-1.4\n"], "finalizing.pdf", { type: "application/pdf" });
+    await user.upload(screen.getByLabelText("Attach supporting file"), file);
+    await waitFor(() => expect(xhrInstances).toHaveLength(1));
+
+    await act(async () =>
+    {
+        xhrInstances[0]!.upload.onloadend?.();
+    });
+    expect(screen.getByText("Finalizing")).toBeVisible();
+
+    const nextButton = screen.getByRole("button", { name: /^Next$/ });
+    expect(nextButton).toBeDisabled();
+    await user.click(nextButton);
+    expect(screen.getByRole("heading", { name: "Items & Attachments" })).toBeVisible();
+
+    const dto = makeAttachment(1, "finalizing.pdf", file.size);
+    listSpy.mockResolvedValue({ items: [dto], pagination: makePage(1) });
+    await act(async () =>
+    {
+        xhrInstances[0]!.status = 201;
+        xhrInstances[0]!.responseText = JSON.stringify(dto);
+        xhrInstances[0]!.onload?.();
+    });
+
+    expect(await screen.findByText("Uploaded")).toBeVisible();
+    expect(nextButton).toBeEnabled();
+});
+
+test("ATT-UI-LC-03 and ATT-UI-LC-04 keep UNKNOWN on zero-match reconciliation then confirm on later Verify status", async () =>
+{
+    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    vi.spyOn(requestApi, "create").mockResolvedValue(makeDraftDetail());
+    const listSpy = vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
+
+    const user = userEvent.setup({ applyAccept: false });
+    await advanceToStep4(user, false);
+
+    const file = new File(["%PDF-1.4\n"], "slow-commit.pdf", { type: "application/pdf" });
+    await user.upload(screen.getByLabelText("Attach supporting file"), file);
+    await waitFor(() => expect(xhrInstances).toHaveLength(1));
+
+    // First immediate reconciliation GET returns empty while server is still finalizing.
+    listSpy.mockResolvedValueOnce({ items: [], pagination: makePage(0) });
+    await act(async () =>
+    {
+        xhrInstances[0]!.upload.onloadend?.();
+        xhrInstances[0]!.status = 0;
+        xhrInstances[0]!.onload?.();
+    });
+
+    // ATT-UI-LC-03: Zero matches stays UNKNOWN without advertising safe retry, and Next remains blocked.
+    expect(await screen.findByText("UNKNOWN")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/retry safely/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Next$/ })).toBeDisabled();
+
+    // ATT-UI-LC-04: Original server finalization finishes; Verify status confirms file and unblocks Next.
+    const committedDto = makeAttachment(1, "slow-commit.pdf", file.size);
+    listSpy.mockResolvedValueOnce({ items: [committedDto], pagination: makePage(1) });
+    await user.click(screen.getByRole("button", { name: "Verify status" }));
+
+    expect(await screen.findByText("Uploaded")).toBeVisible();
+    expect(screen.getByText("slow-commit.pdf")).toBeVisible();
+    expect(screen.queryByText("UNKNOWN")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Next$/ })).toBeEnabled();
+});
+
+test("ATT-UI-LC-05 preserves UNKNOWN without automatic confirmation when multiple matches appear", async () =>
+{
+    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    vi.spyOn(requestApi, "create").mockResolvedValue(makeDraftDetail());
+    const listSpy = vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
+
+    const user = userEvent.setup({ applyAccept: false });
+    await advanceToStep4(user, false);
+
+    const file = new File(["%PDF-1.4\n"], "ambiguous.pdf", { type: "application/pdf" });
+    await user.upload(screen.getByLabelText("Attach supporting file"), file);
+    await waitFor(() => expect(xhrInstances).toHaveLength(1));
+
+    listSpy.mockResolvedValueOnce({
+        items: [makeAttachment(1, "ambiguous.pdf", file.size), makeAttachment(2, "ambiguous.pdf", file.size)],
+        pagination: makePage(2),
+    });
+    await act(async () =>
+    {
+        xhrInstances[0]!.upload.onloadend?.();
+        xhrInstances[0]!.status = 0;
+        xhrInstances[0]!.onload?.();
+    });
+
+    expect(await screen.findByText("UNKNOWN")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Verify status" })).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Next$/ })).toBeDisabled();
+});
+
+test("ATT-UI-LC-06 offers Retry and Dismiss on definite validation failure without locking wizard navigation", async () =>
+{
+    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    vi.spyOn(requestApi, "create").mockResolvedValue(makeDraftDetail());
+    vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
+
+    const user = userEvent.setup({ applyAccept: false });
+    await advanceToStep4(user, false);
+
+    const file = new File(["bad"], "invalid.bin", { type: "application/octet-stream" });
+    await user.upload(screen.getByLabelText("Attach supporting file"), file);
+    await waitFor(() => expect(xhrInstances).toHaveLength(1));
+
+    await act(async () =>
+    {
+        xhrInstances[0]!.status = 422;
+        xhrInstances[0]!.responseText = JSON.stringify({
+            statusCode: 422,
+            code: "VALIDATION_ERROR",
+            message: "Invalid attachment",
+            error: "VALIDATION_ERROR",
+        });
+        xhrInstances[0]!.onload?.();
+    });
+
+    expect(await screen.findByRole("button", { name: "Retry" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Dismiss invalid.bin" })).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Next$/ })).toBeEnabled();
+
+    await user.click(screen.getByRole("button", { name: "Dismiss invalid.bin" }));
+    expect(screen.queryByText("invalid.bin")).not.toBeInTheDocument();
+});
+
+test("ATT-UI-LC-07 distinguishes failed Step 5 attachment refresh from an empty collection and allows retry", async () =>
+{
+    vi.stubEnv("VITE_API_BASE_URL", "http://localhost/api");
+    server.use(
+        http.post("http://localhost/api/v1/request-types/search", () =>
+            HttpResponse.json([makeType(false)], { headers: { "X-Pagination": JSON.stringify(makePage(1)) } })),
+    );
+    const draftDetail = makeDraftDetail();
+    const listSpy = vi.spyOn(requestApi, "listAttachments")
+        .mockResolvedValueOnce({ items: [], pagination: makePage(0) })
+        .mockRejectedValueOnce(new Error("Temporary attachment read outage"))
+        .mockResolvedValueOnce({ items: [makeAttachment(1, "recovered-on-review.pdf", 4096)], pagination: makePage(1) });
+
+    const user = userEvent.setup({ applyAccept: false });
+    render(
+        <RouterProvider router={createMemoryRouter([{
+            path: "/",
+            element: <RequestWizard initial={{
+                detail: draftDetail,
+                definition: makeType(false),
+                content: { typeId, formDefinitionVersionId: versionId, title: "Travel budget", justification: "Conference travel", priority: "MEDIUM", fields: {}, lineItems: [] },
+            }} />,
+        }])} />,
+    );
+
+    await waitFor(() => expect(listSpy).toHaveBeenCalledTimes(1));
+    await user.click(screen.getByRole("button", { name: /^Next$/ }));
+    await user.click(screen.getByRole("button", { name: /^Next$/ }));
+    await user.click(screen.getByRole("button", { name: /^Next$/ }));
+
+    expect(screen.getByRole("heading", { name: "Review & Submit" })).toBeVisible();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Could not load working attachments/i);
+    expect(screen.queryByText("No attachments uploaded.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Attachments (0)" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Submit request" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Retry attachments" }));
+    expect(await screen.findByText("recovered-on-review.pdf")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Attachments (1)" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Submit request" })).toBeEnabled();
+});
+
+test("ATT-UI-LC-08 refreshes finalized attachment into Step 5 while preserving entered form values", async () =>
+{
+    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    vi.spyOn(requestApi, "create").mockResolvedValue(makeDraftDetail());
+    const listSpy = vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
+
+    const user = userEvent.setup({ applyAccept: false });
+    await advanceToStep4(user, false);
+
+    const file = new File(["%PDF-1.4\n"], "final-evidence.pdf", { type: "application/pdf" });
+    await user.upload(screen.getByLabelText("Attach supporting file"), file);
+    await waitFor(() => expect(xhrInstances).toHaveLength(1));
+
+    const uploadedDto = makeAttachment(1, "final-evidence.pdf", file.size);
+    const serverRefreshedDto = makeAttachment(2, "server-confirmed.pdf", 8192);
+    await act(async () =>
+    {
+        xhrInstances[0]!.status = 201;
+        xhrInstances[0]!.responseText = JSON.stringify(uploadedDto);
+        xhrInstances[0]!.onload?.();
+    });
+
+    listSpy.mockResolvedValueOnce({ items: [serverRefreshedDto], pagination: makePage(1) });
+    await user.click(screen.getByRole("button", { name: /^Next$/ }));
+
+    expect(screen.getByRole("heading", { name: "Review & Submit" })).toBeVisible();
+    expect(await screen.findByText("server-confirmed.pdf")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Attachments (1)" })).toBeVisible();
+    expect(screen.getByText("Travel budget")).toBeVisible();
+    expect(screen.getByText("Conference travel")).toBeVisible();
+});
+
+test("ATT-UI-LC-09 aborts active upload and clears attachment/navigation state on account switch", async () =>
+{
+    vi.stubEnv("VITE_API_BASE_URL", "http://localhost/api");
+    server.use(
+        http.post("http://localhost/api/v1/request-types/search", () =>
+            HttpResponse.json([makeType(false)], { headers: { "X-Pagination": JSON.stringify(makePage(1)) } })),
+    );
+    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    const draftDetail = makeDraftDetail();
+    vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
+
+    const user = userEvent.setup({ applyAccept: false });
+    const view = render(
+        <RouterProvider router={createMemoryRouter([{
+            path: "/",
+            element: <RequestWizard initial={{
+                detail: draftDetail,
+                definition: makeType(false),
+                content: { typeId, formDefinitionVersionId: versionId, title: "Travel budget", justification: "Conference travel", priority: "MEDIUM", fields: {}, lineItems: [] },
+            }} />,
+        }])} />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /^Next$/ }));
+    await user.click(screen.getByRole("button", { name: /^Next$/ }));
+
+    await user.upload(screen.getByLabelText("Attach supporting file"), new File(["%PDF-1.4\n"], "switching.pdf", { type: "application/pdf" }));
+    await waitFor(() => expect(xhrInstances).toHaveLength(1));
+    expect(screen.getByRole("button", { name: /^Next$/ })).toBeDisabled();
+
+    session.generation = currentGeneration() + 1;
+    session.user = { id: "other-user-id", displayName: "Other User", roles: ["REQUESTER"], department: { id: "dep-2", name: "Finance" } };
+    view.rerender(
+        <RouterProvider router={createMemoryRouter([{
+            path: "/",
+            element: <RequestWizard initial={{
+                detail: draftDetail,
+                definition: makeType(false),
+                content: { typeId, formDefinitionVersionId: versionId, title: "Travel budget", justification: "Conference travel", priority: "MEDIUM", fields: {}, lineItems: [] },
+            }} />,
+        }])} />,
+    );
+
+    await waitFor(() => expect(xhrInstances[0]!.aborted).toBe(true));
+    expect(screen.queryByText("switching.pdf")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Next$/ })).toBeEnabled();
 });

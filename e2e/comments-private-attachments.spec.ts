@@ -313,3 +313,82 @@ test("E2E-12 collaboration comments, private attachments, non-decision invariant
         await outsiderContext.close();
     }
 });
+
+test("E2E-12b blocks Step 4 advancement during delayed upload and refreshes Step 5 review summary", async ({ browser }) =>
+{
+    test.setTimeout(90_000);
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const pdfBytes = Buffer.from("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n", "utf8");
+
+    try
+    {
+        const page = await context.newPage();
+        await login(page, "requester-a@example.test");
+        await page.goto("/requests/new");
+        await page.getByLabel("Request type (required)", { exact: true }).selectOption({ label: "General request" });
+        await page.getByRole("button", { name: "Next", exact: true }).click();
+
+        const title = `Delayed Upload E2E ${Date.now()}`;
+        await page.getByLabel("Title", { exact: false }).fill(title);
+        await page.getByLabel("Justification", { exact: false }).fill("Verify Step 4 upload gate and Step 5 refresh");
+        await page.getByRole("button", { name: "Next", exact: true }).click();
+        await page.getByLabel("Category", { exact: false }).selectOption("OPERATIONS");
+        await page.getByRole("button", { name: "Next", exact: true }).click();
+
+        await expect(page.getByRole("heading", { name: "Items & Attachments", exact: true })).toBeVisible();
+
+        let releaseUpload!: () => void;
+        const uploadHeld = new Promise<void>((resolve) =>
+        {
+            releaseUpload = resolve;
+        });
+        let uploadStarted!: () => void;
+        const uploadSeen = new Promise<void>((resolve) =>
+        {
+            uploadStarted = resolve;
+        });
+
+        await page.route(/\/api\/v1\/requests\/[^/]+\/attachments$/, async (route) =>
+        {
+            if (route.request().method() === "POST")
+            {
+                uploadStarted();
+                await uploadHeld;
+            }
+            await route.continue();
+        });
+
+        const uploadResponsePromise = page.waitForResponse((response) => /\/api\/v1\/requests\/[^/]+\/attachments$/.test(new URL(response.url()).pathname) && response.request().method() === "POST");
+
+        await page.getByLabel("Attach supporting file", { exact: true }).setInputFiles({
+            name: "delayed-evidence.pdf",
+            mimeType: "application/pdf",
+            buffer: pdfBytes,
+        });
+
+        await uploadSeen;
+        const nextButton = page.getByRole("button", { name: "Next", exact: true });
+        await expect(nextButton).toBeDisabled();
+        await expect(page.getByText(/Wait for active attachment operations to finish/i)).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Items & Attachments", exact: true })).toBeVisible();
+
+        releaseUpload();
+        const uploadResponse = await uploadResponsePromise;
+        expect(uploadResponse.status()).toBe(201);
+
+        await expect(page.getByRole("list", { name: "Working attachments" })).toContainText("delayed-evidence.pdf");
+        await expect(nextButton).toBeEnabled();
+
+        const reviewRefreshPromise = page.waitForResponse((response) => /\/api\/v1\/requests\/[^/]+\/attachments/.test(new URL(response.url()).pathname) && response.request().method() === "GET");
+        await nextButton.click();
+        expect((await reviewRefreshPromise).status()).toBe(200);
+
+        await expect(page.getByRole("heading", { name: "Review & Submit", exact: true })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Attachments (1)", exact: true })).toBeVisible();
+        await expect(page.getByRole("list", { name: "Review attachments" })).toContainText("delayed-evidence.pdf");
+    }
+    finally
+    {
+        await context.close();
+    }
+});
