@@ -1098,7 +1098,7 @@ Use the stable FR/BR/AC IDs in `specifications.md` to connect endpoint contract 
 | Currency               | THB, exact decimal strings; no conversion                                                                                                    |
 | Request number         | `REQ-YYYY-NNNNNN`, unique transactional allocation                                                                                           |
 | Bulk decisions         | 25 distinct tasks maximum                                                                                                                    |
-| Attachments            | 10 MiB each; PDF/PNG/JPEG; 10 per editable revision                                                                                          |
+| Attachments            | 10 MiB each; PDF/PNG/JPEG/WEBP/TXT (`application/pdf`, `image/png`, `image/jpeg`, `image/webp`, `text/plain` — updated via compatible technical decision in `docs/features/comments-private-attachments/sds.md` and `docs/adr/ADR-13-gcs-private-attachment-storage.md`); 10 per editable revision |
 | Recovery codes         | 10 random codes, hashed and shown once                                                                                                       |
 | Admin recovery grant   | Single-use, 15-minute expiry; issuer's attestation audited                                                                                   |
 | Default SLA            | 480 business minutes (8 hours), overrideable per stage/policy — **accepted API-13 behavior; not a freely changeable implementation default** |

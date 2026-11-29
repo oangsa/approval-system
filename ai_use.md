@@ -1372,3 +1372,15 @@ reflection/output: Inspected GitHub Actions Verification run 46229196429 (PR #97
 @kittipichcha
 prompt: yeah commit and push it 
 reflection/output: Committed the verified e2e/request-list-detail.spec.ts assertion fix and ai_use.md assistance records as scoped atomic commits and pushed feature/13-sprint-3-full-stack-comments-private-attachments to origin to re-trigger PR #97 Verification CI. No merge or deployment.
+
+## Issue #13 assistance
+
+@kittipichcha
+prompt: Fllow this plan PR #97 — Merge Readiness Review (B06 strict multipart validation, B07 delegation traceability, N01-N03 documentation sync, Task 5 migration verification, Task 6 verification) and spawn sub agent to implement it
+reflection/output: Delegated B06 and B07/N02/N03 to two parallel `implement` subagents on disjoint scopes and verified the results locally on `feature/13-sprint-3-full-stack-comments-private-attachments` (base `b4a6e13`). Enforced strict multipart field allowlist (`file`, `workingRevisionId`) and cardinality (`file === 1`, `workingRevisionId <= 1`) in `apps/api/src/Presentations/Routes/AttachmentRoutes.ts` before invoking `AttachmentService.UploadAttachment()` and added `ATT-API-07a..07e` in `apps/api/tests/integration/attachments.test.ts` asserting `422 VALIDATION_ERROR` with zero DB/reservation/storage/cleanup side effects on invalid inputs and `201` on valid inputs. Updated `docs/features/comments-private-attachments/sts.md` (added `ATT-API-07a..07e`, aligned `CMT-API-05` malformed UUID `404 NOT_FOUND`, removed inaccurate delegation claim from `CMT-PG-01`, and added `DEL-PG-01` as `Blocked (Issue #14)`), `docs/features/comments-private-attachments/acceptance-criteria.md`, `docs/specs/api-specs.md` (§10 adjustable attachment media-type defaults referencing `sds.md`/`ADR-13`), `docs/specs/traceability.md`, `docs/specs/test.md`, and `docs/features/comments-private-attachments/verification.md`. Confirmed migrations `0000`–`0017` remain unchanged. Verified locally: `npm run typecheck` (pass), `npm run lint` (pass), `npm run test:contracts` (11 files, 64/64 pass), `npm run test:api` (32 files, 279/279 pass including `attachments.test.ts` 23/23), and `npm run build` (pass). Left Task 3 (`B01`/`D01` persisted delegation integration) deferred to Issue #14 pending explicit reviewer approval; no git commit, push, PR description edit, or merge was performed.
+
+## Issue #13 assistance
+
+@kittipichcha
+prompt: approve to commit and push 
+reflection/output: Organized the verified PR #97 B06, B07, and N01-N03 remediation into three scoped atomic commits (`fix(attachments): enforce multipart field cardinality`, `docs(collaboration): distinguish delegation integration coverage`, and `docs(attachments): synchronize contracts and verification evidence`) and pushed `feature/13-sprint-3-full-stack-comments-private-attachments` to `origin`. No merge or deployment performed.
