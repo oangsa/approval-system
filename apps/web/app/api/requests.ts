@@ -280,6 +280,7 @@ export function uploadAttachment(options: IUploadAttachmentOptions): Promise<Att
                         kind: "malformed",
                         status: xhr.status,
                         message: "Invalid attachment response.",
+                        ambiguousCommit: true,
                     }));
                 }
                 return;
@@ -293,6 +294,7 @@ export function uploadAttachment(options: IUploadAttachmentOptions): Promise<Att
                 message: envelope.message,
                 requestId: envelope.requestId,
                 details: envelope.details,
+                ambiguousCommit: xhr.status >= 500 || xhr.status === 408,
             });
 
             if (xhr.status === 401 && allowRefresh && hasAuthHeader)

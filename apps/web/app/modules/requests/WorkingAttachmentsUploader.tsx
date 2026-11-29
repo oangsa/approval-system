@@ -9,6 +9,75 @@ import { formatFileSize, presentCollaborationFailure } from "./requestPresentati
 
 type UploadItemStatus = "Uploading" | "Finalizing" | "Error" | "Unknown";
 
+const MAX_ATTACHMENT_FILE_NAME_LENGTH = 255;
+
+function extractAttachmentExtension(fileName: string): string
+{
+    const lastDot = fileName.lastIndexOf(".");
+    if (lastDot <= 0 || lastDot === fileName.length - 1)
+    {
+        return "";
+    }
+    return fileName.slice(lastDot).toLowerCase();
+}
+
+function trimIncompleteSurrogate(value: string): string
+{
+    if (!value)
+    {
+        return value;
+    }
+    const lastCodeUnit = value.charCodeAt(value.length - 1);
+    if (lastCodeUnit >= 0xd800 && lastCodeUnit <= 0xdbff)
+    {
+        return value.slice(0, -1);
+    }
+    return value;
+}
+
+function clampAttachmentFileName(fileName: string): string
+{
+    if (fileName.length <= MAX_ATTACHMENT_FILE_NAME_LENGTH)
+    {
+        return fileName;
+    }
+
+    const extension = extractAttachmentExtension(fileName);
+    if (extension && extension.length < MAX_ATTACHMENT_FILE_NAME_LENGTH)
+    {
+        const maxBaseLength = MAX_ATTACHMENT_FILE_NAME_LENGTH - extension.length;
+        const base = trimIncompleteSurrogate(fileName.slice(0, maxBaseLength)).trimEnd();
+        return `${base}${extension}`;
+    }
+
+    return trimIncompleteSurrogate(fileName.slice(0, MAX_ATTACHMENT_FILE_NAME_LENGTH)).trimEnd();
+}
+
+function normalizeAttachmentFileNameForComparison(fileName: string): string
+{
+    const segments = fileName.split(/[/\\]/);
+    const baseSegment = segments[segments.length - 1] ?? "";
+    let cleaned = "";
+    for (const char of baseSegment)
+    {
+        const code = char.charCodeAt(0);
+        if ((code >= 0x00 && code <= 0x1f) || code === 0x7f || char === "\"" || char === "'")
+        {
+            continue;
+        }
+        cleaned += char;
+    }
+
+    cleaned = cleaned.trim().replace(/^\.+/, "").trim();
+    cleaned = clampAttachmentFileName(cleaned).trim();
+    if (!cleaned || cleaned === "." || cleaned === "..")
+    {
+        return "";
+    }
+
+    return cleaned;
+}
+
 interface IUploadQueueItem
 {
     localId: string;
@@ -175,48 +244,31 @@ export function WorkingAttachmentsUploader({
             {
                 return;
             }
-            const excludedIds = new Set([...knownIds, ...confirmedIdsRef.current]);
-            const matches = result.items.filter((item) => !excludedIds.has(item.id) && item.fileName === fileName && item.sizeBytes === sizeBytes);
-            if (matches.length === 1)
+            if (onReconciled)
             {
-                const matched = matches[0]!;
-                confirmedIdsRef.current.add(matched.id);
-                if (onReconciled)
-                {
-                    onReconciled(result.items);
-                }
-                else
-                {
-                    onUploaded(matched);
-                }
-                setQueue((current) => current.filter((item) => item.localId !== localId));
-            }
-            else if (matches.length > 1)
-            {
-                if (onReconciled)
-                {
-                    onReconciled(result.items);
-                }
-                else
-                {
-                    onReload?.();
-                }
-                setQueue((current) => current.map((item) => item.localId === localId ? {
-                    ...item,
-                    status: "Unknown",
-                    reconciling: false,
-                    errorMessage: "UNKNOWN — multiple matching attachments found on server. Verify the attachment list before retrying.",
-                } : item));
+                onReconciled(result.items);
             }
             else
             {
-                setQueue((current) => current.map((item) => item.localId === localId ? {
-                    ...item,
-                    status: "Unknown",
-                    reconciling: false,
-                    errorMessage: "UNKNOWN — the server has not confirmed this upload yet. Wait a moment and verify status before retrying.",
-                } : item));
+                onReload?.();
             }
+            const excludedIds = new Set([...knownIds, ...confirmedIdsRef.current]);
+            const canonicalFileName = normalizeAttachmentFileNameForComparison(fileName);
+            const matches = result.items.filter((item) =>
+                !excludedIds.has(item.id)
+                && item.sizeBytes === sizeBytes
+                && (item.fileName === fileName || (canonicalFileName !== "" && item.fileName === canonicalFileName)));
+            const errorMessage = matches.length === 1
+                ? "UNKNOWN — a matching attachment was found on the server, but this upload cannot be automatically confirmed. Inspect the attachment list, then dismiss this notice if it is already listed or verify status again."
+                : matches.length > 1
+                    ? "UNKNOWN — multiple matching attachments found on server. Inspect the attachment list before dismissing or uploading again."
+                    : "UNKNOWN — the server has not confirmed this upload yet. Wait a moment and verify status before retrying.";
+            setQueue((current) => current.map((item) => item.localId === localId ? {
+                ...item,
+                status: "Unknown",
+                reconciling: false,
+                errorMessage,
+            } : item));
         }
         catch (failure)
         {
@@ -236,7 +288,7 @@ export function WorkingAttachmentsUploader({
         {
             controllersRef.current.delete(controller);
         }
-    }, [generation, onReconciled, onReload, onUploaded]);
+    }, [generation, onReconciled, onReload]);
 
     const startFileUpload = useCallback(async (
         file: File,
