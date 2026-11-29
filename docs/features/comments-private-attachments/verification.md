@@ -28,7 +28,7 @@
 | `EV-13-06` | API unit + route tests | `npm run test:api` | `PASS` | 32 files, 273/273 (includes `ACC-UT-01..05` in `requestAccessPolicy.test.ts` 5/5 and bounded upload tests `ATT-API-05b`, `ATT-API-05c`) |
 | `EV-13-07` | Migration and privileges (`MIG-13-01..08`) | `npm run db:test:migrate` + `npm run test:initialization` + `attachmentMigration`, `migratorOwnership`, `runtimePrivileges` | `PASS` | Migration `0017_polite_absorbing_man.sql` applied cleanly and repeatable; initialization 1/1; ownership 32 tables / 9 functions |
 | `EV-13-08` | Real PostgreSQL (`CMT-PG`, `ATT-PG`, `ATT-CX`, `ATT-REC`) | `npm run test:integration` on a freshly reset, migrated and seeded DB | `PASS` | 21 files, 244 passed, 2 skipped (pre-existing), 0 failed (includes `ATT-REC-11..19` in `attachmentCleanup.test.ts` 19/19) |
-| `EV-13-09` | Live GCS (`GCS-IT-01..13`) | `npm run test:storage` (without `GCS_TEST_BUCKET` in local/CI run) | `PARTIAL (OPT-IN)` | Production-bucket isolation guard passed (`1/1`); live adapter (`GCS-IT-01..06, 08`) and live workflow/recovery (`GCS-IT-07, 09..13`) tests implemented and skipped (`14 skipped`) when `GCS_TEST_BUCKET` is unset. Prior 2026-11-28 run covered `GCS-IT-01..08` (`9/9`); fresh run with `GCS_TEST_BUCKET` + ADC required to verify `GCS-IT-07, 09..13` against live GCS. |
+| `EV-13-09` | Live GCS (`GCS-IT-01..13`) | `GCS_PROJECT_ID=cpe334-514311 GCS_TEST_BUCKET=approval-system-attachments-test npm run test:storage` (at commit `4f1323f`) | `PASS` | 2 files, 15/15 passed, 0 skipped (production-bucket guard + `GCS-IT-01..06, 08` + factory wiring in `gcsStorage.test.ts` 9/9; `GCS-IT-07, 09..13` in `attachmentWorkflow.test.ts` 6/6) |
 | `EV-13-10` | Web components (`CMT-UI`, `ATT-UI`) | `npm run test:web` | `PASS` (pre-existing exception) | `discussionFiles.test.tsx` 19/19 (`CMT-UI-01..08`, `ATT-UI-09..11, 14, 21..28`), `requestWizardAttachments.test.tsx` 16/16 (`ATT-UI-15..20`), `requestTypes.test.tsx` 8/8, `returnedLifecycle.test.tsx` 9/9; full-suite run had only `adminRequestTypes.test.tsx` two >5 s timeouts (pre-existing) |
 | `EV-13-11` | Browser E2E (`E2E-12`) | `npx playwright test e2e/comments-private-attachments.spec.ts` on freshly recreated, migrated and seeded DB | `PASS` | `E2E-12` passed (`1/1`), including historical `Revision 1` selection and download after resubmit |
 | `EV-13-12` | Release tooling & container packaging | `npm run test:release` (Git Bash on `PATH`) | `PASS` | 14/14 release tests pass |
@@ -46,7 +46,7 @@
 - PostgreSQL concurrency (`ATT-CX-01..09`): pass
 - Cleanup and recovery (`ATT-REC-01..19`): pass
 - Migration and privileges (`MIG-13-01..08`): pass
-- Live GCS (`GCS-IT-01..13`): isolation guard pass; `GCS-IT-01..13` implemented and opt-in (`GCS_TEST_BUCKET` + ADC required for fresh live run)
+- Live GCS (`GCS-IT-01..13`): **pass** (`15/15`, 0 skipped, verified at commit `4f1323f` against `approval-system-attachments-test`)
 - Frontend component (`CMT-UI-01..08`, `ATT-UI-01..28`): pass
 - Browser E2E (`E2E-12`): pass
 
