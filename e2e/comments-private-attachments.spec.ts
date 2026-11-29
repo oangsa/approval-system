@@ -286,8 +286,18 @@ test("E2E-12 collaboration comments, private attachments, non-decision invariant
         await owner.getByRole("link", { name: "Open saved request", exact: true }).click();
         await owner.getByRole("tab", { name: "Discussion / Files", exact: true }).click();
         await expect(owner.getByText("Pending approval", { exact: true })).toBeVisible();
-        await expect(ownerSubmittedSection).toContainText("cycle1-evidence.pdf");
+        await expect(ownerSubmittedSection).toContainText("Revision 2");
         await expect(ownerSubmittedSection).toContainText("cycle2-signed-addendum.pdf");
+
+        const revisionSelect = ownerSubmittedSection.getByLabel("Submitted revision");
+        const revision1Option = await revisionSelect.locator("option", { hasText: "Revision 1" }).getAttribute("value");
+        expect(revision1Option).toBeTruthy();
+        await revisionSelect.selectOption(revision1Option!);
+        await expect(ownerSubmittedSection).toContainText("cycle1-evidence.pdf");
+        const historicalDownloadPromise = owner.waitForEvent("download");
+        await ownerSubmittedSection.getByRole("button", { name: "Download", exact: true }).click();
+        const historicalDownload = await historicalDownloadPromise;
+        expect(historicalDownload.suggestedFilename()).toBe("cycle1-evidence.pdf");
         await expect(ownerPanel.getByRole("button", { name: /^Delete / })).toHaveCount(0);
         await expect(ownerPanel.getByLabel("Attach supporting file")).toHaveCount(0);
         await expect(ownerPanel.getByRole("list", { name: "Comments list" })).toContainText(ownerComment);

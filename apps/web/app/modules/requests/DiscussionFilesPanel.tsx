@@ -7,11 +7,12 @@ import {
     type CommentDTO,
     type IRequestTypeSearchResult,
     type RequestDetail,
+    type RevisionMetadata,
 } from "@workflow/contracts";
 import { ActionButton } from "~/components/actions/ActionButton";
 import { useSession } from "~/modules/auth/sessionContext";
 import { formatInstant } from "~/modules/reviews/formatDue";
-import { addComment, downloadRequestAttachment, readAttachments, readComments } from "~/services/requestService";
+import { addComment, downloadRequestAttachment, readAttachments, readComments, readRevisions } from "~/services/requestService";
 import { WorkingAttachmentsUploader } from "./WorkingAttachmentsUploader";
 import { formatFileSize, presentCollaborationFailure, presentFailure, type IViewError } from "./requestPresentation";
 
@@ -29,9 +30,23 @@ interface ICommentsState
     pagination: Pagination;
 }
 
-interface IAttachmentsState
+interface IWorkingAttachmentsState
 {
     scope: string;
+    items: AttachmentDTO[];
+}
+
+interface ISubmittedRevisionsState
+{
+    scope: string;
+    items: RevisionMetadata[];
+    pagination: Pagination;
+}
+
+interface ISubmittedAttachmentsState
+{
+    scope: string;
+    revisionId: string;
     items: AttachmentDTO[];
 }
 
@@ -57,14 +72,31 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
     const [submittingComment, setSubmittingComment] = useState(false);
     const [commentSubmitError, setCommentSubmitError] = useState<IViewError | null>(null);
 
-    const [attachmentAttempt, setAttachmentAttempt] = useState(0);
-    const [attachmentsState, setAttachmentsState] = useState<{ requestScope: string; data?: IAttachmentsState; error?: IViewError } | null>(null);
+    const [workingAttempt, setWorkingAttempt] = useState(0);
+    const [workingState, setWorkingState] = useState<{ requestScope: string; data?: IWorkingAttachmentsState; error?: IViewError } | null>(null);
+
+    const [revisionPage, setRevisionPage] = useState(1);
+    const [revisionAttempt, setRevisionAttempt] = useState(0);
+    const [revisionsState, setRevisionsState] = useState<{ requestScope: string; data?: ISubmittedRevisionsState; error?: IViewError } | null>(null);
+    const [selectedRevisionId, setSelectedRevisionId] = useState<string | null>(null);
+
+    const [submittedAttachmentAttempt, setSubmittedAttachmentAttempt] = useState(0);
+    const [submittedAttachmentsState, setSubmittedAttachmentsState] = useState<{ requestScope: string; data?: ISubmittedAttachmentsState; error?: IViewError } | null>(null);
+
     const [downloadingId, setDownloadingId] = useState<string | null>(null);
     const [downloadError, setDownloadError] = useState<IViewError | null>(null);
 
-    const isOwner = Boolean(user && detail.requester.id === user.id && user.roles.includes("REQUESTER"));
-    const canEditWorking = isOwner && (detail.status === "DRAFT" || detail.status === "RETURNED") && detail.workingRevision !== null;
+    const isOwnerAccount = Boolean(user && detail.requester.id === user.id);
+    const isRequesterOwner = Boolean(user && isOwnerAccount && user.roles.includes("REQUESTER"));
+    const isCurrentReviewerParticipant = Boolean(
+        user
+        && !isOwnerAccount
+        && user.roles.includes("REVIEWER")
+        && detail.status === "PENDING",
+    );
+    const canEditWorking = isRequesterOwner && (detail.status === "DRAFT" || detail.status === "RETURNED") && detail.workingRevision !== null;
     const workingRevisionId = detail.workingRevision?.id ?? null;
+    const hasSubmittedRevisions = detail.submittedRevision !== null || detail.revisionNumber !== null;
 
     const abortActionControllers = useCallback(() =>
     {
@@ -83,8 +115,14 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
         setDraftBody("");
         setSubmittingComment(false);
         setCommentSubmitError(null);
-        setAttachmentAttempt(0);
-        setAttachmentsState(null);
+        setWorkingAttempt(0);
+        setWorkingState(null);
+        setRevisionPage(1);
+        setRevisionAttempt(0);
+        setRevisionsState(null);
+        setSelectedRevisionId(null);
+        setSubmittedAttachmentAttempt(0);
+        setSubmittedAttachmentsState(null);
         setDownloadingId(null);
         setDownloadError(null);
         return () =>
@@ -125,22 +163,25 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
         return () => controller.abort();
     }, [signedIn, detail.id, commentPage, generation, sessionScope, commentsRequestScope]);
 
-    const attachmentsRequestScope = `${sessionScope}:${workingRevisionId ?? ""}:${attachmentAttempt}`;
+    const workingRequestScope = `${sessionScope}:${workingRevisionId ?? ""}:${workingAttempt}`;
     useEffect(() =>
     {
-        if (!signedIn)
+        if (!signedIn || !canEditWorking || !workingRevisionId)
         {
             return;
         }
         const controller = new AbortController();
-        void readAttachments(detail.id, { pageNumber: 1, pageSize: 100 }, controller.signal, generation)
+        void readAttachments(detail.id, { revisionId: workingRevisionId, pageNumber: 1, pageSize: 100 }, controller.signal, generation)
             .then((result) =>
             {
                 if (!controller.signal.aborted && sessionScopeRef.current === sessionScope)
                 {
-                    setAttachmentsState({
-                        requestScope: attachmentsRequestScope,
-                        data: { scope: sessionScope, items: result.items },
+                    setWorkingState({
+                        requestScope: workingRequestScope,
+                        data: {
+                            scope: sessionScope,
+                            items: result.items.filter((item) => item.workingOrSubmittedRevisionId === workingRevisionId),
+                        },
                     });
                 }
             })
@@ -148,50 +189,123 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
             {
                 if (!controller.signal.aborted && sessionScopeRef.current === sessionScope)
                 {
-                    setAttachmentsState({
-                        requestScope: attachmentsRequestScope,
-                        error: presentFailure(failure, "Could not load attachments."),
+                    setWorkingState({
+                        requestScope: workingRequestScope,
+                        error: presentFailure(failure, "Could not load working attachments."),
                     });
                 }
             });
         return () => controller.abort();
-    }, [signedIn, detail.id, generation, sessionScope, attachmentsRequestScope]);
+    }, [signedIn, canEditWorking, detail.id, workingRevisionId, generation, sessionScope, workingRequestScope]);
+
+    const revisionsRequestScope = `${sessionScope}:${detail.submittedRevision?.id ?? ""}:${detail.revisionNumber ?? ""}:${revisionPage}:${revisionAttempt}`;
+    useEffect(() =>
+    {
+        if (!signedIn || !hasSubmittedRevisions)
+        {
+            return;
+        }
+        const controller = new AbortController();
+        void readRevisions(detail.id, revisionPage, controller.signal, generation)
+            .then((result) =>
+            {
+                if (!controller.signal.aborted && sessionScopeRef.current === sessionScope)
+                {
+                    setRevisionsState({
+                        requestScope: revisionsRequestScope,
+                        data: { scope: sessionScope, items: result.items, pagination: result.pagination },
+                    });
+                }
+            })
+            .catch((failure: unknown) =>
+            {
+                if (!controller.signal.aborted && sessionScopeRef.current === sessionScope)
+                {
+                    setRevisionsState({
+                        requestScope: revisionsRequestScope,
+                        error: presentFailure(failure, "Could not load submitted revisions."),
+                    });
+                }
+            });
+        return () => controller.abort();
+    }, [signedIn, hasSubmittedRevisions, detail.id, revisionPage, generation, sessionScope, revisionsRequestScope]);
 
     const currentComments = commentsState?.requestScope === commentsRequestScope ? commentsState : null;
-    const currentAttachments = attachmentsState?.requestScope === attachmentsRequestScope ? attachmentsState : null;
     const loadedComments = currentComments?.data?.scope === sessionScope ? currentComments.data : null;
-    const loadedAttachments = currentAttachments?.data?.scope === sessionScope ? currentAttachments.data.items : [];
 
-    const workingAttachments = useMemo(() =>
-    {
-        if (!canEditWorking || !workingRevisionId)
-        {
-            return [];
-        }
-        return loadedAttachments.filter((item) => item.workingOrSubmittedRevisionId === workingRevisionId);
-    }, [canEditWorking, loadedAttachments, workingRevisionId]);
+    const currentWorking = workingState?.requestScope === workingRequestScope ? workingState : null;
+    const workingAttachments = currentWorking?.data?.scope === sessionScope ? currentWorking.data.items : [];
 
-    const submittedGroups = useMemo(() =>
+    const currentRevisions = revisionsState?.requestScope === revisionsRequestScope ? revisionsState : null;
+    const loadedRevisions = currentRevisions?.data?.scope === sessionScope ? currentRevisions.data : null;
+
+    const activeRevision = useMemo(() =>
     {
-        const submittedItems = loadedAttachments.filter((item) => !canEditWorking || item.workingOrSubmittedRevisionId !== workingRevisionId);
-        const groups = new Map<string, AttachmentDTO[]>();
-        for (const item of submittedItems)
+        if (!loadedRevisions || loadedRevisions.items.length === 0)
         {
-            const group = groups.get(item.workingOrSubmittedRevisionId) ?? [];
-            group.push(item);
-            groups.set(item.workingOrSubmittedRevisionId, group);
+            return null;
         }
-        const entries = Array.from(groups.entries());
-        return entries.map(([revisionId, items], index) =>
+        if (selectedRevisionId)
         {
-            const label = detail.submittedRevision?.id === revisionId
-                ? `Revision ${detail.submittedRevision.revisionNumber}`
-                : entries.length === 1 && detail.revisionNumber !== null
-                    ? `Revision ${detail.revisionNumber}`
-                    : `Submitted revision ${index + 1}`;
-            return { revisionId, label, items };
-        });
-    }, [canEditWorking, detail.revisionNumber, detail.submittedRevision, loadedAttachments, workingRevisionId]);
+            const found = loadedRevisions.items.find((item) => item.id === selectedRevisionId);
+            if (found)
+            {
+                return found;
+            }
+        }
+        if (detail.submittedRevision)
+        {
+            const currentSubmitted = loadedRevisions.items.find((item) => item.id === detail.submittedRevision?.id);
+            if (currentSubmitted)
+            {
+                return currentSubmitted;
+            }
+        }
+        return loadedRevisions.items[0] ?? null;
+    }, [loadedRevisions, selectedRevisionId, detail.submittedRevision]);
+
+    const activeRevisionId = activeRevision?.id ?? null;
+    const submittedAttachmentsRequestScope = `${sessionScope}:${activeRevisionId ?? ""}:${submittedAttachmentAttempt}`;
+    useEffect(() =>
+    {
+        if (!signedIn || !activeRevisionId)
+        {
+            return;
+        }
+        const controller = new AbortController();
+        void readAttachments(detail.id, { revisionId: activeRevisionId, pageNumber: 1, pageSize: 100 }, controller.signal, generation)
+            .then((result) =>
+            {
+                if (!controller.signal.aborted && sessionScopeRef.current === sessionScope)
+                {
+                    setSubmittedAttachmentsState({
+                        requestScope: submittedAttachmentsRequestScope,
+                        data: {
+                            scope: sessionScope,
+                            revisionId: activeRevisionId,
+                            items: result.items.filter((item) => item.workingOrSubmittedRevisionId === activeRevisionId),
+                        },
+                    });
+                }
+            })
+            .catch((failure: unknown) =>
+            {
+                if (!controller.signal.aborted && sessionScopeRef.current === sessionScope)
+                {
+                    setSubmittedAttachmentsState({
+                        requestScope: submittedAttachmentsRequestScope,
+                        error: presentFailure(failure, "Could not load submitted attachments."),
+                    });
+                }
+            });
+        return () => controller.abort();
+    }, [signedIn, detail.id, activeRevisionId, generation, sessionScope, submittedAttachmentsRequestScope]);
+
+    const currentSubmittedAttachments = submittedAttachmentsState?.requestScope === submittedAttachmentsRequestScope ? submittedAttachmentsState : null;
+    const loadedSubmittedAttachments = currentSubmittedAttachments?.data?.scope === sessionScope
+        && currentSubmittedAttachments.data.revisionId === activeRevisionId
+        ? currentSubmittedAttachments.data.items
+        : null;
 
     async function handleCommentSubmit(event: FormEvent<HTMLFormElement>): Promise<void>
     {
@@ -319,15 +433,15 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
 
     function handleWorkingUploaded(attachment: AttachmentDTO): void
     {
-        setAttachmentsState((current) =>
+        setWorkingState((current) =>
         {
-            const existing = current?.requestScope === attachmentsRequestScope && current.data ? current.data.items : [];
+            const existing = current?.requestScope === workingRequestScope && current.data ? current.data.items : [];
             if (existing.some((item) => item.id === attachment.id))
             {
                 return current;
             }
             return {
-                requestScope: attachmentsRequestScope,
+                requestScope: workingRequestScope,
                 data: { scope: sessionScope, items: [...existing, attachment] },
             };
         });
@@ -335,14 +449,14 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
 
     function handleWorkingDeleted(attachmentId: string): void
     {
-        setAttachmentsState((current) =>
+        setWorkingState((current) =>
         {
-            if (!current || current.requestScope !== attachmentsRequestScope || !current.data)
+            if (!current || current.requestScope !== workingRequestScope || !current.data)
             {
                 return current;
             }
             return {
-                requestScope: attachmentsRequestScope,
+                requestScope: workingRequestScope,
                 data: { scope: sessionScope, items: current.data.items.filter((item) => item.id !== attachmentId) },
             };
         });
@@ -350,19 +464,21 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
 
     function handleWorkingReconciled(serverWorkingItems: AttachmentDTO[]): void
     {
-        setAttachmentsState((current) =>
-        {
-            const existing = current?.requestScope === attachmentsRequestScope && current.data ? current.data.items : [];
-            const nonWorking = existing.filter((item) => item.workingOrSubmittedRevisionId !== workingRevisionId);
-            return {
-                requestScope: attachmentsRequestScope,
-                data: { scope: sessionScope, items: [...nonWorking, ...serverWorkingItems] },
-            };
+        setWorkingState({
+            requestScope: workingRequestScope,
+            data: {
+                scope: sessionScope,
+                items: serverWorkingItems.filter((item) => item.workingOrSubmittedRevisionId === workingRevisionId),
+            },
         });
     }
 
     const commentListError = currentComments?.error;
-    const attachmentListError = currentAttachments?.error;
+    const canPostComment = Boolean(loadedComments) && !commentListError?.terminal && (isRequesterOwner || isCurrentReviewerParticipant);
+    const workingListError = currentWorking?.error;
+    const revisionsError = currentRevisions?.error;
+    const submittedListError = currentSubmittedAttachments?.error;
+    const activeRevisionLabel = activeRevision ? `Revision ${activeRevision.revisionNumber}` : null;
 
     return <div className="space-y-8 rounded-xl border bg-card p-5 sm:p-8">
         <section aria-label="Discussion" className="space-y-4">
@@ -407,7 +523,7 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
                 </nav>}
             </>}
 
-            {!commentListError?.terminal && <form onSubmit={(event) => void handleCommentSubmit(event)} className="space-y-3 border-t pt-4">
+            {canPostComment && <form onSubmit={(event) => void handleCommentSubmit(event)} className="space-y-3 border-t pt-4">
                 <div className="space-y-1.5">
                     <label htmlFor={commentInputId} className="block text-sm font-medium">Add a comment</label>
                     <textarea
@@ -457,17 +573,17 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
                 requestId={detail.id}
                 workingRevisionId={workingRevisionId}
                 attachments={workingAttachments}
-                loading={!currentAttachments?.data && !attachmentListError}
-                loadError={attachmentListError ? (attachmentListError.requestId ? `${attachmentListError.message} Request ID: ${attachmentListError.requestId}` : attachmentListError.message) : ""}
+                loading={!currentWorking?.data && !workingListError}
+                loadError={workingListError ? (workingListError.requestId ? `${workingListError.message} Request ID: ${workingListError.requestId}` : workingListError.message) : ""}
                 canEdit={true}
                 heading="Working Revision Files"
                 onUploaded={handleWorkingUploaded}
                 onDeleted={handleWorkingDeleted}
                 onReconciled={handleWorkingReconciled}
-                onReload={attachmentListError?.terminal ? undefined : () => setAttachmentAttempt((value) => value + 1)}
+                onReload={workingListError?.terminal ? undefined : () => setWorkingAttempt((value) => value + 1)}
             />}
 
-            {(!canEditWorking || submittedGroups.length > 0) && <section aria-label="Submitted Revision Evidence" className="space-y-3">
+            {(!canEditWorking || hasSubmittedRevisions) && <section aria-label="Submitted Revision Evidence" className="space-y-3">
                 <h3 className="text-base font-semibold">Submitted Revision Evidence</h3>
                 {downloadError && <div role="alert" className="flex items-start gap-2 rounded-md border border-destructive/60 bg-destructive/5 p-3 text-sm text-destructive">
                     <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
@@ -477,18 +593,71 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
                     </div>
                 </div>}
 
-                {attachmentListError && !canEditWorking ? <div role="alert" className="space-y-2 rounded-md border border-destructive/60 bg-destructive/5 p-4 text-sm text-destructive">
-                    <p>{attachmentListError.message}</p>
-                    {attachmentListError.requestId && <p className="text-xs text-muted-foreground">Request ID: <span className="select-all">{attachmentListError.requestId}</span></p>}
-                    {!attachmentListError.terminal && <ActionButton type="button" size="small" onClick={() => setAttachmentAttempt((value) => value + 1)}>Retry files</ActionButton>}
-                </div> : !currentAttachments?.data && !canEditWorking ? <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                {!hasSubmittedRevisions ? <p className="text-sm text-muted-foreground">No submitted files attached.</p> : revisionsError ? <div role="alert" className="space-y-2 rounded-md border border-destructive/60 bg-destructive/5 p-4 text-sm text-destructive">
+                    <p>{revisionsError.message}</p>
+                    {revisionsError.requestId && <p className="text-xs text-muted-foreground">Request ID: <span className="select-all">{revisionsError.requestId}</span></p>}
+                    {!revisionsError.terminal && <ActionButton type="button" size="small" onClick={() => setRevisionAttempt((value) => value + 1)}>Retry revisions</ActionButton>}
+                </div> : !loadedRevisions ? <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
                     <LoaderCircle aria-hidden="true" className="size-4 text-primary motion-safe:animate-spin" />
-                    Loading attachments…
-                </p> : submittedGroups.length === 0 ? <p className="text-sm text-muted-foreground">No submitted files attached.</p> : <div className="space-y-4">
-                    {submittedGroups.map((group) => <div key={group.revisionId} className="space-y-2">
-                        <h4 className="text-sm font-medium text-muted-foreground">{group.label}</h4>
-                        <ul aria-label={`${group.label} attachments`} className="divide-y rounded-lg border">
-                            {group.items.map((attachment) => <li key={attachment.id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
+                    Loading submitted revisions…
+                </p> : loadedRevisions.items.length === 0 ? <p className="text-sm text-muted-foreground">No submitted files attached.</p> : <div className="space-y-4">
+                    <div className="flex flex-wrap items-end justify-between gap-3">
+                        <label className="block space-y-1 text-sm">
+                            <span className="font-medium">Submitted revision</span>
+                            <select
+                                aria-label="Submitted revision"
+                                value={activeRevisionId ?? ""}
+                                onChange={(event) => setSelectedRevisionId(event.target.value)}
+                                className="block rounded-md border bg-background px-3 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                                {loadedRevisions.items.map((revision) => <option key={revision.id} value={revision.id}>
+                                    Revision {revision.revisionNumber}
+                                </option>)}
+                            </select>
+                        </label>
+
+                        {loadedRevisions.pagination.totalPages > 1 && <nav aria-label="Submitted revision pages" className="flex flex-wrap items-center gap-2 text-sm">
+                            <ActionButton
+                                type="button"
+                                size="small"
+                                disabled={!loadedRevisions.pagination.hasPrevious}
+                                onClick={() =>
+                                {
+                                    setSelectedRevisionId(null);
+                                    setRevisionPage((value) => Math.max(1, value - 1));
+                                }}
+                            >
+                                Previous revisions
+                            </ActionButton>
+                            <span className="tabular-nums text-muted-foreground">
+                                Revision page {loadedRevisions.pagination.currentPage} of {loadedRevisions.pagination.totalPages}
+                            </span>
+                            <ActionButton
+                                type="button"
+                                size="small"
+                                disabled={!loadedRevisions.pagination.hasNext}
+                                onClick={() =>
+                                {
+                                    setSelectedRevisionId(null);
+                                    setRevisionPage((value) => value + 1);
+                                }}
+                            >
+                                Next revisions
+                            </ActionButton>
+                        </nav>}
+                    </div>
+
+                    {activeRevisionLabel && (submittedListError ? <div role="alert" className="space-y-2 rounded-md border border-destructive/60 bg-destructive/5 p-4 text-sm text-destructive">
+                        <p>{submittedListError.message}</p>
+                        {submittedListError.requestId && <p className="text-xs text-muted-foreground">Request ID: <span className="select-all">{submittedListError.requestId}</span></p>}
+                        {!submittedListError.terminal && <ActionButton type="button" size="small" onClick={() => setSubmittedAttachmentAttempt((value) => value + 1)}>Retry files</ActionButton>}
+                    </div> : !loadedSubmittedAttachments ? <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <LoaderCircle aria-hidden="true" className="size-4 text-primary motion-safe:animate-spin" />
+                        Loading attachments…
+                    </p> : <div className="space-y-2">
+                        <h4 className="text-sm font-medium text-muted-foreground">{activeRevisionLabel}</h4>
+                        {loadedSubmittedAttachments.length === 0 ? <p className="text-sm text-muted-foreground">No files attached to {activeRevisionLabel}.</p> : <ul aria-label={`${activeRevisionLabel} attachments`} className="divide-y rounded-lg border">
+                            {loadedSubmittedAttachments.map((attachment) => <li key={attachment.id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
                                 <div className="flex min-w-0 items-center gap-2.5">
                                     <FileText aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
                                     <div className="min-w-0">
@@ -501,7 +670,7 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
                                     {downloadingId === attachment.id ? "Downloading…" : "Download"}
                                 </ActionButton>
                             </li>)}
-                        </ul>
+                        </ul>}
                     </div>)}
                 </div>}
             </section>}

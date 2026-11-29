@@ -4,7 +4,7 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { AttachmentDTO, CommentDTO, IRequestTypeSearchResult, PublishedRequestType, RequestDetail } from "@workflow/contracts";
+import type { AttachmentDTO, CommentDTO, IRequestTypeSearchResult, PublishedRequestType, RequestDetail, RevisionMetadata } from "@workflow/contracts";
 type Pagination = IRequestTypeSearchResult["pagination"];
 import { requestApi } from "../../app/api/requests";
 import { ApiFailure } from "../../app/api/errors";
@@ -122,6 +122,18 @@ function makeAttachment(index: number, revisionId: string, fileName = `evidence-
         sizeBytes: 2048 * index,
         uploadedBy: ownerId,
         uploadedAt: "2026-11-06T10:05:00Z",
+    };
+}
+
+function makeRevisionMeta(revisionNumber: number, id = `30000000-0000-4000-8000-${String(revisionNumber).padStart(12, "0")}`): RevisionMetadata
+{
+    return {
+        id,
+        revisionNumber,
+        formDefinitionVersionId: versionId,
+        submittedAt: `2026-11-06T09:${String(revisionNumber % 60).padStart(2, "0")}:00Z`,
+        submittedBy: ownerId,
+        cycleId: `40000000-0000-4000-8000-${String(revisionNumber).padStart(12, "0")}`,
     };
 }
 
@@ -338,7 +350,18 @@ test("ATT-UI-10 separates editable working files from read-only submitted eviden
     const workingFile = makeAttachment(1, workingRevId, "new-working.pdf");
     const submittedFile = makeAttachment(2, submittedRevId, "prior-cycle-evidence.pdf");
     vi.spyOn(requestApi, "listComments").mockResolvedValue({ items: [], pagination: makePage(0) });
-    vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [workingFile, submittedFile], pagination: makePage(2) });
+    vi.spyOn(requestApi, "revisions").mockResolvedValue({
+        items: [makeRevisionMeta(1, submittedRevId)],
+        pagination: makePage(1),
+    });
+    vi.spyOn(requestApi, "listAttachments").mockImplementation(async (_id, query) =>
+    {
+        if (query?.revisionId === workingRevId)
+        {
+            return { items: [workingFile], pagination: makePage(1) };
+        }
+        return { items: [submittedFile], pagination: makePage(1) };
+    });
 
     const returnedDetail: RequestDetail = {
         ...baseDetail,
@@ -351,7 +374,7 @@ test("ATT-UI-10 separates editable working files from read-only submitted eviden
 
     const view = renderTabs(returnedDetail, `/requests/${requestId}?tab=discussion`);
     expect(await screen.findByText("new-working.pdf")).toBeVisible();
-    expect(screen.getByText("prior-cycle-evidence.pdf")).toBeVisible();
+    expect(await screen.findByText("prior-cycle-evidence.pdf")).toBeVisible();
     expect(screen.getByLabelText("Attach supporting file")).toBeVisible();
     expect(screen.getByRole("button", { name: "Delete new-working.pdf" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Delete prior-cycle-evidence.pdf" })).not.toBeInTheDocument();
@@ -388,6 +411,8 @@ test("ATT-UI-11 downloads binary Blob with Bearer auth, parses RFC 5987 filename
     server.use(
         http.get(`http://localhost/api/v1/requests/${requestId}/comments`, () =>
             HttpResponse.json([], { headers: { "X-Pagination": JSON.stringify(makePage(0)) } })),
+        http.get(`http://localhost/api/v1/requests/${requestId}/revisions`, () =>
+            HttpResponse.json([makeRevisionMeta(1, submittedRevId)], { headers: { "X-Pagination": JSON.stringify(makePage(1)) } })),
         http.get(`http://localhost/api/v1/requests/${requestId}/attachments`, () =>
             HttpResponse.json([submittedFile], { headers: { "X-Pagination": JSON.stringify(makePage(1)) } })),
         http.get(`http://localhost/api/v1/attachments/${submittedFile.id}/download`, ({ request }) =>
@@ -459,4 +484,318 @@ test("ATT-UI-14 public SSR render for /requests/:id contains no private comments
     expect(html).not.toContain("Comment #");
     expect(html).not.toContain("evidence-");
     expect(html).not.toContain("working-quote.pdf");
+});
+
+test("ATT-UI-21 reaches all historical revisions and files beyond 100 total attachments via revision pagination", async () =>
+{
+    const revPage1 = Array.from({ length: 20 }, (_, i) => makeRevisionMeta(25 - i));
+    const revPage2 = Array.from({ length: 5 }, (_, i) => makeRevisionMeta(5 - i));
+    const rev1Id = revPage2[4]!.id;
+    const rev25Id = revPage1[0]!.id;
+
+    vi.spyOn(requestApi, "listComments").mockResolvedValue({ items: [], pagination: makePage(0) });
+    vi.spyOn(requestApi, "revisions").mockImplementation(async (_id, page) =>
+        page === 2
+            ? { items: revPage2, pagination: makePage(25, 2, 20) }
+            : { items: revPage1, pagination: makePage(25, 1, 20) });
+    vi.spyOn(requestApi, "listAttachments").mockImplementation(async (_id, query) =>
+    {
+        if (query?.revisionId === rev1Id)
+        {
+            return { items: [makeAttachment(101, rev1Id, "oldest-rev1-evidence.pdf")], pagination: makePage(1) };
+        }
+        return { items: [makeAttachment(1, query?.revisionId ?? rev25Id, "latest-rev25-evidence.pdf")], pagination: makePage(1) };
+    });
+
+    const user = userEvent.setup();
+    const pendingDetail: RequestDetail = {
+        ...baseDetail,
+        status: "PENDING",
+        revisionNumber: 25,
+        workingRevision: null,
+        submittedRevision: { id: rev25Id, revisionNumber: 25, formDefinitionVersionId: versionId, fields: {}, lineItems: [], amount: null, currency: null, submittedAt: "2026-11-06T09:25:00Z", submittedBy: ownerId },
+        availableActions: [],
+    };
+
+    renderTabs(pendingDetail, `/requests/${requestId}?tab=discussion`);
+    expect(await screen.findByText("latest-rev25-evidence.pdf")).toBeVisible();
+    expect(screen.getByText("Revision page 1 of 2")).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Next revisions" }));
+    expect(await screen.findByText("Revision page 2 of 2")).toBeVisible();
+
+    await user.selectOptions(screen.getByLabelText("Submitted revision"), rev1Id);
+    expect(await screen.findByText("oldest-rev1-evidence.pdf")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Revision 1" })).toBeVisible();
+});
+
+test("ATT-UI-22 loads working files independently of submitted history using working revisionId filter", async () =>
+{
+    const workingFile = makeAttachment(1, workingRevId, "independent-working.pdf");
+    const submittedFile = makeAttachment(2, submittedRevId, "historical-evidence.pdf");
+
+    vi.spyOn(requestApi, "listComments").mockResolvedValue({ items: [], pagination: makePage(0) });
+    vi.spyOn(requestApi, "revisions").mockResolvedValue({ items: [makeRevisionMeta(11, submittedRevId)], pagination: makePage(1) });
+    const listAttachmentsSpy = vi.spyOn(requestApi, "listAttachments").mockImplementation(async (_id, query) =>
+    {
+        if (query?.revisionId === workingRevId)
+        {
+            return { items: [workingFile], pagination: makePage(1) };
+        }
+        return { items: [submittedFile], pagination: makePage(1) };
+    });
+
+    const returnedDetail: RequestDetail = {
+        ...baseDetail,
+        status: "RETURNED",
+        revisionNumber: 11,
+        workingRevision: { ...baseDetail.workingRevision!, revisionNumber: 12 },
+        submittedRevision: { id: submittedRevId, revisionNumber: 11, formDefinitionVersionId: versionId, fields: {}, lineItems: [], amount: null, currency: null, submittedAt: "2026-11-06T09:11:00Z", submittedBy: ownerId },
+        availableActions: ["EDIT_DRAFT", "RESUBMIT"],
+    };
+
+    renderTabs(returnedDetail, `/requests/${requestId}?tab=discussion`);
+    expect(await screen.findByText("independent-working.pdf")).toBeVisible();
+    expect(await screen.findByText("historical-evidence.pdf")).toBeVisible();
+    expect(listAttachmentsSpy).toHaveBeenCalledWith(requestId, { revisionId: workingRevId, pageNumber: 1, pageSize: 100 }, expect.any(AbortSignal), currentGeneration());
+    expect(listAttachmentsSpy).toHaveBeenCalledWith(requestId, { revisionId: submittedRevId, pageNumber: 1, pageSize: 100 }, expect.any(AbortSignal), currentGeneration());
+});
+
+test("ATT-UI-23 and ATT-UI-24 preserve authoritative revision numbers for empty revisions and older revisions", async () =>
+{
+    const rev1 = makeRevisionMeta(1);
+    const rev2 = makeRevisionMeta(2);
+    const rev5 = makeRevisionMeta(5, submittedRevId);
+
+    vi.spyOn(requestApi, "listComments").mockResolvedValue({ items: [], pagination: makePage(0) });
+    vi.spyOn(requestApi, "revisions").mockResolvedValue({ items: [rev5, rev2, rev1], pagination: makePage(3) });
+    vi.spyOn(requestApi, "listAttachments").mockImplementation(async (_id, query) =>
+    {
+        if (query?.revisionId === rev2.id)
+        {
+            return { items: [makeAttachment(2, rev2.id, "rev2-quote.pdf")], pagination: makePage(1) };
+        }
+        return { items: [], pagination: makePage(0) };
+    });
+
+    const user = userEvent.setup();
+    const pendingDetail: RequestDetail = {
+        ...baseDetail,
+        status: "PENDING",
+        revisionNumber: 5,
+        workingRevision: null,
+        submittedRevision: { id: submittedRevId, revisionNumber: 5, formDefinitionVersionId: versionId, fields: {}, lineItems: [], amount: null, currency: null, submittedAt: "2026-11-06T09:05:00Z", submittedBy: ownerId },
+        availableActions: [],
+    };
+
+    renderTabs(pendingDetail, `/requests/${requestId}?tab=discussion`);
+    expect(await screen.findByText("No files attached to Revision 5.")).toBeVisible();
+
+    await user.selectOptions(screen.getByLabelText("Submitted revision"), rev2.id);
+    expect(await screen.findByText("rev2-quote.pdf")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Revision 2" })).toBeVisible();
+
+    await user.selectOptions(screen.getByLabelText("Submitted revision"), rev1.id);
+    expect(await screen.findByText("No files attached to Revision 1.")).toBeVisible();
+});
+
+test("ATT-UI-25 isolates historical metadata or attachment errors and allows retry without disabling working uploads", async () =>
+{
+    const workingFile = makeAttachment(1, workingRevId, "working-still-ok.pdf");
+    vi.spyOn(requestApi, "listComments").mockResolvedValue({ items: [], pagination: makePage(0) });
+    vi.spyOn(requestApi, "revisions")
+        .mockRejectedValueOnce(new ApiFailure({ kind: "http", status: 503, code: "SERVICE_UNAVAILABLE", message: "History temporarily unavailable" }))
+        .mockResolvedValueOnce({ items: [makeRevisionMeta(1, submittedRevId)], pagination: makePage(1) });
+    vi.spyOn(requestApi, "listAttachments").mockImplementation(async (_id, query) =>
+    {
+        if (query?.revisionId === workingRevId)
+        {
+            return { items: [workingFile], pagination: makePage(1) };
+        }
+        return { items: [makeAttachment(2, submittedRevId, "recovered-submitted.pdf")], pagination: makePage(1) };
+    });
+
+    const user = userEvent.setup();
+    const returnedDetail: RequestDetail = {
+        ...baseDetail,
+        status: "RETURNED",
+        revisionNumber: 1,
+        workingRevision: { ...baseDetail.workingRevision!, revisionNumber: 2 },
+        submittedRevision: { id: submittedRevId, revisionNumber: 1, formDefinitionVersionId: versionId, fields: {}, lineItems: [], amount: null, currency: null, submittedAt: "2026-11-06T09:00:00Z", submittedBy: ownerId },
+        availableActions: ["EDIT_DRAFT", "RESUBMIT"],
+    };
+
+    renderTabs(returnedDetail, `/requests/${requestId}?tab=discussion`);
+    expect(await screen.findByText("working-still-ok.pdf")).toBeVisible();
+    expect(screen.getByLabelText("Attach supporting file")).toBeEnabled();
+    expect(await screen.findByText("The service is temporarily unavailable. Try again.")).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Retry revisions" }));
+    expect(await screen.findByText("recovered-submitted.pdf")).toBeVisible();
+});
+
+test("ATT-UI-26 and ATT-UI-27 prevent stale historical or working attachments from rendering across session or revision changes", async () =>
+{
+    const newWorkingRevId = "dbb91ef4-5982-405f-8bd5-61b5c3cf410b";
+    let resolveStaleWorking!: (value: { items: AttachmentDTO[]; pagination: Pagination }) => void;
+    vi.spyOn(requestApi, "listComments").mockResolvedValue({ items: [], pagination: makePage(0) });
+    vi.spyOn(requestApi, "revisions").mockResolvedValue({ items: [makeRevisionMeta(1, submittedRevId)], pagination: makePage(1) });
+    vi.spyOn(requestApi, "listAttachments").mockImplementation((_id, query) =>
+    {
+        if (query?.revisionId === workingRevId)
+        {
+            return new Promise((resolve) =>
+            {
+                resolveStaleWorking = resolve;
+            });
+        }
+        if (query?.revisionId === newWorkingRevId)
+        {
+            return Promise.resolve({ items: [makeAttachment(3, newWorkingRevId, "fresh-working.pdf")], pagination: makePage(1) });
+        }
+        return Promise.resolve({ items: [makeAttachment(2, submittedRevId, "submitted-only.pdf")], pagination: makePage(1) });
+    });
+
+    const returnedDetail: RequestDetail = {
+        ...baseDetail,
+        status: "RETURNED",
+        revisionNumber: 1,
+        workingRevision: { ...baseDetail.workingRevision!, revisionNumber: 2 },
+        submittedRevision: { id: submittedRevId, revisionNumber: 1, formDefinitionVersionId: versionId, fields: {}, lineItems: [], amount: null, currency: null, submittedAt: "2026-11-06T09:00:00Z", submittedBy: ownerId },
+        availableActions: ["EDIT_DRAFT", "RESUBMIT"],
+    };
+
+    const view = renderTabs(returnedDetail, `/requests/${requestId}?tab=discussion`);
+    await waitFor(() => expect(resolveStaleWorking).toBeDefined());
+
+    const nextReturnedDetail: RequestDetail = {
+        ...returnedDetail,
+        workingRevision: { ...returnedDetail.workingRevision!, id: newWorkingRevId, revisionNumber: 3 },
+    };
+    view.rerender(
+        <MemoryRouter initialEntries={[`/requests/${requestId}?tab=discussion`]}>
+            <Routes>
+                <Route path="/requests/:id" element={<RequestDetailTabs detail={nextReturnedDetail} definition={definition} />} />
+            </Routes>
+        </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("fresh-working.pdf")).toBeVisible();
+    await act(async () => resolveStaleWorking({ items: [makeAttachment(1, workingRevId, "stale-working.pdf")], pagination: makePage(1) }));
+    expect(screen.queryByText("stale-working.pdf")).not.toBeInTheDocument();
+
+    session.generation = 9;
+    session.user = { id: reviewerId, displayName: "Reviewer", roles: ["REVIEWER"] };
+    const pendingDetail: RequestDetail = {
+        ...nextReturnedDetail,
+        status: "PENDING",
+        workingRevision: null,
+        availableActions: [],
+    };
+    view.rerender(
+        <MemoryRouter initialEntries={[`/requests/${requestId}?tab=discussion`]}>
+            <Routes>
+                <Route path="/requests/:id" element={<RequestDetailTabs detail={pendingDetail} definition={definition} />} />
+            </Routes>
+        </MemoryRouter>,
+    );
+    expect(screen.queryByText("fresh-working.pdf")).not.toBeInTheDocument();
+    expect(await screen.findByText("submitted-only.pdf")).toBeVisible();
+});
+
+test("ATT-UI-28 shows download-only controls when current reviewer browses submitted evidence", async () =>
+{
+    session.user = { id: reviewerId, displayName: "Reviewer", roles: ["REVIEWER"] };
+    vi.spyOn(requestApi, "listComments").mockResolvedValue({ items: [], pagination: makePage(0) });
+    vi.spyOn(requestApi, "revisions").mockResolvedValue({ items: [makeRevisionMeta(1, submittedRevId)], pagination: makePage(1) });
+    vi.spyOn(requestApi, "listAttachments").mockResolvedValue({
+        items: [makeAttachment(1, submittedRevId, "reviewer-evidence.pdf")],
+        pagination: makePage(1),
+    });
+
+    const pendingDetail: RequestDetail = {
+        ...baseDetail,
+        status: "PENDING",
+        revisionNumber: 1,
+        workingRevision: null,
+        submittedRevision: { id: submittedRevId, revisionNumber: 1, formDefinitionVersionId: versionId, fields: {}, lineItems: [], amount: null, currency: null, submittedAt: "2026-11-06T09:00:00Z", submittedBy: ownerId },
+        availableActions: [],
+    };
+
+    renderTabs(pendingDetail, `/requests/${requestId}?tab=discussion`);
+    expect(await screen.findByText("reviewer-evidence.pdf")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Download" })).toBeEnabled();
+    expect(screen.queryByLabelText("Attach supporting file")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Delete/i })).not.toBeInTheDocument();
+});
+
+test("CMT-UI-06 hides comment compose controls for read-only owner without REQUESTER role while keeping comments visible", async () =>
+{
+    session.user = { id: ownerId, displayName: "Read-Only Owner", roles: ["REVIEWER"] };
+    vi.spyOn(requestApi, "listComments").mockResolvedValue({
+        items: [makeComment(1, "Existing discussion comment")],
+        pagination: makePage(1),
+    });
+    vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
+
+    renderTabs(baseDetail, `/requests/${requestId}?tab=discussion`);
+    expect(await screen.findByText("Existing discussion comment")).toBeVisible();
+    expect(screen.queryByLabelText("Add a comment")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Post comment" })).not.toBeInTheDocument();
+});
+
+test("CMT-UI-07 allows authorized non-owner reviewer on PENDING request to see and use comment form", async () =>
+{
+    session.user = { id: reviewerId, displayName: "Reviewer", roles: ["REVIEWER"] };
+    vi.spyOn(requestApi, "listComments").mockResolvedValue({
+        items: [makeComment(1, "Requester note")],
+        pagination: makePage(1),
+    });
+    vi.spyOn(requestApi, "revisions").mockResolvedValue({ items: [makeRevisionMeta(1, submittedRevId)], pagination: makePage(1) });
+    vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
+    const createSpy = vi.spyOn(requestApi, "createComment").mockResolvedValue(makeComment(2, "Reviewer question", "Reviewer"));
+
+    const pendingDetail: RequestDetail = {
+        ...baseDetail,
+        status: "PENDING",
+        revisionNumber: 1,
+        workingRevision: null,
+        submittedRevision: { id: submittedRevId, revisionNumber: 1, formDefinitionVersionId: versionId, fields: {}, lineItems: [], amount: null, currency: null, submittedAt: "2026-11-06T09:00:00Z", submittedBy: ownerId },
+        availableActions: [],
+    };
+
+    const user = userEvent.setup();
+    renderTabs(pendingDetail, `/requests/${requestId}?tab=discussion`);
+    const textarea = await screen.findByLabelText("Add a comment");
+    await user.type(textarea, "Reviewer question");
+    await user.click(screen.getByRole("button", { name: "Post comment" }));
+
+    await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("Reviewer question")).toBeVisible();
+});
+
+test("CMT-UI-08 removes comment compose controls immediately when account or role changes", async () =>
+{
+    vi.spyOn(requestApi, "listComments").mockResolvedValue({
+        items: [makeComment(1, "Visible comment")],
+        pagination: makePage(1),
+    });
+    vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
+
+    const view = renderTabs(baseDetail, `/requests/${requestId}?tab=discussion`);
+    expect(await screen.findByLabelText("Add a comment")).toBeVisible();
+
+    session.generation = 5;
+    session.user = { id: ownerId, displayName: "Owner Without Requester", roles: ["REVIEWER"] };
+    view.rerender(
+        <MemoryRouter initialEntries={[`/requests/${requestId}?tab=discussion`]}>
+            <Routes>
+                <Route path="/requests/:id" element={<RequestDetailTabs detail={baseDetail} definition={definition} />} />
+            </Routes>
+        </MemoryRouter>,
+    );
+
+    expect(screen.queryByLabelText("Add a comment")).not.toBeInTheDocument();
+    expect(await screen.findByText("Visible comment")).toBeVisible();
+    expect(screen.queryByLabelText("Add a comment")).not.toBeInTheDocument();
 });
