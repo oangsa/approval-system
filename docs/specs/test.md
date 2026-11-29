@@ -664,4 +664,4 @@ Issue #11 test mapping and actual execution status are in [the feature STS](../f
 
 ## Issue #13 coverage
 
-[Issue #13 STS](../features/comments-private-attachments/sts.md) maps FT-041/042, EP comments/attachments/download, SEC-08/09, DB-10, CX-11, OPS-08, UI-03/04/18/20 and E2E-12 to required checks, and [verification](../features/comments-private-attachments/verification.md) records actual commands, results and the blocked live GCS tests. Planning documents alone do not establish passing behavior.
+[Issue #13 STS](../features/comments-private-attachments/sts.md) maps FT-041/042, EP comments/attachments/download, SEC-08/09, DB-10, CX-11, OPS-08, UI-03/04/18/20, bounded upload (`ATT-API-05b/05c`), late-write/finalization recovery (`ATT-REC-11..18`), ambiguous UI reconciliation (`ATT-UI-15..19`), and E2E-12 to required checks, and [verification](../features/comments-private-attachments/verification.md) records actual commands, results, CI database isolation, and live GCS evidence (`GCS-IT-01..08`). Planning documents alone do not establish passing behavior.

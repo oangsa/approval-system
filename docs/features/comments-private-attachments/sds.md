@@ -240,7 +240,8 @@ Extract/unify current-participant authorization into a shared Domain policy (`Re
 | **Historic-only Reviewer** (handled prior cycle/slot, no current `ACTIONABLE`/`WAITING` slot) | Any (incl. `RETURNED` / `PENDING` / terminal) | Denied (`404`) | Denied (`404`) | Denied (`404`) | Denied (`404`) | Denied (`404`) |
 | **Foreign `REQUESTER` / Unrelated `REVIEWER`** | Any | Denied (`404`) | Denied (`404`) | Denied (`404`) | Denied (`404`) | Denied (`404`) |
 | **Unrelated `ADMINISTRATOR`** (role alone, not owner or current reviewer) | Any | Denied (`404`) | Denied (`404`) | Denied (`404`) | Denied (`404`) | Denied (`404`) |
-| **Owner with `REQUESTER` role removed / disabled account** | Any | Denied (`401`/`403`) | Denied (`401`/`403`) | Denied (`401`/`403`) | Denied (`401`/`403`) | Denied (`401`/`403`) |
+| **Owner with `REQUESTER` role removed** | Any | Allowed (read-only) | `GET` Allowed; `POST` Denied (`403`) | Allowed | Denied (`403`) | Allowed |
+| **Disabled account** | Any | Denied (`401`/`403`) | Denied (`401`/`403`) | Denied (`401`/`403`) | Denied (`401`/`403`) | Denied (`401`/`403`) |
 
 Key invariants:
 - `GET /requests/:id` and comment/attachment endpoints share `RequestAccessPolicy.CanReadCurrentRequest(...)` so there is zero drift between detail access and collaboration access.
@@ -294,19 +295,23 @@ To prevent deadlocks across `Submit`, `Resubmit`, `Withdraw`, `Patch`, `PostComm
   - Checks whether an `attachments` row exists with `id = reservation.attachment_id`:
     - If **present**: heals the reservation to `FINALIZED` (`finalized_at = now()`) — **never** deletes the live GCS object.
     - If **absent**: transitions the reservation to `ABANDONED` (`abandoned_at = now()`) and inserts an `attachment_cleanup_jobs` row (`reason = 'STALE_RESERVATION'`) so any uploaded GCS object is deleted safely.
+- **Finalized Protection:** `FinalizeUpload` locks the reservation row `FOR UPDATE` and rejects `ABANDONED` or already-`FINALIZED` reservations with `REQUEST_STALE` without allowing `ABANDONED -> FINALIZED`. `AbandonReservationAndEnqueueCleanup` locks the reservation row `FOR UPDATE` and checks `attachments` by `attachment_id` and `storage_key`; if `FINALIZED` or live `attachments` metadata exists, it returns without abandoning or enqueuing cleanup.
 
 ### 7.2 Durable Cleanup Worker (`npm run attachments:cleanup`)
 
 - **Command:** `npm run attachments:cleanup` (workspace `@workflow/api` script `attachments:cleanup`: `node --import tsx scripts/cleanup-attachments.ts`).
 - **Batch Claiming (`FOR UPDATE SKIP LOCKED`):**
   1. Reconcile expired `UPLOADING` reservations (`expires_at <= now()`).
-  2. Reconcile any `ABANDONED` reservations lacking an active/completed cleanup job (tombstone reconciliation).
+  2. Reconcile `ABANDONED` reservation tombstones (`FOR UPDATE SKIP LOCKED`, oldest-due-first order up to `reconcileLimit`) that have no `attachments` metadata and no active `PENDING`/`PROCESSING` cleanup job:
+     - If no cleanup job exists for the reservation/key, insert a `PENDING` `STALE_RESERVATION` job.
+     - If the latest cleanup job is `SUCCEEDED` and `next_attempt_at <= now()` (due for its 10-minute late-write recheck), rearm that existing job row (`status = 'PENDING'`, `attempt_count = 0`, `next_attempt_at = now()`, `claim_token = null`, `lease_expires_at = null`, `completed_at = null`, `last_error = null`) rather than inserting duplicate rows.
+     - Never automatically reopen a terminal `FAILED` job.
   3. Claim due jobs where `(status = 'PENDING' AND next_attempt_at <= now()) OR (status = 'PROCESSING' AND lease_expires_at <= now())` ordered by `next_attempt_at ASC, created_at ASC` using `LIMIT <batchSize> FOR UPDATE SKIP LOCKED`.
   4. Stamp `status = 'PROCESSING'`, `claim_token = randomUUID()`, `lease_expires_at = now() + 5 minutes`, `updated_at = now()`.
 - **Execution & Exponential Backoff:**
   - Execute `IPrivateObjectStorage.DeleteObject(job.storageKey)` (idempotent: treating GCS 404/NotFound as already deleted).
   - Verify ownership with `WHERE id = job.id AND claim_token = claimToken` before recording outcome (prevents stale lease overwrite):
-    - **Success:** `status = 'SUCCEEDED'`, `completed_at = now()`, `lease_expires_at = null`, `claim_token = null`.
+    - **Success:** `status = 'SUCCEEDED'`, `completed_at = now()`, `next_attempt_at = now() + 10 minutes` (used only by `ABANDONED` tombstone reconciliation to schedule late-write rechecks; `WORKING_DELETED` jobs on `FINALIZED` or null reservations are never rearmed), `lease_expires_at = null`, `claim_token = null`.
     - **Failure:** increment `attempt_count = attempt_count + 1`, record sanitized `last_error` (no secrets).
       - If `attempt_count >= max_attempts` (`10`): transition to `status = 'FAILED'`, `lease_expires_at = null`, `claim_token = null`.
       - Otherwise: `status = 'PENDING'`, `lease_expires_at = null`, `claim_token = null`, `next_attempt_at = now() + backoffMinutes(attempt_count)`.

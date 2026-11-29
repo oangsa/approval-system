@@ -26,11 +26,11 @@
 | `EV-13-04` | Build | `npm run build` | `PASS` | API (`--external:@google-cloud/storage`), web SSR+client, contracts built |
 | `EV-13-05` | Contracts | `npm run test:contracts` | `PASS` | 11 files, 64/64 |
 | `EV-13-06` | API unit + route tests | `npm run test:api` | `PASS` | 32 files, 270/270 (includes bounded upload tests `ATT-API-05b`, `ATT-API-05c`) |
-| `EV-13-07` | Migration and privileges (`MIG-13-01..08`) | `npm run db:test:migrate` + `attachmentMigration`, `migratorOwnership`, `runtimePrivileges` | `PASS` | Migration `0017_polite_absorbing_man.sql` applied cleanly; ownership 32 tables / 9 functions |
-| `EV-13-08` | Real PostgreSQL (`CMT-PG`, `ATT-PG`, `ATT-CX`, `ATT-REC`) | `npm run test:integration` on a freshly reset, migrated and seeded DB | `PASS` | 21 files, 235 passed, 2 skipped (pre-existing), 0 failed after the fixes in §4 |
+| `EV-13-07` | Migration and privileges (`MIG-13-01..08`) | `npm run db:test:migrate` + `npm run test:initialization` + `attachmentMigration`, `migratorOwnership`, `runtimePrivileges` | `PASS` | Migration `0017_polite_absorbing_man.sql` applied cleanly and repeatable; initialization 1/1; ownership 32 tables / 9 functions |
+| `EV-13-08` | Real PostgreSQL (`CMT-PG`, `ATT-PG`, `ATT-CX`, `ATT-REC`) | `npm run test:integration` on a freshly reset, migrated and seeded DB | `PASS` | 21 files, 244 passed, 2 skipped (pre-existing), 0 failed (includes `ATT-REC-11..19` in `attachmentCleanup.test.ts` 19/19) |
 | `EV-13-09` | Live GCS (`GCS-IT-01..08`) | `GCS_PROJECT_ID=cpe334-514311 GCS_TEST_BUCKET=approval-system-attachments-test npm run test:storage` | `PASS` | 1 file, 9/9 passed (production-bucket guard + `GCS-IT-01..08`, 0 skipped) |
-| `EV-13-10` | Web components (`CMT-UI`, `ATT-UI`) | `npm run test:web` | `PASS` (pre-existing exception) | 297/299; only `adminRequestTypes.test.tsx` two >5 s timeouts, identical to the Phase 0 baseline |
-| `EV-13-11` | Browser E2E (`E2E-12` + regression) | `npm run test:e2e` on a freshly reset, migrated and seeded DB | `PASS` | 54/54 (the `B03` regression was fixed, see §4; a re-run of `draft-withdraw` + `comments-private-attachments` passed 13/13) |
+| `EV-13-10` | Web components (`CMT-UI`, `ATT-UI`) | `npm run test:web` | `PASS` (pre-existing exception) | `requestWizardAttachments.test.tsx` 16/16 (`ATT-UI-15..20`) + `discussionFiles.test.tsx` 10/10; prior full-suite run 302/304 with only `adminRequestTypes.test.tsx` two >5 s timeouts, identical to the Phase 0 baseline |
+| `EV-13-11` | Browser E2E (`E2E-12` + regression) | `npm run test:e2e` on a freshly reset, migrated and seeded DB | `PASS` | 54/54 (reproduced 22/54 failure on reused DB after `test:integration`, then 54/54 passed after clean DB recreation; `.github/workflows/ci.yml` updated to isolate DB) |
 | `EV-13-12` | Release tooling & container packaging | `npm run test:release` (Git Bash on `PATH`) + `deploy/Dockerfile` container `npm run attachments:cleanup` | `PASS` | 14/14 release tests pass (ordering + failure + `CLEANUP_JOB_NAME`); built container lists `attachments:cleanup` and exits 0 (`ATTACHMENT_CLEANUP_COMPLETED`) against local test PostgreSQL |
 | `EV-13-13` | Self-review greps | `git grep` on `apps/web/app`, `apps/api/src/Presentations`, migrations | `PASS` | No `dangerouslySetInnerHTML`; no `storageKey`/`sha256` in presentation or web code; `ReviewTaskPage.tsx` untouched; only `0017_*` added (journal updated, `0000`–`0016` untouched); no key material or `GOOGLE_APPLICATION_CREDENTIALS` |
 | `EV-13-14` | Independent review (`review-pr` subagent) | Three launches | `NOT_RUN` | All runs ended with `RESOURCE_EXHAUSTED (429)` before producing findings |
@@ -44,10 +44,10 @@
 - API integration (`CMT-API-01..05`, `ATT-API-01..15`): pass
 - PostgreSQL functional (`CMT-PG-01..05`, `ATT-PG-01..08`): pass
 - PostgreSQL concurrency (`ATT-CX-01..09`): pass
-- Cleanup and recovery (`ATT-REC-01..10`): pass
+- Cleanup and recovery (`ATT-REC-01..19`): pass
 - Migration and privileges (`MIG-13-01..08`): pass
 - Live GCS (`GCS-IT-01..08`): **pass** (9/9 with production-bucket guard)
-- Frontend component (`CMT-UI-01..05`, `ATT-UI-01..14`): pass
+- Frontend component (`CMT-UI-01..05`, `ATT-UI-01..20`): pass
 - Browser E2E (`E2E-12`): pass
 
 ---
@@ -56,7 +56,9 @@
 
 1. **`CMT-PG-05` test input.** The blank-body case used `"   \n\t  "`, which `btrim(body)` does not strip (it trims spaces only), so the check constraint correctly accepted it. The test now uses a spaces-only body. No product change.
 2. **`B03` regression (E2E).** `RequestAccessPolicy` denied read access to an active owner whose `REQUESTER` role was revoked, but the existing contract returns that owner's request read-only with `availableActions: []`. Fixed: owner read access no longer requires the `REQUESTER` role; commenting and working-attachment mutation still do (`FORBIDDEN`). `requestAccessPolicy.test.ts` updated with the explicit read-only boundary.
-3. **E2E on a reused database.** Running `test:e2e` after `test:integration` on the same database failed 22 tests because integration tests leave configuration state behind. A freshly reset, migrated and seeded database passed. Run E2E on a fresh database.
+3. **E2E on a reused database (CI run #327 / B07).** Running `test:e2e` after `test:integration` on the same database failed 22/54 tests (starting with HTTP 409 on request submission) because integration tests leave configuration state behind. Recreating, migrating, and seeding `workflow_test` before E2E passed 54/54; `.github/workflows/ci.yml` now recreates `workflow_test` before running Playwright.
+4. **Late-write orphan recovery & finalized protection (B05).** `AttachmentCleanupRepository.ReconcileAbandonedTombstones` now rechecks `ABANDONED` tombstones whose latest `SUCCEEDED` job has reached its 10-minute `next_attempt_at` interval (without reopening `FAILED` jobs or touching live `attachments`), and `AttachmentRepository.AbandonReservationAndEnqueueCleanup` / `FinalizeUpload` guard against enqueuing cleanup for `FINALIZED` reservations or live `attachments` rows (`ATT-REC-12..18`).
+5. **Terminal cleanup monitoring (B03-R1) & ambiguous UI reconciliation (N02).** Updated `cleanup-runbook.md` with the Cloud Logging filter covering `ATTACHMENT_CLEANUP_COMPLETED` with `failedJobs > 0` and targeted operator recovery; removed filename-only fallback in `WorkingAttachmentsUploader.tsx` and preserved `UNKNOWN` when multiple filename+size candidates match (`ATT-UI-15..19`).
 
 ---
 

@@ -13,7 +13,7 @@ In production (`cpe334-514311`, `asia-southeast1`), the worker runs as a dedicat
 | Cloud Run Job | `approval-attachments-cleanup` | Single-purpose worker job |
 | Service account | `approval-runtime@cpe334-514311.iam.gserviceaccount.com` | Least-privilege bucket (`roles/storage.objectUser`) + runtime DB access |
 | Command | `npm run attachments:cleanup` | Runs one bounded reconciliation + cleanup batch |
-| Tasks / parallelism | `--tasks=1 --parallelism=1` | Prevents overlapping job executions |
+| Tasks / parallelism | `--tasks=1 --parallelism=1` | Runs one task per job execution (note: task parallelism governs concurrency within one execution, not overlap between separate scheduled executions; `FOR UPDATE SKIP LOCKED`, lease/claim tokens, and the partial unique index safely coordinate overlapping runs) |
 | Max retries / timeout | `--max-retries=1 --task-timeout=5m` | Bounded execution; DB backoff handles transient storage errors |
 | Schedule | `*/10 * * * *` (`Asia/Bangkok`) | Reconciles stale reservations and retries within 10 minutes |
 
@@ -60,11 +60,39 @@ gcloud scheduler jobs create http approval-attachments-cleanup-schedule \
   --oauth-service-account-email="approval-scheduler@cpe334-514311.iam.gserviceaccount.com"
 ```
 
-3. Set GitHub Actions repository variable `CLEANUP_JOB_NAME=approval-attachments-cleanup` so [deploy.yml](../../../.github/workflows/deploy.yml) and [release.sh](../../../deploy/release.sh) update the cleanup job image on every `main` release.
+3. Set GitHub Actions repository variable `CLEANUP_JOB_NAME=approval-attachments-cleanup` so [deploy.yml](../../../.github/workflows/deploy.yml) and [release.sh](../../../deploy/release.sh) update the cleanup job image on every `main` release. Setting this variable is an **operator-enforced mandatory production release gate** (`deploy/release.sh` treats `${CLEANUP_JOB_NAME:-}` as optional when unset so non-cleanup test environments are unaffected).
 
 ## Verification, Monitoring & Recovery
 
 - **Manual drill:** Run `gcloud run jobs execute approval-attachments-cleanup --project=cpe334-514311 --region=asia-southeast1 --wait` and confirm structured JSON log `{"code":"ATTACHMENT_CLEANUP_COMPLETED",...}` in Cloud Logging (`resource.type="cloud_run_job"`).
-- **Failure monitoring:** Alert on `jsonPayload.code="ATTACHMENT_CLEANUP_FAILED"` or non-zero Cloud Run Job execution exit status.
-- **Terminal job recovery:** Jobs that exceed 10 attempts (`status='FAILED'`) remain recorded in `attachment_cleanup_jobs` with sanitized `last_error`. After resolving the underlying IAM/GCS issue, reset `status='PENDING', attempt_count=0, next_attempt_at=NOW()` for those rows and trigger `gcloud run jobs execute approval-attachments-cleanup --wait`.
+- **Failure monitoring:** Alert on both process-level failure (`ATTACHMENT_CLEANUP_FAILED`) and individual terminal job failures (`ATTACHMENT_CLEANUP_COMPLETED` with `failedJobs > 0`) using this Cloud Logging filter:
+
+```text
+resource.type="cloud_run_job"
+resource.labels.job_name="approval-attachments-cleanup"
+(
+  jsonPayload.code="ATTACHMENT_CLEANUP_FAILED"
+  OR (
+    jsonPayload.code="ATTACHMENT_CLEANUP_COMPLETED"
+    AND jsonPayload.failedJobs>0
+  )
+)
+```
+
+- **Terminal job recovery:** Jobs that exceed 10 attempts (`status='FAILED'`) remain recorded in `attachment_cleanup_jobs` with sanitized `last_error` and are **not** automatically reopened by periodic reconciliation. First inspect the affected row(s) and resolve the underlying storage or IAM issue, then explicitly retry **only the affected failed job ID(s)** (never reset every `FAILED` job indiscriminately):
+
+```sql
+UPDATE public.attachment_cleanup_jobs
+SET status = 'PENDING',
+    attempt_count = 0,
+    next_attempt_at = NOW(),
+    claim_token = NULL,
+    lease_expires_at = NULL,
+    last_error = NULL,
+    updated_at = NOW()
+WHERE id = '<AFFECTED_JOB_ID>'
+  AND status = 'FAILED';
+```
+
+  Then trigger `gcloud run jobs execute approval-attachments-cleanup --project=cpe334-514311 --region=asia-southeast1 --wait`.
 - **Rollback:** Pause `approval-attachments-cleanup-schedule` with `gcloud scheduler jobs pause approval-attachments-cleanup-schedule --project=cpe334-514311 --location=asia-southeast1`, or roll back the job image to the previous known-good digest via `gcloud run jobs update approval-attachments-cleanup --image="<PREVIOUS_DIGEST>"`.
