@@ -173,7 +173,7 @@ test("REQ-E2E-01 and REQ-E2E-02: requester list and persisted detail", async ({ 
             expect(commentsRes.status()).toBe(200);
             expect(attachmentsRes.status()).toBe(200);
             await expect(page.getByRole("tabpanel")).toContainText("No comments yet.");
-            await expect(page.getByRole("tabpanel")).toContainText("No submitted files attached.");
+            await expect(page.getByRole("tabpanel")).toContainText("No files attached to Revision 1.");
         }
     }
     await page.keyboard.press("Home");
