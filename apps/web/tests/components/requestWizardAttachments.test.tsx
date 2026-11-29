@@ -539,3 +539,219 @@ test("ATT-UI-13 aborts active XHR upload and attachment fetch and clears attachm
     expect(screen.queryByText("user-a-file.pdf")).not.toBeInTheDocument();
     expect(screen.queryByText("in-flight.pdf")).not.toBeInTheDocument();
 });
+
+test("ATT-UI-15 reconciliation rejects filename-only match when sizeBytes differs", async () =>
+{
+    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    vi.spyOn(requestApi, "create").mockResolvedValue(makeDraftDetail());
+    const listSpy = vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
+
+    const user = userEvent.setup({ applyAccept: false });
+    await advanceToStep4(user, false);
+
+    const file = new File(["%PDF-1.4\n"], "report.pdf", { type: "application/pdf" });
+    await user.upload(screen.getByLabelText("Attach supporting file"), file);
+    await waitFor(() => expect(xhrInstances).toHaveLength(1));
+
+    const differentSizeDto = makeAttachment(1, "report.pdf", file.size + 500);
+    listSpy.mockResolvedValueOnce({ items: [differentSizeDto], pagination: makePage(1) });
+
+    await act(async () =>
+    {
+        xhrInstances[0]!.upload.onloadend?.();
+        xhrInstances[0]!.status = 0;
+        xhrInstances[0]!.onload?.();
+    });
+
+    expect(await screen.findByRole("button", { name: "Retry" })).toBeVisible();
+    expect(screen.queryByText("Uploaded")).not.toBeInTheDocument();
+});
+
+test("ATT-UI-16 reconciliation keeps UNKNOWN state when multiple filename and size candidates match", async () =>
+{
+    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    vi.spyOn(requestApi, "create").mockResolvedValue(makeDraftDetail());
+    const listSpy = vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
+
+    const user = userEvent.setup({ applyAccept: false });
+    await advanceToStep4(user, false);
+
+    const file = new File(["%PDF-1.4\n"], "dup.pdf", { type: "application/pdf" });
+    await user.upload(screen.getByLabelText("Attach supporting file"), file);
+    await waitFor(() => expect(xhrInstances).toHaveLength(1));
+
+    const match1 = makeAttachment(1, "dup.pdf", file.size);
+    const match2 = makeAttachment(2, "dup.pdf", file.size);
+    listSpy.mockResolvedValueOnce({ items: [match1, match2], pagination: makePage(2) });
+
+    await act(async () =>
+    {
+        xhrInstances[0]!.upload.onloadend?.();
+        xhrInstances[0]!.status = 0;
+        xhrInstances[0]!.onload?.();
+    });
+
+    expect(await screen.findByText("UNKNOWN")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Verify status" })).toBeVisible();
+    expect(screen.getByText(/multiple matching attachments/i)).toBeVisible();
+});
+
+test("ATT-UI-17 reconciliation ignores existing attachment with matching filename and size", async () =>
+{
+    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    vi.spyOn(requestApi, "create").mockResolvedValue(makeDraftDetail());
+    const listSpy = vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
+
+    const user = userEvent.setup({ applyAccept: false });
+    await advanceToStep4(user, false);
+
+    const file = new File(["%PDF-1.4\n"], "same.pdf", { type: "application/pdf" });
+    const existingDto = makeAttachment(1, "same.pdf", file.size);
+
+    await user.upload(screen.getByLabelText("Attach supporting file"), file);
+    await waitFor(() => expect(xhrInstances).toHaveLength(1));
+    await act(async () =>
+    {
+        xhrInstances[0]!.status = 201;
+        xhrInstances[0]!.responseText = JSON.stringify(existingDto);
+        xhrInstances[0]!.onload?.();
+    });
+    expect(await screen.findByText("Uploaded")).toBeVisible();
+
+    listSpy.mockResolvedValueOnce({ items: [existingDto], pagination: makePage(1) });
+    await user.upload(screen.getByLabelText("Attach supporting file"), new File(["%PDF-1.4\n"], "same.pdf", { type: "application/pdf" }));
+    await waitFor(() => expect(xhrInstances).toHaveLength(2));
+
+    await act(async () =>
+    {
+        xhrInstances[1]!.upload.onloadend?.();
+        xhrInstances[1]!.status = 0;
+        xhrInstances[1]!.onload?.();
+    });
+
+    expect(await screen.findByRole("button", { name: "Retry" })).toBeVisible();
+});
+
+test("ATT-UI-18 reconciliation preserves UNKNOWN state when server list request fails", async () =>
+{
+    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    vi.spyOn(requestApi, "create").mockResolvedValue(makeDraftDetail());
+    const listSpy = vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
+
+    const user = userEvent.setup({ applyAccept: false });
+    await advanceToStep4(user, false);
+
+    const file = new File(["%PDF-1.4\n"], "offline.pdf", { type: "application/pdf" });
+    await user.upload(screen.getByLabelText("Attach supporting file"), file);
+    await waitFor(() => expect(xhrInstances).toHaveLength(1));
+
+    listSpy.mockRejectedValueOnce(new Error("Network offline"));
+
+    await act(async () =>
+    {
+        xhrInstances[0]!.upload.onloadend?.();
+        xhrInstances[0]!.status = 0;
+        xhrInstances[0]!.onload?.();
+    });
+
+    expect(await screen.findByText("UNKNOWN")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Verify status" })).toBeVisible();
+});
+
+test("ATT-UI-19 reconciliation ignores stale response when session changes mid-reconciliation", async () =>
+{
+    vi.stubEnv("VITE_API_BASE_URL", "http://localhost/api");
+    server.use(
+        http.post("http://localhost/api/v1/request-types/search", () =>
+            HttpResponse.json([makeType(false)], { headers: { "X-Pagination": JSON.stringify(makePage(1)) } })),
+    );
+    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    const draftDetail = makeDraftDetail();
+    const listSpy = vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
+
+    const user = userEvent.setup({ applyAccept: false });
+    const view = render(
+        <RouterProvider router={createMemoryRouter([{
+            path: "/",
+            element: <RequestWizard initial={{
+                detail: draftDetail,
+                definition: makeType(false),
+                content: { typeId, formDefinitionVersionId: versionId, title: "Travel budget", justification: "Conference travel", priority: "MEDIUM", fields: {}, lineItems: [] },
+            }} />,
+        }])} />,
+    );
+
+    await waitFor(() => expect(listSpy).toHaveBeenCalledTimes(1));
+    await user.click(screen.getByRole("button", { name: /^Next$/ }));
+    await user.click(screen.getByRole("button", { name: /^Next$/ }));
+
+    const file = new File(["%PDF-1.4\n"], "stale.pdf", { type: "application/pdf" });
+    let releaseReconcile!: (value: { items: AttachmentDTO[]; pagination: Pagination }) => void;
+    listSpy.mockImplementationOnce(() => new Promise((resolve) =>
+    {
+        releaseReconcile = resolve;
+    }));
+
+    await user.upload(screen.getByLabelText("Attach supporting file"), file);
+    await waitFor(() => expect(xhrInstances).toHaveLength(1));
+
+    await act(async () =>
+    {
+        xhrInstances[0]!.upload.onloadend?.();
+        xhrInstances[0]!.status = 0;
+        xhrInstances[0]!.onload?.();
+    });
+
+    expect(await screen.findByText("UNKNOWN — verifying with server")).toBeVisible();
+
+    session.generation = currentGeneration() + 1;
+    session.user = { id: "other-user", displayName: "Other User", roles: ["REQUESTER"], department: { id: "dep-2", name: "Finance" } };
+    view.rerender(
+        <RouterProvider router={createMemoryRouter([{
+            path: "/",
+            element: <RequestWizard initial={{
+                detail: draftDetail,
+                definition: makeType(false),
+                content: { typeId, formDefinitionVersionId: versionId, title: "Travel budget", justification: "Conference travel", priority: "MEDIUM", fields: {}, lineItems: [] },
+            }} />,
+        }])} />,
+    );
+
+    await act(async () => releaseReconcile({ items: [makeAttachment(1, "stale.pdf", file.size)], pagination: makePage(1) }));
+    expect(screen.queryByText("stale.pdf")).not.toBeInTheDocument();
+});
+
+test("ATT-UI-20 concurrent identical uploads do not falsely confirm the second upload using the first upload's ID", async () =>
+{
+    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    vi.spyOn(requestApi, "create").mockResolvedValue(makeDraftDetail());
+    const listSpy = vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
+
+    const user = userEvent.setup({ applyAccept: false });
+    await advanceToStep4(user, false);
+
+    const file1 = new File(["%PDF-1.4\n"], "concurrent.pdf", { type: "application/pdf" });
+    const file2 = new File(["%PDF-1.4\n"], "concurrent.pdf", { type: "application/pdf" });
+    await user.upload(screen.getByLabelText("Attach supporting file"), [file1, file2]);
+    await waitFor(() => expect(xhrInstances).toHaveLength(2));
+
+    const firstDto = makeAttachment(1, "concurrent.pdf", file1.size);
+    await act(async () =>
+    {
+        xhrInstances[0]!.status = 201;
+        xhrInstances[0]!.responseText = JSON.stringify(firstDto);
+        xhrInstances[0]!.onload?.();
+    });
+    expect(await screen.findByText("Uploaded")).toBeVisible();
+
+    listSpy.mockResolvedValueOnce({ items: [firstDto], pagination: makePage(1) });
+    await act(async () =>
+    {
+        xhrInstances[1]!.upload.onloadend?.();
+        xhrInstances[1]!.status = 0;
+        xhrInstances[1]!.onload?.();
+    });
+
+    expect(await screen.findByRole("button", { name: "Retry" })).toBeVisible();
+    expect(screen.getAllByText("Uploaded")).toHaveLength(1);
+});

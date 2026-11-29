@@ -67,6 +67,7 @@ export function WorkingAttachmentsUploader({
     const previousResetContextRef = useRef({ sessionKey, requestId });
     const attachmentsRef = useRef(attachments);
     attachmentsRef.current = attachments;
+    const confirmedIdsRef = useRef<Set<string>>(new Set());
     const controllersRef = useRef<Set<AbortController>>(new Set());
 
     const [queue, setQueue] = useState<IUploadQueueItem[]>([]);
@@ -93,6 +94,7 @@ export function WorkingAttachmentsUploader({
         if (sessionChanged || switchedSavedRequest)
         {
             abortAllActive();
+            confirmedIdsRef.current.clear();
             setQueue([]);
             setEnsuringDraft(false);
             setDeletingId(null);
@@ -126,10 +128,11 @@ export function WorkingAttachmentsUploader({
             {
                 return;
             }
-            const matched = result.items.find((item) => !knownIds.has(item.id) && item.fileName === fileName && item.sizeBytes === sizeBytes)
-                ?? result.items.find((item) => !knownIds.has(item.id) && item.fileName === fileName);
-            if (matched)
+            const excludedIds = new Set([...knownIds, ...confirmedIdsRef.current]);
+            const matches = result.items.filter((item) => !excludedIds.has(item.id) && item.fileName === fileName && item.sizeBytes === sizeBytes);
+            if (matches.length === 1)
             {
+                const matched = matches[0]!;
                 if (onReconciled)
                 {
                     onReconciled(result.items);
@@ -139,6 +142,23 @@ export function WorkingAttachmentsUploader({
                     onUploaded(matched);
                 }
                 setQueue((current) => current.filter((item) => item.localId !== localId));
+            }
+            else if (matches.length > 1)
+            {
+                if (onReconciled)
+                {
+                    onReconciled(result.items);
+                }
+                else
+                {
+                    onReload?.();
+                }
+                setQueue((current) => current.map((item) => item.localId === localId ? {
+                    ...item,
+                    status: "Unknown",
+                    reconciling: false,
+                    errorMessage: "UNKNOWN — multiple matching attachments found on server. Verify the attachment list before retrying.",
+                } : item));
             }
             else
             {
@@ -168,7 +188,7 @@ export function WorkingAttachmentsUploader({
         {
             controllersRef.current.delete(controller);
         }
-    }, [generation, onReconciled, onUploaded]);
+    }, [generation, onReconciled, onReload, onUploaded]);
 
     const startFileUpload = useCallback(async (
         file: File,
@@ -231,6 +251,7 @@ export function WorkingAttachmentsUploader({
             {
                 return;
             }
+            confirmedIdsRef.current.add(created.id);
             setQueue((current) => current.filter((item) => item.localId !== localId));
             onUploaded(created);
         }
