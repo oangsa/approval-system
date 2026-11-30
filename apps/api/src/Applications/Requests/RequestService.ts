@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { CreateRequest, PatchDraft, RequestDetail, RequestTypeSearch, RequestSearchQuery } from "@workflow/contracts";
 import type { IActor } from "../../Domains/Identity/Identity";
 import type { IRequestRepository, IRequestUnitOfWork, RequestMutation } from "../../Domains/Requests/Ports";
+import { RequestAccessPolicy, ToRequestAccessContext } from "../../Domains/Requests/RequestAccessPolicy";
 import { assertContent, assertPublishedDefinition, assertWithdrawal, editableContent, RequestError, resolvePlan } from "../../Domains/Requests/RequestRules";
 
 function canonical(value: unknown): string
@@ -95,7 +96,7 @@ export class RequestService
     private async Readable(repository: IRequestRepository, actor: IActor, id: string, lock = false): Promise<RequestDetail>
     {
         const detail = await repository.Read(id, lock);
-        if (!detail || detail.requester.id !== actor.account.id && !(actor.roles.includes("REVIEWER") && detail.status === "PENDING" && detail.currentApprovers.some((slot) => slot.reviewer.id === actor.account.id && ["ACTIONABLE", "WAITING"].includes(slot.status)))) throw new RequestError("NOT_FOUND");
+        if (!detail || !RequestAccessPolicy.CanReadCurrentRequest(actor, ToRequestAccessContext(detail))) throw new RequestError("NOT_FOUND");
         return detail;
     }
     public async Revisions(actor: IActor, id: string, query: import("@workflow/contracts").RevisionQuery)
@@ -115,7 +116,7 @@ export class RequestService
             actor = await repository.CurrentActor(actor);
             const detail = await repository.Read(id, true);
             if (!detail) throw new RequestError("NOT_FOUND");
-            const current = detail.requester.id === actor.account.id || actor.roles.includes("REVIEWER") && detail.status === "PENDING" && detail.currentApprovers.some((slot) => slot.reviewer.id === actor.account.id && ["ACTIONABLE", "WAITING"].includes(slot.status));
+            const current = RequestAccessPolicy.CanReadCurrentRequest(actor, ToRequestAccessContext(detail));
             const revision = await repository.SubmittedRevision(id, revisionId, actor.account.id, current);
             if (!revision) throw new RequestError("NOT_FOUND");
             return revision;
@@ -145,7 +146,9 @@ export class RequestService
         return this.unit.Run(async (repository) =>
         {
             actor = await repository.CurrentActor(actor);
-            const detail = await this.Readable(repository, actor, id);
+            const detail = await repository.Read(id, false);
+            if (!detail) throw new RequestError("NOT_FOUND");
+            RequestAccessPolicy.AssertCanReadCurrentRequest(actor, ToRequestAccessContext(detail));
             return { ...detail, availableActions: detail.requester.id === actor.account.id && actor.roles.includes("REQUESTER") ? detail.availableActions : [] };
         });
     }

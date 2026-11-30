@@ -97,7 +97,7 @@ npm run test:e2e:install
 npm run test:e2e
 ```
 
-Playwright builds and starts the SSR web server and the Node API automatically, refuses to reuse manually started servers, and stops them afterward. Dedicated defaults are web `127.0.0.1:14173` and API `127.0.0.1:14174`. Override `E2E_WEB_PORT`/`E2E_API_PORT` or `E2E_WEB_URL`/`E2E_API_URL` with distinct loopback HTTP origins. The suite needs the disposable `workflow_test` database migrated and seeded first (`TEST_DATABASE_URL`, default `postgresql://127.0.0.1:55432/workflow_test`). The Playwright web servers build both applications before starting them, baking the API origin into the client bundle automatically.
+Playwright builds and starts the SSR web server and the Node API automatically, refuses to reuse manually started servers, and stops them afterward. Dedicated defaults are web `127.0.0.1:14173` and API `127.0.0.1:14174`. Override `E2E_WEB_PORT`/`E2E_API_PORT` or `E2E_WEB_URL`/`E2E_API_URL` with distinct loopback HTTP origins. The suite needs a **clean** disposable `workflow_test` database freshly migrated and seeded (`TEST_DATABASE_URL`, default `postgresql://127.0.0.1:55432/workflow_test`); do not reuse a database left dirty by `npm run test:integration` (recreate with `npm run db:test:down && npm run db:test:up && npm run db:test:migrate && npm run db:test:seed` before `npm run test:e2e`). The Playwright web servers build both applications before starting them, baking the API origin into the client bundle automatically.
 
 The suite checks server-rendered HTML, accessible content/title, real React hydration commits without browser errors, desktop/mobile overflow, and API health through its real listener. Authentication journeys cover real login, wrong credentials, refresh-cookie bootstrap, logout and re-authentication, account switching without stale identity, drawer focus management, and public SSR privacy. It observes React's DevTools commit hook instead of adding testing markers or artificial controls to the application.
 
@@ -171,3 +171,7 @@ Feature design, numbered acceptance criteria and test mapping: [request submissi
 ### Request list and detail (Issue #3)
 
 `/requests` provides an owner-scoped request list. `/requests/:id` provides four detail tabs; future-feature tabs remain shells. See [verification evidence](docs/features/request-list-detail/verification.md) for executed coverage and remaining limits.
+
+### Comments and private attachments (Issue #13)
+
+The request detail **Discussion / Files** tab posts discussion comments and manages private attachments; wizard Step 4 **Items & Attachments** uploads files for every request type. Binaries live in a private Google Cloud Storage bucket accessed only through the API with Application Default Credentials (no JSON keys, public URLs or signed URLs). Configure `ATTACHMENT_STORAGE_DRIVER` (`memory` for local/tests, `gcs` for deployment), `GCS_PROJECT_ID` and `GCS_BUCKET_NAME`. Run `npm run attachments:cleanup` on a schedule to reconcile stale uploads and delete orphaned objects. `npm run test:storage` runs the opt-in live GCS suite and needs `GCS_TEST_BUCKET` (an isolated bucket, never production) plus ADC. See [verification](docs/features/comments-private-attachments/verification.md) and [ADR-13](docs/adr/ADR-13-gcs-private-attachment-storage.md).

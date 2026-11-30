@@ -661,3 +661,7 @@ Issue #11 test mapping and actual execution status are in [the feature STS](../f
 ## Issue #10 coverage
 
 [Issue #10 STS](../features/two-stage-parallel-approvals/sts.md) maps FT-025/027/032, EP-042/046/053, UT-02/13, DB-05/09, CX-02/03/14, SEC-05, UI-09/10/11/13 and E2E-05/08 to required checks. [Verification](../features/two-stage-parallel-approvals/verification.md) records actual commands, results, failures and reruns; test plans alone do not establish passing behavior.
+
+## Issue #13 coverage
+
+[Issue #13 STS](../features/comments-private-attachments/sts.md) maps FT-041/042, EP comments/attachments/download, SEC-08/09, DB-10, CX-11, OPS-08, UI-03/04/18/20, bounded upload (`ATT-API-05b/05c`), strict multipart field/cardinality validation (`ATT-API-07a..07e`), read-only owner file access (`ATT-API-RO-01..03`, `ATT-PG-RO-01`, `ATT-UI-RO-01`), late-write/finalization recovery (`ATT-REC-11..19`), upload lifecycle and conservative ambiguous `UNKNOWN` reconciliation (`ATT-UI-15..20`, `ATT-UI-LC-01..14`), and `E2E-12`/`E2E-12b` to required checks. Domain delegation policy tests (`ACC-UT-01..05`) pass in PR #97, while persisted delegation integration (`DEL-PG-01`) remains blocked pending Issue #14 and reviewer approval of D01. [Verification](../features/comments-private-attachments/verification.md) records actual commands, results, CI database isolation, and live GCS evidence (`GCS-IT-01..13`). Planning documents alone do not establish passing behavior.

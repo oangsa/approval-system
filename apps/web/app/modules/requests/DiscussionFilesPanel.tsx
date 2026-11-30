@@ -1,0 +1,681 @@
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { AlertCircle, Download, FileText, LoaderCircle, MessageSquare, Send } from "lucide-react";
+import {
+    MAX_COMMENT_BODY_LENGTH,
+    createCommentSchema,
+    type AttachmentDTO,
+    type CommentDTO,
+    type IRequestTypeSearchResult,
+    type RequestDetail,
+    type RevisionMetadata,
+} from "@workflow/contracts";
+import { ActionButton } from "~/components/actions/ActionButton";
+import { useSession } from "~/modules/auth/sessionContext";
+import { formatInstant } from "~/modules/reviews/formatDue";
+import { addComment, downloadRequestAttachment, readAttachments, readComments, readRevisions } from "~/services/requestService";
+import { WorkingAttachmentsUploader } from "./WorkingAttachmentsUploader";
+import { formatFileSize, presentCollaborationFailure, presentFailure, type IViewError } from "./requestPresentation";
+
+export interface IDiscussionFilesPanelProps
+{
+    detail: RequestDetail;
+}
+
+type Pagination = IRequestTypeSearchResult["pagination"];
+
+interface ICommentsState
+{
+    scope: string;
+    items: CommentDTO[];
+    pagination: Pagination;
+}
+
+interface IWorkingAttachmentsState
+{
+    scope: string;
+    items: AttachmentDTO[];
+}
+
+interface ISubmittedRevisionsState
+{
+    scope: string;
+    items: RevisionMetadata[];
+    pagination: Pagination;
+}
+
+interface ISubmittedAttachmentsState
+{
+    scope: string;
+    revisionId: string;
+    items: AttachmentDTO[];
+}
+
+export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
+{
+    const { user, generation } = useSession();
+    const signedIn = Boolean(user);
+    const sessionScope = `${generation}:${user?.id ?? ""}:${detail.id}`;
+    const sessionScopeRef = useRef(sessionScope);
+    sessionScopeRef.current = sessionScope;
+
+    const commentInputId = useId();
+    const commentCounterId = useId();
+    const commentErrorId = useId();
+    const commentTextareaRef = useRef<HTMLTextAreaElement>(null);
+    const activeControllersRef = useRef<Set<AbortController>>(new Set());
+
+    const [commentPage, setCommentPage] = useState(1);
+    const [commentAttempt, setCommentAttempt] = useState(0);
+    const [commentsState, setCommentsState] = useState<{ requestScope: string; data?: ICommentsState; error?: IViewError } | null>(null);
+
+    const [draftBody, setDraftBody] = useState("");
+    const [submittingComment, setSubmittingComment] = useState(false);
+    const [commentSubmitError, setCommentSubmitError] = useState<IViewError | null>(null);
+
+    const [workingAttempt, setWorkingAttempt] = useState(0);
+    const [workingState, setWorkingState] = useState<{ requestScope: string; data?: IWorkingAttachmentsState; error?: IViewError } | null>(null);
+
+    const [revisionPage, setRevisionPage] = useState(1);
+    const [revisionAttempt, setRevisionAttempt] = useState(0);
+    const [revisionsState, setRevisionsState] = useState<{ requestScope: string; data?: ISubmittedRevisionsState; error?: IViewError } | null>(null);
+    const [selectedRevisionId, setSelectedRevisionId] = useState<string | null>(null);
+
+    const [submittedAttachmentAttempt, setSubmittedAttachmentAttempt] = useState(0);
+    const [submittedAttachmentsState, setSubmittedAttachmentsState] = useState<{ requestScope: string; data?: ISubmittedAttachmentsState; error?: IViewError } | null>(null);
+
+    const [downloadingId, setDownloadingId] = useState<string | null>(null);
+    const [downloadError, setDownloadError] = useState<IViewError | null>(null);
+
+    const isOwnerAccount = Boolean(user && detail.requester.id === user.id);
+    const isRequesterOwner = Boolean(user && isOwnerAccount && user.roles.includes("REQUESTER"));
+    const isCurrentReviewerParticipant = Boolean(
+        user
+        && !isOwnerAccount
+        && user.roles.includes("REVIEWER")
+        && detail.status === "PENDING",
+    );
+    const hasWorkingRevision = (detail.status === "DRAFT" || detail.status === "RETURNED") && detail.workingRevision !== null;
+    const canViewWorking = isOwnerAccount && hasWorkingRevision;
+    const canEditWorking = isRequesterOwner && hasWorkingRevision;
+    const workingRevisionId = detail.workingRevision?.id ?? null;
+    const hasSubmittedRevisions = detail.submittedRevision !== null || detail.revisionNumber !== null;
+
+    const abortActionControllers = useCallback(() =>
+    {
+        for (const controller of activeControllersRef.current)
+        {
+            controller.abort();
+        }
+        activeControllersRef.current.clear();
+    }, []);
+
+    useEffect(() =>
+    {
+        setCommentPage(1);
+        setCommentAttempt(0);
+        setCommentsState(null);
+        setDraftBody("");
+        setSubmittingComment(false);
+        setCommentSubmitError(null);
+        setWorkingAttempt(0);
+        setWorkingState(null);
+        setRevisionPage(1);
+        setRevisionAttempt(0);
+        setRevisionsState(null);
+        setSelectedRevisionId(null);
+        setSubmittedAttachmentAttempt(0);
+        setSubmittedAttachmentsState(null);
+        setDownloadingId(null);
+        setDownloadError(null);
+        return () =>
+        {
+            abortActionControllers();
+        };
+    }, [sessionScope, abortActionControllers]);
+
+    const commentsRequestScope = `${sessionScope}:${commentPage}:${commentAttempt}`;
+    useEffect(() =>
+    {
+        if (!signedIn)
+        {
+            return;
+        }
+        const controller = new AbortController();
+        void readComments(detail.id, { pageNumber: commentPage, pageSize: 20 }, controller.signal, generation)
+            .then((result) =>
+            {
+                if (!controller.signal.aborted && sessionScopeRef.current === sessionScope)
+                {
+                    setCommentsState({
+                        requestScope: commentsRequestScope,
+                        data: { scope: sessionScope, items: result.items, pagination: result.pagination },
+                    });
+                }
+            })
+            .catch((failure: unknown) =>
+            {
+                if (!controller.signal.aborted && sessionScopeRef.current === sessionScope)
+                {
+                    setCommentsState({
+                        requestScope: commentsRequestScope,
+                        error: presentFailure(failure, "Could not load comments."),
+                    });
+                }
+            });
+        return () => controller.abort();
+    }, [signedIn, detail.id, commentPage, generation, sessionScope, commentsRequestScope]);
+
+    const workingRequestScope = `${sessionScope}:${workingRevisionId ?? ""}:${workingAttempt}`;
+    useEffect(() =>
+    {
+        if (!signedIn || !canViewWorking || !workingRevisionId)
+        {
+            return;
+        }
+        const controller = new AbortController();
+        void readAttachments(detail.id, { revisionId: workingRevisionId, pageNumber: 1, pageSize: 100 }, controller.signal, generation)
+            .then((result) =>
+            {
+                if (!controller.signal.aborted && sessionScopeRef.current === sessionScope)
+                {
+                    setWorkingState({
+                        requestScope: workingRequestScope,
+                        data: {
+                            scope: sessionScope,
+                            items: result.items.filter((item) => item.workingOrSubmittedRevisionId === workingRevisionId),
+                        },
+                    });
+                }
+            })
+            .catch((failure: unknown) =>
+            {
+                if (!controller.signal.aborted && sessionScopeRef.current === sessionScope)
+                {
+                    setWorkingState({
+                        requestScope: workingRequestScope,
+                        error: presentFailure(failure, "Could not load working attachments."),
+                    });
+                }
+            });
+        return () => controller.abort();
+    }, [signedIn, canViewWorking, detail.id, workingRevisionId, generation, sessionScope, workingRequestScope]);
+
+    const revisionsRequestScope = `${sessionScope}:${detail.submittedRevision?.id ?? ""}:${detail.revisionNumber ?? ""}:${revisionPage}:${revisionAttempt}`;
+    useEffect(() =>
+    {
+        if (!signedIn || !hasSubmittedRevisions)
+        {
+            return;
+        }
+        const controller = new AbortController();
+        void readRevisions(detail.id, revisionPage, controller.signal, generation)
+            .then((result) =>
+            {
+                if (!controller.signal.aborted && sessionScopeRef.current === sessionScope)
+                {
+                    setRevisionsState({
+                        requestScope: revisionsRequestScope,
+                        data: { scope: sessionScope, items: result.items, pagination: result.pagination },
+                    });
+                }
+            })
+            .catch((failure: unknown) =>
+            {
+                if (!controller.signal.aborted && sessionScopeRef.current === sessionScope)
+                {
+                    setRevisionsState({
+                        requestScope: revisionsRequestScope,
+                        error: presentFailure(failure, "Could not load submitted revisions."),
+                    });
+                }
+            });
+        return () => controller.abort();
+    }, [signedIn, hasSubmittedRevisions, detail.id, revisionPage, generation, sessionScope, revisionsRequestScope]);
+
+    const currentComments = commentsState?.requestScope === commentsRequestScope ? commentsState : null;
+    const loadedComments = currentComments?.data?.scope === sessionScope ? currentComments.data : null;
+
+    const currentWorking = workingState?.requestScope === workingRequestScope ? workingState : null;
+    const workingAttachments = currentWorking?.data?.scope === sessionScope ? currentWorking.data.items : [];
+
+    const currentRevisions = revisionsState?.requestScope === revisionsRequestScope ? revisionsState : null;
+    const loadedRevisions = currentRevisions?.data?.scope === sessionScope ? currentRevisions.data : null;
+
+    const activeRevision = useMemo(() =>
+    {
+        if (!loadedRevisions || loadedRevisions.items.length === 0)
+        {
+            return null;
+        }
+        if (selectedRevisionId)
+        {
+            const found = loadedRevisions.items.find((item) => item.id === selectedRevisionId);
+            if (found)
+            {
+                return found;
+            }
+        }
+        if (detail.submittedRevision)
+        {
+            const currentSubmitted = loadedRevisions.items.find((item) => item.id === detail.submittedRevision?.id);
+            if (currentSubmitted)
+            {
+                return currentSubmitted;
+            }
+        }
+        return loadedRevisions.items[0] ?? null;
+    }, [loadedRevisions, selectedRevisionId, detail.submittedRevision]);
+
+    const activeRevisionId = activeRevision?.id ?? null;
+    const submittedAttachmentsRequestScope = `${sessionScope}:${activeRevisionId ?? ""}:${submittedAttachmentAttempt}`;
+    useEffect(() =>
+    {
+        if (!signedIn || !activeRevisionId)
+        {
+            return;
+        }
+        const controller = new AbortController();
+        void readAttachments(detail.id, { revisionId: activeRevisionId, pageNumber: 1, pageSize: 100 }, controller.signal, generation)
+            .then((result) =>
+            {
+                if (!controller.signal.aborted && sessionScopeRef.current === sessionScope)
+                {
+                    setSubmittedAttachmentsState({
+                        requestScope: submittedAttachmentsRequestScope,
+                        data: {
+                            scope: sessionScope,
+                            revisionId: activeRevisionId,
+                            items: result.items.filter((item) => item.workingOrSubmittedRevisionId === activeRevisionId),
+                        },
+                    });
+                }
+            })
+            .catch((failure: unknown) =>
+            {
+                if (!controller.signal.aborted && sessionScopeRef.current === sessionScope)
+                {
+                    setSubmittedAttachmentsState({
+                        requestScope: submittedAttachmentsRequestScope,
+                        error: presentFailure(failure, "Could not load submitted attachments."),
+                    });
+                }
+            });
+        return () => controller.abort();
+    }, [signedIn, detail.id, activeRevisionId, generation, sessionScope, submittedAttachmentsRequestScope]);
+
+    const currentSubmittedAttachments = submittedAttachmentsState?.requestScope === submittedAttachmentsRequestScope ? submittedAttachmentsState : null;
+    const loadedSubmittedAttachments = currentSubmittedAttachments?.data?.scope === sessionScope
+        && currentSubmittedAttachments.data.revisionId === activeRevisionId
+        ? currentSubmittedAttachments.data.items
+        : null;
+
+    async function handleCommentSubmit(event: FormEvent<HTMLFormElement>): Promise<void>
+    {
+        event.preventDefault();
+        if (submittingComment || !signedIn)
+        {
+            return;
+        }
+        const parsed = createCommentSchema.safeParse({ body: draftBody });
+        if (!parsed.success)
+        {
+            const trimmedLength = draftBody.trim().length;
+            setCommentSubmitError({
+                message: trimmedLength === 0
+                    ? "Enter a comment before posting."
+                    : `Comment must be ${MAX_COMMENT_BODY_LENGTH} characters or fewer.`,
+                terminal: false,
+            });
+            commentTextareaRef.current?.focus();
+            return;
+        }
+
+        const activeScope = sessionScope;
+        const controller = new AbortController();
+        activeControllersRef.current.add(controller);
+        setSubmittingComment(true);
+        setCommentSubmitError(null);
+
+        try
+        {
+            const created = await addComment(detail.id, parsed.data, controller.signal, generation);
+            if (sessionScopeRef.current !== activeScope || controller.signal.aborted)
+            {
+                return;
+            }
+            setDraftBody("");
+
+            const snapshot = loadedComments;
+            if (snapshot && !snapshot.pagination.hasNext && snapshot.items.length < snapshot.pagination.pageSize)
+            {
+                const alreadyExists = snapshot.items.some((item) => item.id === created.id);
+                const nextItems = alreadyExists ? snapshot.items : [...snapshot.items, created];
+                const nextTotalCount = alreadyExists ? snapshot.pagination.totalCount : snapshot.pagination.totalCount + 1;
+                setCommentsState({
+                    requestScope: commentsRequestScope,
+                    data: {
+                        scope: activeScope,
+                        items: nextItems,
+                        pagination: {
+                            ...snapshot.pagination,
+                            totalCount: nextTotalCount,
+                            totalPages: Math.max(1, Math.ceil(nextTotalCount / snapshot.pagination.pageSize)),
+                        },
+                    },
+                });
+            }
+            else if (snapshot)
+            {
+                const nextTotalCount = snapshot.pagination.totalCount + 1;
+                const lastPage = Math.max(1, Math.ceil(nextTotalCount / snapshot.pagination.pageSize));
+                if (lastPage !== commentPage)
+                {
+                    setCommentPage(lastPage);
+                }
+                else
+                {
+                    setCommentAttempt((value) => value + 1);
+                }
+            }
+            else
+            {
+                setCommentAttempt((value) => value + 1);
+            }
+        }
+        catch (failure)
+        {
+            if (sessionScopeRef.current !== activeScope || controller.signal.aborted)
+            {
+                return;
+            }
+            setCommentSubmitError(presentCollaborationFailure(failure, "Could not post comment. Your message is preserved."));
+        }
+        finally
+        {
+            activeControllersRef.current.delete(controller);
+            if (sessionScopeRef.current === activeScope)
+            {
+                setSubmittingComment(false);
+            }
+        }
+    }
+
+    async function handleDownload(attachment: AttachmentDTO): Promise<void>
+    {
+        if (downloadingId || !signedIn)
+        {
+            return;
+        }
+        const activeScope = sessionScope;
+        const controller = new AbortController();
+        activeControllersRef.current.add(controller);
+        setDownloadingId(attachment.id);
+        setDownloadError(null);
+        try
+        {
+            await downloadRequestAttachment(attachment.id, attachment.fileName, controller.signal, generation);
+        }
+        catch (failure)
+        {
+            if (sessionScopeRef.current !== activeScope || controller.signal.aborted)
+            {
+                return;
+            }
+            setDownloadError(presentCollaborationFailure(failure, "Could not download attachment."));
+        }
+        finally
+        {
+            activeControllersRef.current.delete(controller);
+            if (sessionScopeRef.current === activeScope)
+            {
+                setDownloadingId(null);
+            }
+        }
+    }
+
+    function handleWorkingUploaded(attachment: AttachmentDTO): void
+    {
+        setWorkingState((current) =>
+        {
+            const existing = current?.requestScope === workingRequestScope && current.data ? current.data.items : [];
+            if (existing.some((item) => item.id === attachment.id))
+            {
+                return current;
+            }
+            return {
+                requestScope: workingRequestScope,
+                data: { scope: sessionScope, items: [...existing, attachment] },
+            };
+        });
+    }
+
+    function handleWorkingDeleted(attachmentId: string): void
+    {
+        setWorkingState((current) =>
+        {
+            if (!current || current.requestScope !== workingRequestScope || !current.data)
+            {
+                return current;
+            }
+            return {
+                requestScope: workingRequestScope,
+                data: { scope: sessionScope, items: current.data.items.filter((item) => item.id !== attachmentId) },
+            };
+        });
+    }
+
+    function handleWorkingReconciled(serverWorkingItems: AttachmentDTO[]): void
+    {
+        setWorkingState({
+            requestScope: workingRequestScope,
+            data: {
+                scope: sessionScope,
+                items: serverWorkingItems.filter((item) => item.workingOrSubmittedRevisionId === workingRevisionId),
+            },
+        });
+    }
+
+    const commentListError = currentComments?.error;
+    const canPostComment = Boolean(loadedComments) && !commentListError?.terminal && (isRequesterOwner || isCurrentReviewerParticipant);
+    const workingListError = currentWorking?.error;
+    const revisionsError = currentRevisions?.error;
+    const submittedListError = currentSubmittedAttachments?.error;
+    const activeRevisionLabel = activeRevision ? `Revision ${activeRevision.revisionNumber}` : null;
+
+    return <div className="space-y-8 rounded-xl border bg-card p-5 sm:p-8">
+        <section aria-label="Discussion" className="space-y-4">
+            <div className="space-y-1">
+                <h2 className="flex items-center gap-2 text-lg font-semibold">
+                    <MessageSquare aria-hidden="true" className="size-5 text-primary" />
+                    Discussion
+                </h2>
+                <p className="rounded-md bg-muted/60 px-3 py-2 text-sm text-muted-foreground">
+                    Comments are for business discussion only and do not record formal approval decisions.
+                </p>
+            </div>
+
+            {commentListError ? <div role="alert" className="space-y-2 rounded-md border border-destructive/60 bg-destructive/5 p-4 text-sm text-destructive">
+                <p>{commentListError.message}</p>
+                {commentListError.requestId && <p className="text-xs text-muted-foreground">Request ID: <span className="select-all">{commentListError.requestId}</span></p>}
+                {!commentListError.terminal && <ActionButton type="button" size="small" onClick={() => setCommentAttempt((value) => value + 1)}>Retry comments</ActionButton>}
+            </div> : !loadedComments ? <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                <LoaderCircle aria-hidden="true" className="size-4 text-primary motion-safe:animate-spin" />
+                Loading comments…
+            </p> : <>
+                {loadedComments.items.length === 0 ? <p className="text-sm text-muted-foreground">No comments yet.</p> : <ol aria-label="Comments list" className="space-y-3">
+                    {loadedComments.items.map((comment) => <li key={comment.id} className="space-y-1.5 rounded-lg border bg-background p-4">
+                        <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+                            <span className="font-semibold">{comment.author.displayName}</span>
+                            <time dateTime={comment.createdAt} className="text-xs text-muted-foreground">{formatInstant(comment.createdAt)}</time>
+                        </div>
+                        <p className="text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere">{comment.body}</p>
+                    </li>)}
+                </ol>}
+
+                {loadedComments.pagination.totalPages > 1 && <nav aria-label="Comment pages" className="flex flex-wrap items-center gap-3 pt-1 text-sm">
+                    <ActionButton type="button" size="small" disabled={!loadedComments.pagination.hasPrevious} onClick={() => setCommentPage((value) => Math.max(1, value - 1))}>
+                        Previous comments
+                    </ActionButton>
+                    <span className="tabular-nums text-muted-foreground">
+                        Page {loadedComments.pagination.currentPage} of {loadedComments.pagination.totalPages} ({loadedComments.pagination.totalCount} total)
+                    </span>
+                    <ActionButton type="button" size="small" disabled={!loadedComments.pagination.hasNext} onClick={() => setCommentPage((value) => value + 1)}>
+                        Next comments
+                    </ActionButton>
+                </nav>}
+            </>}
+
+            {canPostComment && <form onSubmit={(event) => void handleCommentSubmit(event)} className="space-y-3 border-t pt-4">
+                <div className="space-y-1.5">
+                    <label htmlFor={commentInputId} className="block text-sm font-medium">Add a comment</label>
+                    <textarea
+                        ref={commentTextareaRef}
+                        id={commentInputId}
+                        rows={3}
+                        maxLength={MAX_COMMENT_BODY_LENGTH}
+                        disabled={submittingComment}
+                        value={draftBody}
+                        onChange={(event) =>
+                        {
+                            setDraftBody(event.target.value);
+                            if (commentSubmitError)
+                            {
+                                setCommentSubmitError(null);
+                            }
+                        }}
+                        aria-invalid={Boolean(commentSubmitError)}
+                        aria-describedby={commentSubmitError ? `${commentCounterId} ${commentErrorId}` : commentCounterId}
+                        placeholder="Write a comment for request participants…"
+                        className="w-full rounded-md border bg-background px-3 py-2 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p id={commentCounterId} className="text-xs tabular-nums text-muted-foreground">
+                            {draftBody.trim().length} / {MAX_COMMENT_BODY_LENGTH} characters
+                        </p>
+                        <ActionButton type="submit" variant="primary" disabled={submittingComment}>
+                            <Send aria-hidden="true" className="size-4" />
+                            {submittingComment ? "Posting…" : "Post comment"}
+                        </ActionButton>
+                    </div>
+                </div>
+                {commentSubmitError && <div id={commentErrorId} role="alert" className="flex items-start gap-2 rounded-md border border-destructive/60 bg-destructive/5 p-3 text-sm text-destructive">
+                    <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                    <div>
+                        <p>{commentSubmitError.message}</p>
+                        {commentSubmitError.requestId && <p className="text-xs text-muted-foreground">Request ID: <span className="select-all">{commentSubmitError.requestId}</span></p>}
+                    </div>
+                </div>}
+            </form>}
+        </section>
+
+        <section aria-label="Files" className="space-y-6 border-t pt-6">
+            <h2 className="text-lg font-semibold">Files</h2>
+
+            {canViewWorking && <WorkingAttachmentsUploader
+                requestId={detail.id}
+                workingRevisionId={workingRevisionId}
+                attachments={workingAttachments}
+                loading={!currentWorking?.data && !workingListError}
+                loadError={workingListError ? (workingListError.requestId ? `${workingListError.message} Request ID: ${workingListError.requestId}` : workingListError.message) : ""}
+                canEdit={canEditWorking}
+                heading="Working Revision Files"
+                onUploaded={handleWorkingUploaded}
+                onDeleted={handleWorkingDeleted}
+                onReconciled={handleWorkingReconciled}
+                onReload={workingListError?.terminal ? undefined : () => setWorkingAttempt((value) => value + 1)}
+            />}
+
+            {(!canViewWorking || hasSubmittedRevisions) && <section aria-label="Submitted Revision Evidence" className="space-y-3">
+                <h3 className="text-base font-semibold">Submitted Revision Evidence</h3>
+                {downloadError && <div role="alert" className="flex items-start gap-2 rounded-md border border-destructive/60 bg-destructive/5 p-3 text-sm text-destructive">
+                    <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                    <div>
+                        <p>{downloadError.message}</p>
+                        {downloadError.requestId && <p className="text-xs text-muted-foreground">Request ID: <span className="select-all">{downloadError.requestId}</span></p>}
+                    </div>
+                </div>}
+
+                {!hasSubmittedRevisions ? <p className="text-sm text-muted-foreground">No submitted files attached.</p> : revisionsError ? <div role="alert" className="space-y-2 rounded-md border border-destructive/60 bg-destructive/5 p-4 text-sm text-destructive">
+                    <p>{revisionsError.message}</p>
+                    {revisionsError.requestId && <p className="text-xs text-muted-foreground">Request ID: <span className="select-all">{revisionsError.requestId}</span></p>}
+                    {!revisionsError.terminal && <ActionButton type="button" size="small" onClick={() => setRevisionAttempt((value) => value + 1)}>Retry revisions</ActionButton>}
+                </div> : !loadedRevisions ? <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <LoaderCircle aria-hidden="true" className="size-4 text-primary motion-safe:animate-spin" />
+                    Loading submitted revisions…
+                </p> : loadedRevisions.items.length === 0 ? <p className="text-sm text-muted-foreground">No submitted files attached.</p> : <div className="space-y-4">
+                    <div className="flex flex-wrap items-end justify-between gap-3">
+                        <label className="block space-y-1 text-sm">
+                            <span className="font-medium">Submitted revision</span>
+                            <select
+                                aria-label="Submitted revision"
+                                value={activeRevisionId ?? ""}
+                                onChange={(event) => setSelectedRevisionId(event.target.value)}
+                                className="block rounded-md border bg-background px-3 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                                {loadedRevisions.items.map((revision) => <option key={revision.id} value={revision.id}>
+                                    Revision {revision.revisionNumber}
+                                </option>)}
+                            </select>
+                        </label>
+
+                        {loadedRevisions.pagination.totalPages > 1 && <nav aria-label="Submitted revision pages" className="flex flex-wrap items-center gap-2 text-sm">
+                            <ActionButton
+                                type="button"
+                                size="small"
+                                disabled={!loadedRevisions.pagination.hasPrevious}
+                                onClick={() =>
+                                {
+                                    setSelectedRevisionId(null);
+                                    setRevisionPage((value) => Math.max(1, value - 1));
+                                }}
+                            >
+                                Previous revisions
+                            </ActionButton>
+                            <span className="tabular-nums text-muted-foreground">
+                                Revision page {loadedRevisions.pagination.currentPage} of {loadedRevisions.pagination.totalPages}
+                            </span>
+                            <ActionButton
+                                type="button"
+                                size="small"
+                                disabled={!loadedRevisions.pagination.hasNext}
+                                onClick={() =>
+                                {
+                                    setSelectedRevisionId(null);
+                                    setRevisionPage((value) => value + 1);
+                                }}
+                            >
+                                Next revisions
+                            </ActionButton>
+                        </nav>}
+                    </div>
+
+                    {activeRevisionLabel && (submittedListError ? <div role="alert" className="space-y-2 rounded-md border border-destructive/60 bg-destructive/5 p-4 text-sm text-destructive">
+                        <p>{submittedListError.message}</p>
+                        {submittedListError.requestId && <p className="text-xs text-muted-foreground">Request ID: <span className="select-all">{submittedListError.requestId}</span></p>}
+                        {!submittedListError.terminal && <ActionButton type="button" size="small" onClick={() => setSubmittedAttachmentAttempt((value) => value + 1)}>Retry files</ActionButton>}
+                    </div> : !loadedSubmittedAttachments ? <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <LoaderCircle aria-hidden="true" className="size-4 text-primary motion-safe:animate-spin" />
+                        Loading attachments…
+                    </p> : <div className="space-y-2">
+                        <h4 className="text-sm font-medium text-muted-foreground">{activeRevisionLabel}</h4>
+                        {loadedSubmittedAttachments.length === 0 ? <p className="text-sm text-muted-foreground">No files attached to {activeRevisionLabel}.</p> : <ul aria-label={`${activeRevisionLabel} attachments`} className="divide-y rounded-lg border">
+                            {loadedSubmittedAttachments.map((attachment) => <li key={attachment.id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
+                                <div className="flex min-w-0 items-center gap-2.5">
+                                    <FileText aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                                    <div className="min-w-0">
+                                        <p className="truncate font-medium">{attachment.fileName}</p>
+                                        <p className="text-xs tabular-nums text-muted-foreground">{formatFileSize(attachment.sizeBytes)} · {attachment.mediaType}</p>
+                                    </div>
+                                </div>
+                                <ActionButton type="button" size="small" disabled={downloadingId === attachment.id} onClick={() => void handleDownload(attachment)}>
+                                    <Download aria-hidden="true" className="size-3.5" />
+                                    {downloadingId === attachment.id ? "Downloading…" : "Download"}
+                                </ActionButton>
+                            </li>)}
+                        </ul>}
+                    </div>)}
+                </div>}
+            </section>}
+        </section>
+    </div>;
+}
