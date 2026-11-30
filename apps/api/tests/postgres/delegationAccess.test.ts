@@ -112,6 +112,31 @@ test("DEL-PG-01 invalid overlapping grant does not hide a valid grant, expiry en
     await delegate(item);
     expect((await item.operations()).map((response) => response.status)).toEqual([200, 200, 201, 200, 200]);
 });
+test("RDB-API-01 authenticated routes, CORS key, strict errors, paged minimal responses and stable replay", async () =>
+{
+    const item = await fixture();
+    expect((await item.send("POST", "/delegations/search", null, {})).status).toBe(401);
+    expect((await item.send("POST", "/admin/approval-tasks/search", item.original.actor, {})).status).toBe(403);
+    expect((await item.send("POST", "/admin/approval-tasks/search", item.admin.actor, { searchTerm: { name: "title", value: "private" } })).status).toBe(422);
+    expect((await item.send("POST", "/reviewers/eligible/search", item.original.actor, {})).status).toBe(404);
+    const candidates = await item.send("POST", "/delegations/eligible-reviewers/search", item.original.actor, { scope: { taskIds: [item.slotId] } });
+    expect(candidates.status).toBe(200); expect(candidates.headers.has("x-pagination")).toBe(true);
+    const candidateRows = await candidates.json() as Record<string, unknown>[];
+    expect(candidateRows.every((row) => Object.keys(row).sort().join(",") === "displayName,id")).toBe(true);
+    const created = await item.send("POST", "/delegations", item.original.actor, { delegateUserId: item.delegate.id, startsAt: new Date(Date.now() - 1000).toISOString(), endsAt: new Date(Date.now() + 3_600_000).toISOString(), scope: {} });
+    expect(created.status).toBe(201);
+    const list = await item.send("POST", "/delegations/search", item.original.actor, {});
+    expect(list.status).toBe(200); expect(await list.json()).toHaveLength(1);
+    const body = { items: [{ taskId: item.slotId, decision: "APPROVE", expectedVersion: 0 }] }, key = randomUUID();
+    expect((await item.send("POST", "/approval-tasks/bulk-decisions", item.delegate.actor, { items: [...body.items, ...body.items] })).status).toBe(422);
+    const accepted = await item.send("POST", "/approval-tasks/bulk-decisions", item.delegate.actor, body, key);
+    expect(accepted.status).toBe(200); const result = await accepted.json();
+    expect(result).toMatchObject({ succeeded: 1, failed: 0 });
+    expect(await (await item.send("POST", "/approval-tasks/bulk-decisions", item.delegate.actor, body, key)).json()).toEqual(result);
+    const preflight = await item.app.handle(new Request("http://localhost/api/v1/approval-tasks/bulk-decisions", { method: "OPTIONS", headers: { origin: "http://localhost:3000", "access-control-request-method": "POST", "access-control-request-headers": "authorization,content-type,idempotency-key" } }));
+    expect(preflight.status).toBe(204); expect(preflight.headers.get("access-control-allow-headers")).toContain("Idempotency-Key");
+    expect(await db.select().from(approvalSlots).where(eq(approvalSlots.id, item.slotId))).toHaveLength(1);
+});
 
 test("DEL-PG-01 handled delegate retains only historical revision access after cycle closes", async () =>
 {

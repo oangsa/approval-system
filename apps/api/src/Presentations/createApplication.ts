@@ -75,6 +75,7 @@ export function createApplication(
                         const allowedConfiguration = Boolean(configuration && /^(?:POST|PATCH)$/.test(method ?? "") && /^\/api\/v1\/(?:admin\/(?:approval-policies|reviewer-assignments|budget-policies)(?:\/|$)|reviewers\/eligible\/search$|departments\/search$)/.test(path));
                         const allowedDecision = Boolean(decisions && (method === "POST" && /^\/api\/v1\/approval-tasks\/[^/]+\/decisions$/.test(path) || method === "GET" && /^\/api\/v1\/requests\/[^/]+\/timeline$/.test(path)));
                         const allowedAssignment = Boolean(options?.assignments && method === "POST" && (path === "/api/v1/admin/approval-tasks/search" || /^\/api\/v1\/delegations(?:$|\/search$|\/eligible-reviewers\/search$|\/[^/]+\/revoke$)/.test(path) || /^\/api\/v1\/approval-tasks\/[^/]+\/reassign$/.test(path)));
+                        const allowedBulk = Boolean(decisions && method === "POST" && path === "/api/v1/approval-tasks/bulk-decisions");
                         const allowedAuth = authRouteDescriptors.some((route) => route.path === path && route.method === method);
                         const allowedRequest = Boolean(requests && /^(?:GET|POST|PATCH)$/.test(method ?? "") && /^\/api\/v1\/(?:requests|request-types)(?:\/|$)/.test(path));
                         const allowedRequestType = Boolean(requestTypes && /^(?:POST|PATCH)$/.test(method ?? "") && /^\/api\/v1\/admin\/request-types(?:\/|$)/.test(path));
@@ -91,6 +92,7 @@ export function createApplication(
 
                         if (
                             !allowedAssignment
+                            && !allowedBulk
                             && !allowedReporting
                             && !allowedConfiguration
                             && !allowedDecision

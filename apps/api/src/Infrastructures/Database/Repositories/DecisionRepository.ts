@@ -10,7 +10,7 @@ import { ApprovalTaskError } from "../../../Domains/Approvals/ApprovalTaskRules"
 import type { IDecisionRepository, IDecisionUnitOfWork } from "../../../Domains/Approvals/DecisionPorts";
 import type { IDecisionState, IDecisionTransition } from "../../../Domains/Approvals/DecisionRules";
 import type { Database } from "../Database";
-import { approvalCycles, approvalDecisions, approvalSlots, approvalStages, decisionIdempotencyRecords, assignmentEvents, reviewerDelegations, requestAuditEvents, requestOutboxEvents, requestItems, requestRevisions, requests, users } from "../schema";
+import { approvalCycles, approvalDecisions, approvalSlots, approvalStages, decisionIdempotencyRecords, assignmentEvents, reviewerDelegations, bulkDecisionBatches, requestAuditEvents, requestOutboxEvents, requestItems, requestRevisions, requests, users } from "../schema";
 import { RequestRepository } from "./RequestRepository";
 
 type Connection = Database["connection"];
@@ -101,6 +101,25 @@ export class DecisionRepository implements IDecisionRepository
         await this.db.insert(requestOutboxEvents).values({ id: randomUUID(), eventKey: `decision:${decisionId}`, eventType: `DECISION_${body.decision}`, payload: { requestId: state.requestId, cycleId: state.cycleId } });
         return decisionResultSchema.parse({ taskId, slotId: taskId, decisionId, decision: body.decision, decidedBy: actorId, decidedAt: now.toISOString(), requestStatus: transition.requestStatus,
             currentStageNumber: transition.currentStageNumber, requestVersion: state.requestVersion + 1, taskVersion: body.expectedVersion + 1 });
+    }
+    public async BeginBatch(actorId: string, key: string, bodyHash: string): Promise<void>
+    {
+        await this.db.insert(bulkDecisionBatches).values({ actorId, key, bodyHash }).onConflictDoNothing();
+        await this.Batch(actorId, key, bodyHash);
+    }
+    public async Batch(actorId: string, key: string, hash: string)
+    {
+        const row = (await this.db.select().from(bulkDecisionBatches).where(and(eq(bulkDecisionBatches.actorId, actorId), eq(bulkDecisionBatches.key, key))).for("update"))[0]!;
+        if (row.bodyHash !== hash) throw new ApprovalTaskError("IDEMPOTENCY_CONFLICT");
+        return row.results;
+    }
+    public async CompleteItem(actorId: string, key: string, results: import("@workflow/contracts").BulkDecisionItem[]): Promise<void>
+    {
+        await this.db.update(bulkDecisionBatches).set({ results }).where(and(eq(bulkDecisionBatches.actorId, actorId), eq(bulkDecisionBatches.key, key)));
+    }
+    public Attempt<T>(operation: () => Promise<T>): Promise<T>
+    {
+        return this.db.transaction(() => operation());
     }
     public async Timeline(actor: IActor, requestId: string, query: TimelineQuery)
     {

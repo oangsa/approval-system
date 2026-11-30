@@ -1,16 +1,17 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, expect, test } from "vitest";
-import { and, eq } from "drizzle-orm";
-import { adminApprovalTaskSearchSchema, delegationCandidateSearchSchema, delegationSearchSchema, type CreateDelegation } from "@workflow/contracts";
+import { afterAll, expect, test, vi } from "vitest";
+import { and, eq, sql } from "drizzle-orm";
+import { adminApprovalTaskSearchSchema, bulkDecisionRequestSchema, delegationCandidateSearchSchema, delegationSearchSchema, type CreateDelegation } from "@workflow/contracts";
 import { AssignmentService } from "../../src/Applications/Assignments/AssignmentService";
 import { ApprovalTaskService } from "../../src/Applications/Approvals/ApprovalTaskService";
 import { DecisionService } from "../../src/Applications/Approvals/DecisionService";
 import { CommentService } from "../../src/Applications/Requests/CommentService";
 import { AssignmentUnitOfWork } from "../../src/Infrastructures/Database/Repositories/AssignmentRepository";
 import { ApprovalTaskUnitOfWork } from "../../src/Infrastructures/Database/Repositories/ApprovalTaskRepository";
-import { DecisionUnitOfWork } from "../../src/Infrastructures/Database/Repositories/DecisionRepository";
+import { DecisionRepository, DecisionUnitOfWork } from "../../src/Infrastructures/Database/Repositories/DecisionRepository";
 import { CommentUnitOfWork } from "../../src/Infrastructures/Database/Repositories/CommentRepository";
-import { approvalDecisions, approvalSlots, assignmentEvents, configurationAuditEvents, requests, reviewerDelegations, users, userRoles } from "../../src/Infrastructures/Database/schema";
+import { approvalDecisions, approvalSlots, assignmentEvents, bulkDecisionBatches, configurationAuditEvents, requests, reviewerDelegations, users, userRoles } from "../../src/Infrastructures/Database/schema";
+import { errorResponse } from "../../src/Presentations/errors";
 import { createTestDatabase } from "../helpers/testDatabase";
 import { managementFixture } from "../helpers/reviewerManagementFixture";
 const database = createTestDatabase(), observer = createTestDatabase();
@@ -20,6 +21,11 @@ const decisions = new DecisionService(new DecisionUnitOfWork(db));
 const independent = new DecisionService(new DecisionUnitOfWork(observer.connection));
 const queue = new ApprovalTaskService(new ApprovalTaskUnitOfWork(db));
 const comments = new CommentService(new CommentUnitOfWork(db));
+const describeFailure = (error: Parameters<typeof errorResponse>[0]) =>
+{
+    const { statusCode, code, message } = errorResponse(error, "UNKNOWN", "");
+    return { statusCode, code, message };
+};
 function grant(delegateUserId: string, taskIds?: string[]): CreateDelegation
 {
     return { delegateUserId, startsAt: new Date(Date.now() - 60_000).toISOString(), endsAt: new Date(Date.now() + 3_600_000).toISOString(), scope: taskIds ? { taskIds } : {} };
@@ -105,6 +111,40 @@ test("RDB-CX-01 reassignment versus vote and WAITING activation serialize", asyn
         expect(after.id).toBe(before.id); expect(after.dueAt).toEqual(before.dueAt);
         if (after.reviewerId === item.replacement.id) await expect(independent.Decide(item.original.actor, target.slotId, { decision: "APPROVE", expectedVersion: 0 }, randomUUID())).rejects.toMatchObject({ code: "APPROVAL_TASK_STALE" });
     }
+});
+test("RDB-PG-03 mixed bulk results, concurrent replay, restart and immutable original outcomes", async () =>
+{
+    const item = await managementFixture(db), first = await item.submit(), second = await item.submit(), third = await item.submit();
+    const ids = [first, second, third].map((request) => request.currentApprovers[0]!.slotId);
+    await assignments.Reassign(item.admin.actor, ids[1]!, { reviewerId: item.replacement.id, reason: "Move", expectedVersion: 0 }, randomUUID());
+    const body = bulkDecisionRequestSchema.parse({ items: [{ taskId: ids[0], decision: "APPROVE", expectedVersion: 0 }, { taskId: ids[1], decision: "APPROVE", expectedVersion: 0 }, { taskId: ids[2], decision: "APPROVE", expectedVersion: 9 }, { taskId: randomUUID(), decision: "APPROVE", expectedVersion: 0 }] });
+    const key = randomUUID();
+    const [result, replay] = await Promise.all([decisions.Bulk(item.original.actor, body, key, describeFailure), independent.Bulk(item.original.actor, body, key, describeFailure)]);
+    expect(result).toEqual(replay); expect(result).toMatchObject({ succeeded: 1, failed: 3 });
+    expect(result.results.map((row) => row.taskId)).toEqual(body.items.map((row) => row.taskId));
+    expect(await new DecisionService(new DecisionUnitOfWork(db)).Bulk(item.original.actor, body, key, describeFailure)).toEqual(result);
+    await expect(decisions.Bulk(item.original.actor, { items: body.items.slice(0, 1) }, key, describeFailure)).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
+    expect(await db.select().from(approvalDecisions).where(eq(approvalDecisions.slotId, ids[0]!))).toHaveLength(1);
+    await expect(db.update(bulkDecisionBatches).set({ results: [] }).where(and(eq(bulkDecisionBatches.actorId, item.original.id), eq(bulkDecisionBatches.key, key)))).rejects.toBeDefined();
+});
+test("RDB-PG-03 interrupted batch resumes missing items, never recasts accepted vote", async () =>
+{
+    const item = await managementFixture(db), first = await item.submit(), second = await item.submit();
+    const body = bulkDecisionRequestSchema.parse({ items: [first, second].map((request) => ({ taskId: request.currentApprovers[0]!.slotId, decision: "APPROVE", expectedVersion: 0 })) });
+    const key = randomUUID();
+    const original = DecisionRepository.prototype.CompleteItem;
+    let count = 0;
+    const spy = vi.spyOn(DecisionRepository.prototype, "CompleteItem").mockImplementation(async function (this: DecisionRepository, ...args)
+    {
+        if (++count === 2) throw new Error("Simulated process interruption");
+        return original.apply(this, args);
+    });
+    await expect(decisions.Bulk(item.original.actor, body, key, describeFailure)).rejects.toThrow("Simulated process interruption");
+    spy.mockRestore();
+    const before = (await db.select().from(bulkDecisionBatches).where(and(eq(bulkDecisionBatches.actorId, item.original.id), eq(bulkDecisionBatches.key, key))))[0]!;
+    expect(before.results).toHaveLength(1);
+    expect(await independent.Bulk(item.original.actor, body, key, describeFailure)).toMatchObject({ succeeded: 2, failed: 0 });
+    expect((await db.select().from(approvalDecisions).where(sql`${approvalDecisions.slotId} in (${body.items[0]!.taskId},${body.items[1]!.taskId})`))).toHaveLength(2);
 });
 test("RDB-API-01 routing minimal projection/default/WAITING and scoped eligible candidate search", async () =>
 {
