@@ -106,3 +106,24 @@ Actual results
 - Coverage includes concurrent identical creation, reordered explicit scope, different-body conflict, replay through a new service/unit of work after revocation, actor isolation, new intentional operation keys, and rollback of grant/audit/reply. HTTP coverage verifies missing/invalid headers, 201 replay and 409 conflict. The actual DelegationsPage entry point covers original-payload/key recovery, new-operation keys, definite validation correction and ignoring old-account completion. Transport and OpenAPI tests verify the header contract.
 
 No browser E2E, full PostgreSQL suite or new CI result was verified for this amendment. Earlier results retain their original scope. PR #98 was rechecked open on the named feature branch. CLI GitHub authentication remains unavailable. Local commits must be published by the parent onto the current remote commit after repeating the head/tree comparison. B06 external evidence is still pending.
+
+## Delegation creation browser preflight correction — 2026-11-30
+
+The B03 client sends the required Idempotency-Key header to POST /api/v1/delegations. The CORS preflight allowlist omitted that creation endpoint, so a browser stopped before sending the POST. The correction permits that header only for the exact creation pathname and POST method under the existing trusted-origin allowlist.
+
+The new delegationCors integration test checks a normal browser preflight from the trusted frontend to the distinct API origin. It verifies the exact allowed origin, credentials, headers and existing method list, and requires FORBIDDEN for unrelated delegation paths, trailing slash, other methods or an untrusted origin.
+
+Actual local verification all passed
+- npm run typecheck.
+- npm run lint.
+- npm run test:api — 35 files and 284 tests.
+- Targeted delegationCors regression — 2 tests, including a final rerun with explicit FORBIDDEN assertions.
+- Chromium E2E-07 — 1 passed in 17.8 seconds.
+- Complete Chromium suite — 58 passed in 1.9 minutes, including E2E-07 again.
+- Playwright rebuilt the API and web workspaces for each browser run.
+
+The browser runs used fresh disposable PostgreSQL 19 data under /tmp/pr98-cors-data at 127.0.0.1:35699/workflow_test after migrations and test seed. DATABASE_URL and PGPORT were removed from the invoking environment, and the repository test-target guard was active. Playwright supplied only that test URL to its local API server. Web origin was http://127.0.0.1:14173 and API origin was http://127.0.0.1:14174.
+
+Browser setup recovery used an ignored temporary Playwright config with explicit repository working directories and executablePath. The Playwright CDN returned HTTP 403 and the installed Chromium wrapper pointed to a missing binary. The exact matching Chrome for Testing 148.0.7778.96 headless shell was downloaded from Google's official storage endpoint. Browser assertions, timeouts, retries, servers, origins and test selection remained the repository settings, with the first run selecting E2E-07 and the final run selecting the full Chromium suite.
+
+Fetched remote commit 0a4f769b7d1cd37c72f4a8e2eb17a56176eadc05 and local parent f45113941a86415d8b6539465bad9164f6f8973c have the identical tree 59bb56561612e7268a9b3c821a907e977201b9a7. PR #98 remained open on feature/14-reviewer-reassignment-delegation-bulk. CLI Git credentials remain unavailable and ancestry differs from connector-published history, so the local fix is prepared for parent publication after another remote-head/tree check. A new hosted CI result remains pending publication. B06 external evidence remains pending.

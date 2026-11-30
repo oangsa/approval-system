@@ -1552,3 +1552,9 @@ reflection/output: Continued the preserved PR #98 review fixes in the isolated c
 @oangsa
 prompt: ได้
 reflection/output: Applied the owner's approval of the B03 delegation-creation UUID Idempotency-Key amendment from 2026-11-30 09:22:17 UTC. Added durable actor/operation-scoped accepted-response replay using the existing transaction store, semantic request normalization, original-payload/key UI recovery and account reset. Added ordinary disposable PostgreSQL, HTTP, OpenAPI and DelegationsPage regression coverage. Actual results and publication limitations are recorded in the versioned feature verification document.
+
+## Issue #14 assistance
+
+@oangsa
+prompt: Ci failed หาทางแก้สิ
+reflection/output: Corrected the missing required Idempotency-Key browser preflight allowance for POST /api/v1/delegations. Kept the allowance scoped to the exact creation path and method and the existing trusted-origin allowlist. Added normal preflight regression coverage, verified the user-facing creation workflow with local Chromium and disposable PostgreSQL, and recorded actual verification and publication limitations in the versioned feature verification document.
