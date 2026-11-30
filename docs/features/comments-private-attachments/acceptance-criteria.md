@@ -4,7 +4,7 @@
 **Status:** Locked in Phase 0 before source implementation; verification status tracked in [verification.md](verification.md).  
 **Authorities:** [Product Specifications](../../specs/specifications.md), [SRS](../../specs/srs.md), [API Specs](../../specs/api-specs.md), [UI Specs](../../specs/ui-specs.md), [Test Spec](../../specs/test.md), [SDS](sds.md), [ADR-13](../../adr/ADR-13-gcs-private-attachment-storage.md).
 
-> **Delegation Verification Scope (B07 / D01):** Delegated participant access remains required by `CMT-AC-01` and `ATT-AC-03`. Actor-bound domain policy enforcement (`ACC-UT-01..05`) is verified in PR #97, whereas real persisted delegation integration (`DEL-PG-01`) is owned by Issue #14 and pending explicit reviewer approval of D01 before staging promotion.
+> **Delegation Verification Scope (B07 / D01):** Delegated participant access remains required by `CMT-AC-01` and `ATT-AC-03`. Actor-bound domain policy enforcement (`ACC-UT-01..05`) is verified in PR #97, real persisted delegation integration (`DEL-PG-01`) is now implemented and locally verified by Issue #14 in both access-context paths. See [Issue #14 evidence](../reviewer-reassignment-delegation-bulk/verification.md). Review/promotion still requires the integrated feature; the historical PR #97 LGTM is not represented as an explicit named D01 approval.
 
 ---
 

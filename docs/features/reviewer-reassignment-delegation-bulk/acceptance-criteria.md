@@ -2,7 +2,7 @@
 
 **Version:** 1.0.0 — Issue #14 implementation record; API additive amendment v1.0.2.
 
-Planned acceptance criteria; implementation and verification evidence pending. Maps to frozen AC-044/045/049 and supporting Issue #13 AC.
+Implemented and locally verified against the source manifest; independent teammate review and promotion remain pending. See [actual evidence](verification.md). Maps to frozen AC-044/045/049 and supporting Issue #13 AC.
 
 - RDB-AC-01: Admin-only routing search matches frozen allowlists, default overdue rule, accurate pagination and minimal DTO; nonadmin denied and private detail remains denied.
 - RDB-AC-02: Admin reassigns only undecided WAITING/ACTIONABLE current-cycle slots to active eligible nonrequester replacement; preserves slot/dueAt, increments version, durable reason/old/new actor audit, replay stable.

@@ -1,0 +1,59 @@
+# Issue #14 verification evidence
+
+**Version:** 1.0.0 — local implementation verified 2026-11-30; independent review pending.
+
+Implemented O07/O08/O15 and the supporting Issue #13 persisted-delegation handoff on `feature/14-reviewer-reassignment-delegation-bulk`. Base commit: `44d7c39f30554ad9f6dd0fac9e9d98e1df229ff4`; verified source and tests are now committed through `bae78a4303b2a447c9e22c7aae118f1b1dc9898e`. The owner authorized scoped commits, feature-branch push and a PR to `sprint-3-staging`; publication status is recorded below. [Source manifest](source-manifest.sha256) identifies the exact changed source/configuration/migration/test files; verify with `sha256sum -c docs/features/reviewer-reassignment-delegation-bulk/source-manifest.sha256` from repository root. Existing assistance records were preserved. The owner-requested external reference removal in `docs/features/ui-refinement/spec.md` is separate documentation scope.
+
+## Environment and actual results
+
+Linux; Node.js `v24.18.1`; npm `11.16.0`; PostgreSQL 17 (`postgres:17-alpine`) in the repository's disposable loopback `workflow_test` database, protected by existing test-target guards. Vitest 4.1.10; Playwright 1.60.0 / headless Chromium. No production data, schema migration, cloud resource or deployment was changed.
+
+| Command | Actual result |
+| --- | --- |
+| `npm run db:test:up` | PASS; only repository disposable test container |
+| `NODE_ENV=test npm run db:test:migrate` | PASS from empty database, migrations `0000`–`0019` |
+| `NODE_ENV=test npm run db:test:seed` | PASS on fresh browser-test database |
+| `npm run typecheck` | PASS, all workspaces plus root |
+| `npm run lint` | PASS |
+| `npm run test:api` | PASS, 34 files / 282 tests |
+| `npm run test:contracts` | PASS, 12 files / 67 tests |
+| `npm run test:web -- --maxWorkers=2 --testTimeout=15000` | PASS, 34 files / 334 tests |
+| `NODE_ENV=test RUN_BUILT_HTTP_SMOKE=1 npm run test:integration` | PASS, 23 files / 268 tests, **0 skipped**; includes built listener/restart cases |
+| `NODE_ENV=test npm run test:e2e -- e2e/reviewer-management.spec.ts e2e/reviewer-queue.spec.ts e2e/approval-decisions.spec.ts` | PASS, 13 tests; all new journeys and directly affected existing browser regressions |
+| `npm run build` | PASS, API, React Router client/SSR, shared contracts |
+| `npm run test:release` | PASS, 14 tests outside sandbox for loopback proxy port |
+| `git diff --check` | PASS |
+
+The earlier ordinary PostgreSQL invocation passed 265 tests with the two existing `RUN_BUILT_HTTP_SMOKE` skips. The final invocation above explicitly enabled those checks and added lock-wait expiry coverage, passing all268 without skips. This is local evidence; GitHub CI, production Docker images, full unrelated browser suites and live GCS were not rerun for this slice. DEL-PG-01 uses real PostgreSQL delegation/assignment/attachment metadata and actual HTTP with the existing in-memory private-object adapter for binary bytes; this is authorization verification, not a new claim of live GCS validation.
+
+## Acceptance and traceability evidence
+
+- RDB-AC-01/02/03/10: strict routing DTO/filter/paging contracts, HTTP role denial, deadline/slot/version preservation, immutable old/new reviewer/reason/actor events, replay conflict and original-reviewer/activation races. Admin browser journey records no confidential request GET.
+- RDB-AC-04/05/06/07: UTC start-inclusive/end-exclusive state, dynamic eligible future vs explicit task scope, self/requester/disabled/foreign/inherited-scope denial, owner/admin versioned revoke, authoritative grantor-role changes, multiple grants, original/delegate contention and actual actor/acting-for/delegation evidence. A real workflow-lock wait outlives a grant and proves eligibility is rechecked after waiting.
+- RDB-AC-08 / **DEL-PG-01 PASS**: `apps/api/tests/postgres/delegationAccess.test.ts` exercises real persisted grants through both access-context paths and existing HTTP services: valid GET/POST comments, attachment list and binary download; future/expired/revoked/out-of-scope/reassigned grants return safe404; independent ownership or another current slot remains valid; delegation never grants upload/delete; administrator-only and historical-only privacy remain enforced. Completed delegates retain only their explicitly handled revision, not current comments/files.
+- RDB-AC-09: ordered mixed bulk outcomes, independent transactions through DecisionService, same-key concurrent/restart replay, changed-payload conflicts, interrupted-batch recovery and immutable previous results; exactly one vote. Shared contract tests enforce distinct IDs and max25.
+- RDB-AC-11/12: delegation create/revoke, routing-only reassignment/stale reviewer, bulk mixed outcomes/replay/refreshed retry, protected-route reload bootstrap and public SSR privacy. Existing reviewer desktop/mobile, filter navigation and keyboard decision regressions also pass. Shared dialog focus management is retained.
+
+Visual inspection: `artifacts/playwright/results/reviewer-management-E2E-07-daa45-and-stale-original-reviewer-chromium/routing-mobile.png` and `artifacts/playwright/results/reviewer-management-E2E-09-c8569-refreshed-failure-selection-chromium/bulk-partial-results.png` show readable neutral layouts and actual partial results. Mobile overflow assertion passes at390px. These are local ignored artifacts, not published repository assets.
+
+Established first-stage deadlines and WAITING activation/reassignment serialization are checked without resetting dueAt. O12/O13 scheduler/reminder/default-clock ownership remains separate; these results do not claim completion of that feature slice. New screens follow the existing application's language/theme infrastructure; this slice does not implement the separately owned global localization/theme system.
+
+## D01 audit and remaining gates
+
+[Named D01 deferral request](https://github.com/oangsa/approval-system/pull/97#issuecomment-7253819373) precedes [review approval saying LGTM](https://github.com/oangsa/approval-system/pull/97#pullrequestreview-6107406435). No review explicitly naming D01 was found; do not invent one. This implementation completes persisted integration and DEL-PG-01 instead of relying on a further deferral. Issue #13 AC/STS/SDS/verification and global test/traceability now point to this evidence.
+
+The owner explicitly authorized scoped commits, push and a feature PR to `sprint-3-staging`. Implementation commits are prepared; independent @kittipichcha review, reviewed promotion to `dev`, then release-reviewed `main` remain pending. No merge or deployment is authorized or performed. The integrated persisted authorization changes and their tests must accompany promotion before dev.
+
+## Diagnostic ledger
+
+Debug ledger: initial DEL HTTP run passed eight access cases but static admin search returned500 instead of403. Temporary stack probe located dereference of absent Elysia params on a static route before schema/service execution; service authorization itself passed direct real-PG tests, ruling out the policy/schema hypotheses. Handler now tolerates absent params for static routes; probe removed. Final regression rerun passes as recorded above.
+
+Regression ledger: full-PG run found decision timeline joins projecting original decisions as null after nullable acting-for columns were placed first in Drizzle table declaration. Votes/audit rows existed and delegated decisions with nonnull acting-for fields were unaffected. Traced node_modules/drizzle-orm/utils.js mapResultRow: nested left-join nullification uses the first column. Moved new nullable columns after primary slot identity, fixing all consumers at the schema declaration rather than patching each query. Existing decision/history assertions remain unchanged. Updated migration inventory and migrator object-count expectations for the four intentional tables/two guard functions.
+
+Browser ledger: first E2E run exposed missing /delegations in SessionProvider protected-route bootstrap list. Trace also showed the new test helper navigating before login POST completed (busy button changed its label). Added the new protected path and changed helper to await successful dashboard navigation; rerun includes direct reload of /delegations. Initial browser run interrupted after diagnostic capture to avoid repeating stale-build timeouts.
+
+Additional verification recovery: parallel workspace/Playwright builds briefly removed the SSR entry during browser startup; reran sequentially after the build completed. Initial legacy browser runs against a database modified by full integration tests hit configuration409 conflicts; a fresh disposable database and seed produced the final13/13 passing result. Release proxy check initially failed under sandbox loopback restrictions; outside-sandbox rerun passed14/14. No tests were removed, weakened or newly skipped.
+
+## External issue evidence publication
+
+A requested evidence-post attempt to Issue #14 was rejected by automatic approval review because it considered coding authorization insufficient for external publication of the uncommitted implementation report. No GitHub comment was posted; no workaround was attempted. The reviewable [issue-comment draft](issue-comment.md) is saved locally and requires explicit user approval before posting. Implementation, local evidence and source checksums are complete. A later owner request explicitly authorizes commits, push and PR creation; that authorization is used for the feature PR, without retrying the earlier rejected standalone issue comment.

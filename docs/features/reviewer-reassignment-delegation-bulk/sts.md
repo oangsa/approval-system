@@ -2,7 +2,7 @@
 
 **Version:** 1.0.0 — Issue #14 implementation record; API additive amendment v1.0.2.
 
-Planned verification; no execution results claimed. Requirements O07/O08/O15, FR/AC-044/045/049 and #13 DEL-PG-01.
+Executed locally, passing in the final recorded runs. See [verification evidence](verification.md) and source manifest. Requirements O07/O08/O15, FR/AC-044/045/049 and #13 DEL-PG-01.
 
 | Case | Level | Acceptance | Required observation |
 | --- | --- | --- | --- |
@@ -19,3 +19,5 @@ Planned verification; no execution results claimed. Requirements O07/O08/O15, FR
 | E2E-09 | Playwright real API/PG | 09,12 | bulk confirm, actual mixed outcomes, refreshed failed-item retry |
 
 Maps FT-044/045/049; EP-022/044/047/048/061/062/063; UT-08/10; API-08; DB-11; CX-01/05/06/10; SEC-04/05; UI-11/14/15. SLA dueAt integration with clock-owning slice remains separately attributed. No mocked DB substitutes for race/DEL evidence.
+
+Execution: API/unit 282/282; contracts 67/67; web 334/334; real PostgreSQL 268/268 with RUN_BUILT_HTTP_SMOKE=1 and zero skips; directly affected browser journeys 13/13. RDB-PG/CX and DEL cases are implemented in reviewerManagement.test.ts and delegationAccess.test.ts; RDB UI/state/unit and E2E map to the correspondingly named new suites. These scoped results do not complete unrelated global test IDs or SLA scheduler ownership.

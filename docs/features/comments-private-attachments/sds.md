@@ -371,3 +371,7 @@ To prevent deadlocks across `Submit`, `Resubmit`, `Withdraw`, `Patch`, `PostComm
 - [ ] `RequestDetailTabs` (`Discussion / Files`) and `RequestWizard` (Step 4 `Items & Attachments` + Step 5 summary) implemented with XHR progress, `UNKNOWN` reconciliation, Blob download + revocation, session-generation abort/clear, and SSR privacy.
 - [ ] All STS test suites (`CMT-CT`, `ATT-CT`, `ACC-UT`, `CMT-UT`, `ATT-UT`, `CMT-API`, `ATT-API`, `CMT-PG`, `ATT-PG`, `ATT-CX`, `ATT-REC`, `MIG-13`, `CMT-UI`, `ATT-UI`, `E2E-12`) executed and passing; `GCS-IT-01..08` verified when GCP ADC is configured or explicitly disclosed if `BLOCKED`.
 - [ ] `npm run typecheck`, `npm run lint`, `npm run build`, `npm test`, `npm run test:integration`, and Playwright E2E checks recorded in `verification.md`.
+
+## Issue #14 persisted delegation handoff — 2026-11-30
+
+The shared RequestAccessPolicy remains the authorization policy. Issue #14 adds authoritative actor-bound persisted delegation lookup for transaction-backed comment/file contexts and detail-derived contexts, including original assignment, scope, UTC bounds, current grantor eligibility and revocation. No comment/file service or permission is duplicated. [Issue #14 SDS](../reviewer-reassignment-delegation-bulk/sds.md) and [actual evidence](../reviewer-reassignment-delegation-bulk/verification.md) cover DEL-PG-01.
