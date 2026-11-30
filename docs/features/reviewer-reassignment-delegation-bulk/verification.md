@@ -57,3 +57,7 @@ Additional verification recovery: parallel workspace/Playwright builds briefly r
 ## External issue evidence publication
 
 A requested evidence-post attempt to Issue #14 was rejected by automatic approval review because it considered coding authorization insufficient for external publication of the uncommitted implementation report. No GitHub comment was posted; no workaround was attempted. The reviewable [issue-comment draft](issue-comment.md) is saved locally and requires explicit user approval before posting. Implementation, local evidence and source checksums are complete. A later owner request explicitly authorizes commits, push and PR creation; that authorization is used for the feature PR, without retrying the earlier rejected standalone issue comment.
+
+## Authorized feature PR publication — 2026-11-30
+
+At the owner's explicit request, ten scoped commits were pushed to `feature/14-reviewer-reassignment-delegation-bulk` and [PR #98](https://github.com/oangsa/approval-system/pull/98) was opened against `sprint-3-staging` at initial head `7e1c5ce0a7bbeab190f51ca8913d0f80580adc38`. Independent review was requested from @kittipichcha; PR author is @oangsa. All66 committed source/configuration/migration/test files match the previously passing manifest; publication adds no product changes. This subsequent documentation commit records the actual publication result. GitHub CI and teammate review remain pending; no merge, staging/dev/main promotion or deployment was performed. The earlier standalone Issue #14 comment was not retried.
