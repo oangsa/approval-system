@@ -1,3 +1,4 @@
+import { BulkApprovalPanel } from "./BulkApprovalPanel";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { type ApprovalTask, type RequestDetail } from "@workflow/contracts";
@@ -48,6 +49,8 @@ export function ReviewQueuePage()
             document.removeEventListener("visibilitychange", refresh);
         };
     }, []);
+    const [selection, setSelection] = useState<{ key: string; ids: string[] }>({ key: "", ids: [] });
+    const retryIds = useRef<{ scope: string; ids: string[] } | null>(null);
     const [state, setState] = useState<IQueueState | null>(null);
 
     useEffect(() =>
@@ -119,6 +122,12 @@ export function ReviewQueuePage()
                 return;
             }
             setState({ key, result, labels: {}, error: "", retry: "none" });
+            if (retryIds.current)
+            {
+                const ids = retryIds.current.scope === `${generation}:${serialized}` ? retryIds.current.ids : [];
+                retryIds.current = null;
+                setSelection({ key, ids: result.items.filter((task) => ids.includes(task.id) && task.canCurrentUserDecide && task.status === "ACTIONABLE").slice(0, 25).map((task) => task.id) });
+            }
             let nextIndex = 0;
             const worker = async () =>
             {
@@ -163,6 +172,9 @@ export function ReviewQueuePage()
         return () => controller.abort();
     }, [eligible, generation, key, query, setParams]);
     const current = eligible && !criteria.error && draft.trim() === appliedTerm && state?.key === key ? state : null;
+    const selectedIds = selection.key === key ? selection.ids : [];
+    const selectedTasks = current?.result?.items.filter((task) => selectedIds.includes(task.id) && task.canCurrentUserDecide && task.status === "ACTIONABLE") ?? [];
+    const checkbox = (task: ApprovalTask) => <input type="checkbox" className="size-4 accent-primary" aria-label={`Select ${current?.labels[task.id]?.requestNumber ?? "review task"} stage ${task.stageNumber}`} checked={selectedIds.includes(task.id)} disabled={!current || !task.canCurrentUserDecide || task.status !== "ACTIONABLE" || !selectedIds.includes(task.id) && selectedIds.length >= 25} onChange={() => setSelection({ key, ids: selectedIds.includes(task.id) ? selectedIds.filter((id) => id !== task.id) : [...selectedIds, task.id] })} />;
     const label = (task: ApprovalTask) => current?.labels[task.id];
     const taskLink = (task: ApprovalTask) => <Link className="font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2" to={`/reviews/${task.id}`}>{label(task)?.requestNumber ?? `Request ${task.requestId}`}</Link>;
     const description = (task: ApprovalTask) =>
@@ -249,7 +261,14 @@ export function ReviewQueuePage()
                 if (chip.name === "search") setDraft("");
                 update(chip.name, "");
             }}><span className="min-w-0 truncate">{chip.label}</span><X aria-hidden="true" className="size-3 shrink-0" /></Button>)}{(chips.length > 0 || criteria.error) && <Button type="button" onClick={handleReset}>Reset filters</Button>}</div>
-            {criteria.error ? <p role="alert">{criteria.error}</p> : <RequestCollection items={current?.result?.items ?? []} pagination={current?.result?.pagination ?? null} loading={!current || (!current.result && !current.error)} error={current?.error ?? ""} columns={["Request", "Stage", "Status", "Assigned reviewer", "Due"]} loadingMessage="Loading reviews…" emptyMessage={filtered ? "No reviews match your filters." : "No reviews assigned."} onRetry={onRetry} emptyAction={filtered ? <Button onClick={handleReset}>Reset filters</Button> : undefined} mobileSortHeader sort={{ orderBy, fields: { Request: "requestNumber", Stage: "stageNumber", Due: "dueAt" }, onChange: (value) => update("sort", value) }} paginationOptions={<label className="flex items-center gap-2">Rows per page<select className="min-h-11 rounded-md border bg-background px-3" value={query?.pageSize ?? 20} onChange={(event) => update("pageSize", event.target.value)}>{queuePageSizes.map((size) => <option key={size} value={size}>{size}</option>)}</select></label>} onPageChange={applyPage} renderDesktopRow={(task) => <><td className="p-3">{taskLink(task)}<div>{description(task)}</div></td><td className="p-3">{task.stageNumber}</td><td className="p-3">{task.status === "ACTIONABLE" ? "Actionable" : task.status}</td><td className="p-3">{task.assignedReviewer.displayName}</td><td className="p-3">{formatDueLabel(task)}</td></>} renderMobileCard={(task) => <div className="space-y-1 wrap-anywhere">{taskLink(task)}<p>{description(task)}</p><p>Stage {task.stageNumber} · {task.status === "ACTIONABLE" ? "Actionable" : task.status}</p><p>Assigned to {task.assignedReviewer.displayName}</p><p>{formatDueLabel(task)}</p></div>} />}
+            <BulkApprovalPanel tasks={selectedTasks} queryKey={`${key}:${draft.trim()}`} labels={Object.fromEntries((current?.result?.items ?? []).map((task) => [task.id, label(task)?.requestNumber ?? "Selected review task"]))} onComplete={() =>
+{
+ setSelection({ key: "", ids: [] }); setAttempt((value) => value + 1);
+}} onRetry={(ids) =>
+{
+ retryIds.current = { scope: `${generation}:${serialized}`, ids }; setAttempt((value) => value + 1);
+}} />
+            {criteria.error ? <p role="alert">{criteria.error}</p> : <RequestCollection items={current?.result?.items ?? []} pagination={current?.result?.pagination ?? null} loading={!current || (!current.result && !current.error)} error={current?.error ?? ""} columns={["Select", "Request", "Stage", "Status", "Assigned reviewer", "Due"]} loadingMessage="Loading reviews…" emptyMessage={filtered ? "No reviews match your filters." : "No reviews assigned."} onRetry={onRetry} emptyAction={filtered ? <Button onClick={handleReset}>Reset filters</Button> : undefined} mobileSortHeader sort={{ orderBy, fields: { Request: "requestNumber", Stage: "stageNumber", Due: "dueAt" }, onChange: (value) => update("sort", value) }} paginationOptions={<label className="flex items-center gap-2">Rows per page<select className="min-h-11 rounded-md border bg-background px-3" value={query?.pageSize ?? 20} onChange={(event) => update("pageSize", event.target.value)}>{queuePageSizes.map((size) => <option key={size} value={size}>{size}</option>)}</select></label>} onPageChange={applyPage} renderDesktopRow={(task) => <><td className="p-3">{checkbox(task)}</td><td className="p-3">{taskLink(task)}<div>{description(task)}</div></td><td className="p-3">{task.stageNumber}</td><td className="p-3">{task.status === "ACTIONABLE" ? "Actionable" : task.status}</td><td className="p-3">{task.assignedReviewer.displayName}</td><td className="p-3">{formatDueLabel(task)}</td></>} renderMobileCard={(task) => <div className="space-y-1 wrap-anywhere"><label className="flex items-center gap-2">{checkbox(task)}<span>Select task</span></label>{taskLink(task)}<p>{description(task)}</p><p>Stage {task.stageNumber} · {task.status === "ACTIONABLE" ? "Actionable" : task.status}</p><p>Assigned to {task.assignedReviewer.displayName}</p><p>{formatDueLabel(task)}</p></div>} />}
         </>}
     </div>;
 }
