@@ -61,3 +61,25 @@ A requested evidence-post attempt to Issue #14 was rejected by automatic approva
 ## Authorized feature PR publication — 2026-11-30
 
 At the owner's explicit request, ten scoped commits were pushed to `feature/14-reviewer-reassignment-delegation-bulk` and [PR #98](https://github.com/oangsa/approval-system/pull/98) was opened against `sprint-3-staging` at initial head `7e1c5ce0a7bbeab190f51ca8913d0f80580adc38`. Independent review was requested from @kittipichcha; PR author is @oangsa. All66 committed source/configuration/migration/test files match the previously passing manifest; publication adds no product changes. This subsequent documentation commit records the actual publication result. GitHub CI and teammate review remain pending; no merge, staging/dev/main promotion or deployment was performed. The earlier standalone Issue #14 comment was not retried.
+
+## PR #98 review follow-up — 2026-11-30
+
+Verified locally from parent head `52f6c5fc6818014b8add41c57160a8e981b5b97c`.
+
+- B01 static defensive review restricts former-authority conflicts to persisted assignment events naming the caller as the former direct reviewer. Historical grant existence cannot prove former delegate eligibility. Other callers retain the safe NOT_FOUND fallback. This conservative choice returns NOT_FOUND for former delegates when valid historical authority cannot be established. No live authorization requests or vulnerability reproduction were used.
+- B02 query refresh no longer owns the bulk confirmation or operation lifetime. The confirmed tasks, versions and labels survive refresh, pending completion and ambiguous-failure recovery. The existing mutation attempt retains its payload-derived key across recovery. Account/generation changes remount the panel and ignore late results.
+- B04 admin desktop/mobile routing summaries and reassignment dialog show task version. Queue rows explicitly show direct assignment or the original reviewer for delegated work.
+- B05 both serialized activation/reassignment orderings assert task/request version progression, final reviewer, ACTIVE stage, exact slot identities, one first-stage vote, no second-stage vote, assignment audit cardinality, one decision audit and one activation outbox event. The existing independent-connection concurrent race remains covered.
+
+Actual checks on this change all passed.
+- `npm run typecheck`
+- `npm run lint`
+- `npm run test:web` — 34 files, 335 tests. Includes the ReviewQueuePage focus-refresh/account-switch entry point and bulk confirmation/recovery/result checks.
+- `npm run build` — all workspaces.
+- Disposable PostgreSQL 19 on 127.0.0.1:35698/workflow_test, with DATABASE_URL and PGPORT removed and the repository test-target guard active. Migrations and test seed applied. `npm run test:integration --workspace @workflow/api -- tests/postgres/reviewerManagement.test.ts -t 'second stage activation|reassignment versus vote'` — 3 passed, 10 unselected. These cover benign workflow concurrency only.
+
+No browser E2E run, full PostgreSQL suite, or new CI result was verified for this follow-up. Previous evidence above describes its original commits. GitHub PR #98 remained open with Changes requested. Remote branch head was still the parent SHA above. Git dry-run push failed because no HTTPS Git username was configured, so publication is blocked.
+
+B03 remains open. Identical delegation bodies cannot distinguish a retry from a separately intended grant under the current creation contract. A durable retry identity requires an approved API amendment. Proposed addition is required `Idempotency-Key: <UUID>` on POST /api/v1/delegations, with the existing request body and 201 DelegationDTO unchanged. Persist actor ID, canonical method/path scope, key, semantic body hash, accepted response and grant ID under a unique actor/scope/key constraint. Insert the grant, its audit and accepted response in one transaction. Same key/body replays that response; changed body returns 409 IDEMPOTENCY_CONFLICT. This proposal has not been implemented and needs owner approval.
+
+B06 local verification is recorded here. External issue evidence and PR-description synchronization remain pending under the current publication restriction.
