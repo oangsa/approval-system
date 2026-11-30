@@ -20,3 +20,7 @@ POST /api/v1/delegations/eligible-reviewers/search: active eligible Reviewer onl
 ## UI mapping
 
 /delegations lists own grant/recipient records, creates with candidate picker and Bangkok-to-UTC inputs, dynamic or selected actionable own-task scope; confirms revoke. Explains original/delegate first valid vote wins. /reviews selects only current actionable eligible rows, maximum25, confirmation, ordered item failures and explicit new-action retry after refresh; ambiguous network failures reuse original key. Query/account changes clear obsolete selection. /admin/escalations uses routing summaries only, deadline-preserving reassignment, refreshes same query, safe conflict recovery. Never reads private request to populate Admin dialog.
+
+## B03 retry amendment — owner approved 2026-11-30
+
+POST /api/v1/delegations now requires Idempotency-Key: <UUID>. Existing body and 201 DelegationDTO are retained. Missing/invalid header is 422 VALIDATION_ERROR. Actor + POST /api/v1/delegations + normalized key identifies an operation. Equal semantic body replays the accepted DTO, changed body yields 409 IDEMPOTENCY_CONFLICT. Reviewer UUID, UTC instants and sorted explicit task IDs define semantic equality. Current actor authorization precedes replay. The UI retains the original normalized payload and key across ambiguous recovery and discards operations on account changes.

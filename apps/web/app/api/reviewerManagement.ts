@@ -6,7 +6,7 @@ export const reviewerManagementApi = {
     reassign: (id: string, body: ReassignTask, key: string, generation: number) => httpFor(`/v1/approval-tasks/${encodeURIComponent(id)}/reassign`, approvalTaskSchema, { method: "POST", body, headers: { "Idempotency-Key": key }, generation }),
     delegations: (body: DelegationSearch, signal?: AbortSignal, generation?: number) => httpPageFor("/v1/delegations/search", z.array(delegationSchema), { method: "POST", body, signal, generation }),
     candidates: (body: DelegationCandidateSearch, signal?: AbortSignal, generation?: number) => httpPageFor("/v1/delegations/eligible-reviewers/search", z.array(delegationCandidateSchema), { method: "POST", body, signal, generation }),
-    create: (body: CreateDelegation, generation: number) => httpFor("/v1/delegations", delegationSchema, { method: "POST", body, generation }),
+    create: (body: CreateDelegation, key: string, generation: number) => httpFor("/v1/delegations", delegationSchema, { method: "POST", body, headers: { "Idempotency-Key": key }, generation }),
     revoke: (id: string, expectedVersion: number, generation: number) => httpFor(`/v1/delegations/${encodeURIComponent(id)}/revoke`, delegationSchema, { method: "POST", body: { expectedVersion }, generation }),
     bulk: (body: BulkDecisionRequest, key: string, generation: number) => httpFor("/v1/approval-tasks/bulk-decisions", bulkDecisionResultSchema, { method: "POST", body, headers: { "Idempotency-Key": key }, generation }),
 };

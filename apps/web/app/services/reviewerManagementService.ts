@@ -16,9 +16,9 @@ export function searchDelegationCandidates(input: unknown, signal?: AbortSignal,
 {
     return reviewerManagementApi.candidates(delegationCandidateSearchSchema.parse(input), signal, generation);
 }
-export function createDelegation(input: unknown, generation: number)
+export function createDelegation(input: unknown, key: string, generation: number)
 {
-    return reviewerManagementApi.create(createDelegationSchema.parse(input), generation);
+    return reviewerManagementApi.create(createDelegationSchema.parse(input), key, generation);
 }
 export function revokeDelegation(id: string, expectedVersion: number, generation: number)
 {

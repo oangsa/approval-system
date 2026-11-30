@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
-import { createDelegationSchema, type DelegationCandidate } from "@workflow/contracts";
+import { useEffect, useRef, useState } from "react";
+import { createDelegationSchema, type CreateDelegation, type DelegationCandidate } from "@workflow/contracts";
+import { isApiFailure } from "~/api/errors";
 import { Input } from "~/components/ui/input";
 import { ActionButton } from "~/components/actions/ActionButton";
 import { CollectionDialog } from "~/components/collections/CollectionDialog";
@@ -26,6 +27,16 @@ export function DelegationForm({ onClose, onCreated }: IDelegationFormProps)
     const [pending, setPending] = useState(false);
     const [error, setError] = useState("");
     const [fieldError, setFieldError] = useState("");
+    const [operation, setOperation] = useState<{ body: CreateDelegation; key: string } | null>(null);
+    const active = useRef(true);
+    useEffect(() =>
+    {
+        active.current = true;
+        return () =>
+        {
+            active.current = false;
+        };
+    }, []);
     useEffect(() =>
     {
         if (all) return;
@@ -45,35 +56,44 @@ export function DelegationForm({ onClose, onCreated }: IDelegationFormProps)
         event.preventDefault();
         if (pending) return;
         setError(""); setFieldError("");
-        let body: unknown;
-        try
+        let accepted = operation;
+        if (!accepted)
         {
-            body = { delegateUserId: reviewer?.id, startsAt: bangkokInputToUtc(startsAt), endsAt: bangkokInputToUtc(endsAt), scope: all ? {} : { taskIds: selected } };
-        }
-        catch
-        {
-            setFieldError("Choose valid start and end times in Bangkok time.");
-            return;
-        }
-        const parsed = createDelegationSchema.safeParse(body);
-        if (!parsed.success || new Date(endsAt + ":00+07:00").getTime() <= Date.now())
-        {
-            setFieldError("Choose an eligible reviewer, a future end after start, and at least one task for selected scope.");
-            return;
+            let body: unknown;
+            try
+            {
+                body = { delegateUserId: reviewer?.id, startsAt: bangkokInputToUtc(startsAt), endsAt: bangkokInputToUtc(endsAt), scope: all ? {} : { taskIds: selected } };
+            }
+            catch
+            {
+                setFieldError("Choose valid start and end times in Bangkok time.");
+                return;
+            }
+            const parsed = createDelegationSchema.safeParse(body);
+            if (!parsed.success || new Date(endsAt + ":00+07:00").getTime() <= Date.now())
+            {
+                setFieldError("Choose an eligible reviewer, a future end after start, and at least one task for selected scope.");
+                return;
+            }
+            accepted = { body: parsed.data, key: crypto.randomUUID() };
+            setOperation(accepted);
         }
         setPending(true);
         try
         {
-            await createDelegation(parsed.data, generation);
-            onCreated();
+            await createDelegation(accepted.body, accepted.key, generation);
+            if (active.current) onCreated();
         }
         catch (failure)
         {
-            setError(`${reviewerFailure(failure)} Refresh the delegation list before repeating a create action.`);
+            if (!active.current) return;
+            const rejected = isApiFailure(failure) && [400, 403, 404, 409, 422].includes(failure.status ?? 0);
+            if (rejected) setOperation(null);
+            setError(`${reviewerFailure(failure)}${rejected ? "" : " Retry to recover this same delegation creation."}`);
         }
         finally
         {
-            setPending(false);
+            if (active.current) setPending(false);
         }
     }
     return <CollectionDialog closeLabel="Close dialog" title="Create delegation" description="Original reviewer and eligible delegate share one vote. First valid committed vote wins." onClose={() =>
@@ -81,7 +101,7 @@ export function DelegationForm({ onClose, onCreated }: IDelegationFormProps)
  if (!pending) onClose();
 }}>
         <form className="space-y-5 p-6" onSubmit={(event) => void submit(event)}>
-            <fieldset disabled={pending} className="space-y-5">
+            <fieldset disabled={pending || !!operation} className="space-y-5">
                 <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 size-4 accent-primary" checked={all} onChange={(event) =>
 {
  setAll(event.target.checked); setSelected([]); setReviewer(null);
@@ -98,7 +118,7 @@ export function DelegationForm({ onClose, onCreated }: IDelegationFormProps)
                 <div className="grid gap-4 sm:grid-cols-2"><label className="grid gap-1 text-sm">Starts at (Bangkok)<Input type="datetime-local" required value={startsAt} aria-invalid={!!fieldError} aria-describedby="delegation-validation" onChange={(event) => setStartsAt(event.target.value)} /></label><label className="grid gap-1 text-sm">Ends at (Bangkok)<Input type="datetime-local" required value={endsAt} aria-invalid={!!fieldError} aria-describedby="delegation-validation" onChange={(event) => setEndsAt(event.target.value)} /></label></div>
             </fieldset>
             <p id="delegation-validation" role={fieldError ? "alert" : undefined} className="text-sm text-destructive">{fieldError}</p>{error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-            <div className="flex flex-wrap justify-end gap-2"><ActionButton type="button" disabled={pending} onClick={onClose}>Cancel</ActionButton><ActionButton type="submit" variant="primary" disabled={pending || !reviewer || !all && !selected.length}>{pending ? "Creating…" : "Create delegation"}</ActionButton></div>
+            <div className="flex flex-wrap justify-end gap-2"><ActionButton type="button" disabled={pending} onClick={onClose}>Cancel</ActionButton><ActionButton type="submit" variant="primary" disabled={pending || !reviewer || !all && !selected.length}>{pending ? "Creating…" : operation ? "Retry creation" : "Create delegation"}</ActionButton></div>
         </form>
     </CollectionDialog>;
 }

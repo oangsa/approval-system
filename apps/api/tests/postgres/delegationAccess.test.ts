@@ -38,10 +38,10 @@ async function fixture(parallel = false)
     const identity = await createIdentityComposition(environment, database);
     const app = createApplication(undefined, identity, item.service, new ApprovalTaskService(new ApprovalTaskUnitOfWork(db)), new DecisionService(new DecisionUnitOfWork(db)), undefined, undefined, undefined, undefined, { assignments, comments, attachments });
     const tokens = new TokenProvider(environment.AUTH_JWT_SECRET, { Now: () => new Date() }, environment.AUTH_JWT_ISSUER, environment.AUTH_JWT_AUDIENCE);
-    async function send(method: string, path: string, actor: IActor | null, body?: unknown, key = randomUUID())
+    async function send(method: string, path: string, actor: IActor | null, body?: unknown, key: string | null = randomUUID())
     {
         const token = actor ? await tokens.Sign(actor.account.id, actor.family.id, actor.account.authVersion) : null;
-        return app.handle(new Request(`http://localhost/api/v1${path}`, { method, headers: { origin: "http://localhost:3000", ...(token ? { authorization: `Bearer ${token}` } : {}), "content-type": "application/json", "Idempotency-Key": key }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }));
+        return app.handle(new Request(`http://localhost/api/v1${path}`, { method, headers: { origin: "http://localhost:3000", ...(token ? { authorization: `Bearer ${token}` } : {}), "content-type": "application/json", ...(key ? { "Idempotency-Key": key } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }));
     }
     async function operations(actor = item.delegate.actor)
     {
@@ -57,7 +57,7 @@ async function fixture(parallel = false)
 }
 async function delegate(item: Awaited<ReturnType<typeof fixture>>, taskIds: string[] | undefined = [item.slotId], offset = 0)
 {
-    return assignments.Create(item.original.actor, { delegateUserId: item.delegate.id, startsAt: new Date(Date.now() - 1000 + offset).toISOString(), endsAt: new Date(Date.now() + 3_600_000 + offset).toISOString(), scope: taskIds ? { taskIds } : {} });
+    return assignments.Create(item.original.actor, { delegateUserId: item.delegate.id, startsAt: new Date(Date.now() - 1000 + offset).toISOString(), endsAt: new Date(Date.now() + 3_600_000 + offset).toISOString(), scope: taskIds ? { taskIds } : {} }, randomUUID());
 }
 
 test("DEL-PG-01 valid persisted grant authorizes both access paths and submitted evidence, never upload/delete", async () =>
@@ -123,8 +123,18 @@ test("RDB-API-01 authenticated routes, CORS key, strict errors, paged minimal re
     expect(candidates.status).toBe(200); expect(candidates.headers.has("x-pagination")).toBe(true);
     const candidateRows = await candidates.json() as Record<string, unknown>[];
     expect(candidateRows.every((row) => Object.keys(row).sort().join(",") === "displayName,id")).toBe(true);
-    const created = await item.send("POST", "/delegations", item.original.actor, { delegateUserId: item.delegate.id, startsAt: new Date(Date.now() - 1000).toISOString(), endsAt: new Date(Date.now() + 3_600_000).toISOString(), scope: {} });
+    const delegationBody = { delegateUserId: item.delegate.id, startsAt: new Date(Date.now() - 1000).toISOString(), endsAt: new Date(Date.now() + 3_600_000).toISOString(), scope: {} };
+    expect((await item.send("POST", "/delegations", item.original.actor, delegationBody, null)).status).toBe(422);
+    expect((await item.send("POST", "/delegations", item.original.actor, delegationBody, "invalid")).status).toBe(422);
+    const creationKey = randomUUID();
+    const created = await item.send("POST", "/delegations", item.original.actor, delegationBody, creationKey);
     expect(created.status).toBe(201);
+    const replay = await item.send("POST", "/delegations", item.original.actor, delegationBody, creationKey);
+    expect(replay.status).toBe(201);
+    expect(await replay.json()).toEqual(await created.json());
+    const conflict = await item.send("POST", "/delegations", item.original.actor, { ...delegationBody, delegateUserId: item.replacement.id }, creationKey);
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
     const list = await item.send("POST", "/delegations/search", item.original.actor, {});
     expect(list.status).toBe(200); expect(await list.json()).toHaveLength(1);
     const body = { items: [{ taskId: item.slotId, decision: "APPROVE", expectedVersion: 0 }] }, key = randomUUID();

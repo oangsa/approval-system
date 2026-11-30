@@ -25,3 +25,7 @@ Existing Approval System queue/dialog/collection/lookup patterns and Maintenance
 ## Review/promotion
 
 Feature branch feature/14-reviewer-reassignment-delegation-bulk targets sprint-3-staging. Independent teammate review precedes integration; reviewed dev promotion then release-reviewed main. DEL-PG-01 must pass before dev. No approval here authorizes git commits, pushes or deployment.
+
+## B03 durable creation response
+
+The existing assignment_idempotency_records table stores delegation responses under the POST /api/v1/delegations scope, distinct from slot-ID reassignment scopes. Its actor/scope/key primary key, immutable-history trigger and JSONB response already support the new response variant, so no database migration is required. A transaction advisory lock serializes the identity before reading a reply or validating a new grant. Creation writes the grant, configuration audit and accepted response in the same transaction. Replay parses the stored DelegationDTO after current Reviewer authorization and before mutable eligibility/time checks.

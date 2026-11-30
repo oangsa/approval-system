@@ -83,3 +83,26 @@ No browser E2E run, full PostgreSQL suite, or new CI result was verified for thi
 B03 remains open. Identical delegation bodies cannot distinguish a retry from a separately intended grant under the current creation contract. A durable retry identity requires an approved API amendment. Proposed addition is required `Idempotency-Key: <UUID>` on POST /api/v1/delegations, with the existing request body and 201 DelegationDTO unchanged. Persist actor ID, canonical method/path scope, key, semantic body hash, accepted response and grant ID under a unique actor/scope/key constraint. Insert the grant, its audit and accepted response in one transaction. Same key/body replays that response; changed body returns 409 IDEMPOTENCY_CONFLICT. This proposal has not been implemented and needs owner approval.
 
 B06 local verification is recorded here. External issue evidence and PR-description synchronization remain pending under the current publication restriction.
+
+## B03 approved amendment verification — 2026-11-30
+
+Owner approval at 09:22:17 UTC authorizes requiring a UUID Idempotency-Key on POST /api/v1/delegations. B03 is implemented locally with existing body and 201 DelegationDTO. The shared assignment response table already has the required JSONB column, primary key and immutable-history protection. Only its TypeScript response union changes, so no SQL migration is required.
+
+Creation serializes authenticated actor/operation/key using a transaction advisory lock. The semantic hash canonicalizes UTC instants and treats explicit task scope as a set. The grant, audit and accepted response commit together. Current actor/Reviewer checks run before replay. Replays return the original accepted response after later revocation, and changed bodies return IDEMPOTENCY_CONFLICT. The form captures the normalized payload and UUID on submission, freezes fields through ambiguous recovery, reuses both on Retry creation, allows correction after definite rejection, and resets across account/session changes.
+
+Verified base mapping before publication
+- Remote feature branch commit 911f1c096adbbdc4d6936a81a2ee09210681983f.
+- Existing local parent acdea3f3645c97fe9b7646fb91c6bcd09a82d0fc.
+- Both trees exactly 85b2dd39ca82588662c942968eb4f4a85795deca, confirmed by git fetch and tree comparison. Their commit ancestry differs because the parent published through the authorized connector.
+
+Actual results
+- npm run typecheck passed.
+- npm run lint passed.
+- npm run test:web passed 36 files and 339 tests.
+- npm run test:api passed 34 files and 282 tests.
+- npm run build passed all workspaces.
+- With DATABASE_URL/PGPORT removed, NODE_ENV=test and TEST_DATABASE_URL pointing only to 127.0.0.1:35698/workflow_test, the repository's test-target guard accepted the disposable PostgreSQL 19 database.
+- npm run test:integration --workspace @workflow/api -- tests/postgres/reviewerManagement.test.ts tests/postgres/delegationAccess.test.ts -t 'delegation creation|authenticated routes|audited reassignment' passed 4 tests across 2 files, with 21 unselected.
+- Coverage includes concurrent identical creation, reordered explicit scope, different-body conflict, replay through a new service/unit of work after revocation, actor isolation, new intentional operation keys, and rollback of grant/audit/reply. HTTP coverage verifies missing/invalid headers, 201 replay and 409 conflict. The actual DelegationsPage entry point covers original-payload/key recovery, new-operation keys, definite validation correction and ignoring old-account completion. Transport and OpenAPI tests verify the header contract.
+
+No browser E2E, full PostgreSQL suite or new CI result was verified for this amendment. Earlier results retain their original scope. PR #98 was rechecked open on the named feature branch. CLI GitHub authentication remains unavailable. Local commits must be published by the parent onto the current remote commit after repeating the head/tree comparison. B06 external evidence is still pending.

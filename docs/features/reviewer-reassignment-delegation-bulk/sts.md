@@ -21,3 +21,7 @@ Executed locally, passing in the final recorded runs. See [verification evidence
 Maps FT-044/045/049; EP-022/044/047/048/061/062/063; UT-08/10; API-08; DB-11; CX-01/05/06/10; SEC-04/05; UI-11/14/15. SLA dueAt integration with clock-owning slice remains separately attributed. No mocked DB substitutes for race/DEL evidence.
 
 Execution: API/unit 282/282; contracts 67/67; web 334/334; real PostgreSQL 268/268 with RUN_BUILT_HTTP_SMOKE=1 and zero skips; directly affected browser journeys 13/13. RDB-PG/CX and DEL cases are implemented in reviewerManagement.test.ts and delegationAccess.test.ts; RDB UI/state/unit and E2E map to the correspondingly named new suites. These scoped results do not complete unrelated global test IDs or SLA scheduler ownership.
+
+## B03 regression coverage
+
+Delegation creation HTTP tests require UUID keys and assert 201 replay plus changed-body conflict. Disposable PostgreSQL tests cover identical concurrent requests, reordered explicit task scope, replay through a new unit of work after revocation, fresh operation keys, actor isolation and rollback of grant/audit/reply before retry. DelegationsPage component tests exercise normalized original-payload recovery, a fresh key for a new intentional action and account-generation reset with late-result suppression.

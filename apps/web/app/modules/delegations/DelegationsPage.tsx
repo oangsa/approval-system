@@ -71,7 +71,7 @@ export function DelegationsPage()
  const next = new URLSearchParams(previous); next.set("page", String(page)); return next;
 })} emptyMessage="No delegations found." renderDesktopRow={(item) => <><td className="p-3">{identity(item)}</td><td className="p-3">{item.status}</td><td className="p-3">{formatReviewerTime(item.startsAt)}</td><td className="p-3">{formatReviewerTime(item.endsAt)}</td><td className="p-3">{controls(item)}</td></>} renderMobileCard={(item) => <div className="space-y-2"><p className="font-medium">{identity(item)} · {item.status}</p><p className="text-sm">{formatReviewerTime(item.startsAt)} until {formatReviewerTime(item.endsAt)}</p>{controls(item)}</div>} />
         </>}
-        {eligible && create && <DelegationForm onClose={() => setCreate(false)} onCreated={() =>
+        {eligible && create && <DelegationForm key={JSON.stringify([generation, user?.id])} onClose={() => setCreate(false)} onCreated={() =>
 {
  setCreate(false); setRefresh((value) => value + 1);
 }} />}

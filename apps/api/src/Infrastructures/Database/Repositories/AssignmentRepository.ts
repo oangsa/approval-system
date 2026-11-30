@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
-import { adminApprovalTaskSummarySchema, approvalTaskSchema, type AdminApprovalTaskSearch, type CreateDelegation, type DelegationCandidateSearch, type DelegationSearch, type ReassignTask } from "@workflow/contracts";
+import { adminApprovalTaskSummarySchema, approvalTaskSchema, delegationSchema, type DelegationDTO, type AdminApprovalTaskSearch, type CreateDelegation, type DelegationCandidateSearch, type DelegationSearch, type ReassignTask } from "@workflow/contracts";
 import { ApprovalTaskError } from "../../../Domains/Approvals/ApprovalTaskRules";
 import { delegationDto, type IAssignmentScope, type IDelegationRecord } from "../../../Domains/Assignments/AssignmentRules";
 import type { IAssignmentRepository, IAssignmentUnitOfWork, IReassignmentTarget } from "../../../Domains/Assignments/Ports";
@@ -79,10 +79,19 @@ export class AssignmentRepository implements IAssignmentRepository
         const rows = await this.db.execute<{ id: string | null; displayName: string | null; total: number }>(sql`with scoped as (select u.id, u.display_name as "displayName" from users u where ${predicate}), total as(select count(*)::integer as total from scoped), page as(select * from scoped order by "displayName" ${query.orderBy.endsWith("desc") ? sql`desc` : sql`asc`}, id limit ${query.pageSize} offset ${(query.pageNumber - 1) * query.pageSize}) select page.*,total.total from total left join page on true order by "displayName" ${query.orderBy.endsWith("desc") ? sql`desc` : sql`asc`}, id`);
         return { items: rows.filter((row) => row.id !== null).map((row) => ({ id: row.id!, displayName: row.displayName! })), pagination: pagination(query.pageNumber, query.pageSize, rows[0]!.total) };
     }
-    public async Create(record: IDelegationRecord, body: CreateDelegation): Promise<void>
+    public async ReplayDelegation(actorId: string, key: string, hash: string)
+    {
+        const scope = "POST /api/v1/delegations";
+        await this.db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`${scope}:${actorId}:${key}`}, 0))`);
+        const row = (await this.db.select().from(assignmentIdempotencyRecords).where(and(eq(assignmentIdempotencyRecords.actorId, actorId), eq(assignmentIdempotencyRecords.scope, scope), eq(assignmentIdempotencyRecords.key, key))))[0];
+        if (row && row.bodyHash !== hash) throw new ApprovalTaskError("IDEMPOTENCY_CONFLICT");
+        return row ? delegationSchema.parse(row.response) : null;
+    }
+    public async Create(record: IDelegationRecord, body: CreateDelegation, key: string, hash: string, response: DelegationDTO): Promise<void>
     {
         await this.db.insert(reviewerDelegations).values(record);
         await this.db.insert(configurationAuditEvents).values({ id: randomUUID(), actorId: record.originalReviewerId, resourceId: record.id, action: "DELEGATION_CREATED", before: null, after: { ...body } });
+        await this.db.insert(assignmentIdempotencyRecords).values({ actorId: record.originalReviewerId, scope: "POST /api/v1/delegations", key, bodyHash: hash, response });
     }
     public async Delegation(id: string)
     {

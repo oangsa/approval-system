@@ -1546,3 +1546,9 @@ reflection/output: Published the authorized implementation as ten deliberately r
 @oangsa
 prompt: รอโควต้าแล้วค่อย push ไปแก้ก็ได้
 reflection/output: Continued the preserved PR #98 review fixes in the isolated cloud checkout after the quota reset. Completed defensive static authorization correction, bulk refresh/account-state fixes, explicit reviewer/version context, and stronger benign stage-activation final-state checks. Typecheck, lint, all 335 web tests, all-workspace build and three targeted disposable-PostgreSQL tests passed. B03 API amendment remains an owner decision. Git dry-run push lacked HTTPS credentials. Actual follow-up evidence is recorded in the feature verification document.
+
+## Issue #14 assistance
+
+@oangsa
+prompt: ได้
+reflection/output: Applied the owner's approval of the B03 delegation-creation UUID Idempotency-Key amendment from 2026-11-30 09:22:17 UTC. Added durable actor/operation-scoped accepted-response replay using the existing transaction store, semantic request normalization, original-payload/key UI recovery and account reset. Added ordinary disposable PostgreSQL, HTTP, OpenAPI and DelegationsPage regression coverage. Actual results and publication limitations are recorded in the versioned feature verification document.

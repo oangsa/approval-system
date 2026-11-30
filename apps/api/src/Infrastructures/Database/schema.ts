@@ -212,7 +212,7 @@ export const assignmentEvents = pgTable("assignment_events", {
 }, (t) => [unique().on(t.slotId, t.version), index("assignment_slot_actor_idx").on(t.slotId, t.oldReviewerId)]);
 export const assignmentIdempotencyRecords = pgTable("assignment_idempotency_records", {
     actorId: uuid("actor_id").notNull().references(() => users.id), scope: text().notNull(), key: uuid().notNull(), bodyHash: text("body_hash").notNull(),
-    response: jsonb().$type<import("@workflow/contracts").ApprovalTask>().notNull(),
+    response: jsonb().$type<import("@workflow/contracts").ApprovalTask | import("@workflow/contracts").DelegationDTO>().notNull(),
 }, (t) => [primaryKey({ columns: [t.actorId, t.scope, t.key] })]);
 export const bulkDecisionBatches = pgTable("bulk_decision_batches", {
     actorId: uuid("actor_id").notNull().references(() => users.id), key: uuid().notNull(), bodyHash: text("body_hash").notNull(),

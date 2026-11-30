@@ -18,7 +18,7 @@ export function createAssignmentOpenApi()
     return { openapi: "3.1.0", info: { title: "Reviewer assignment API", version: "1.0.2" }, paths: Object.fromEntries(descriptors.map(([path, body, response, status, paged]) => [path.replace(":id", "{id}"), { post: {
         security: [{ bearerAuth: [] }], parameters: [
             ...(path.includes(":id") ? [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }] : []),
-            ...(path.endsWith("/reassign") ? [{ name: "Idempotency-Key", in: "header", required: true, schema: { type: "string", format: "uuid" } }] : []),
+            ...((path.endsWith("/reassign") || path === "/api/v1/delegations") ? [{ name: "Idempotency-Key", in: "header", required: true, schema: { type: "string", format: "uuid" } }] : []),
         ], requestBody: { required: true, content: { "application/json": { schema: z.toJSONSchema(body, { io: "input" }) } } },
         responses: { [status]: { description: "Success", ...(paged ? { headers: { "X-Pagination": { schema: { type: "string" } } } } : {}), content: { "application/json": { schema: z.toJSONSchema(response, { io: "input" }) } } }, default: { description: "Error", content: { "application/json": { schema: z.toJSONSchema(errorResponseSchema) } } } },
     } }])) };
@@ -69,7 +69,7 @@ export function registerAssignmentRoutes(app: { route(method: "POST", path: stri
                 return Response.json(z.array(delegationSchema).parse(result.items), { headers: { "X-Pagination": JSON.stringify(result.pagination) } });
             }
             if (path.endsWith("/revoke")) return Response.json(delegationSchema.parse(await service.Revoke(actor, id, parse(revokeDelegationSchema, body).expectedVersion)));
-            return Response.json(delegationSchema.parse(await service.Create(actor, parse(createDelegationSchema, body))), { status: 201 });
+            return Response.json(delegationSchema.parse(await service.Create(actor, parse(createDelegationSchema, body), parse(z.uuid(), request.headers.get("Idempotency-Key")).toLowerCase())), { status: 201 });
         }, { parse: "none" });
     }
 }

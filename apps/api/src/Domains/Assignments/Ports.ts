@@ -16,7 +16,8 @@ export interface IAssignmentRepository
     Reassign(actorId: string, target: IReassignmentTarget, body: ReassignTask, key: string, hash: string): Promise<ApprovalTask>;
     OwnScope(actorId: string, ids?: string[]): Promise<IAssignmentScope[]>;
     Candidates(actorId: string, query: DelegationCandidateSearch, slots: IAssignmentScope[]): Promise<IPageResult<DelegationCandidate>>;
-    Create(record: IDelegationRecord, body: CreateDelegation): Promise<void>;
+    ReplayDelegation(actorId: string, key: string, hash: string): Promise<import("@workflow/contracts").DelegationDTO | null>;
+    Create(record: IDelegationRecord, body: CreateDelegation, key: string, hash: string, response: import("@workflow/contracts").DelegationDTO): Promise<void>;
     Search(actorId: string, query: DelegationSearch): Promise<IPageResult<import("@workflow/contracts").DelegationDTO>>;
     Delegation(id: string): Promise<IDelegationRecord | null>;
     Revoke(record: IDelegationRecord, actorId: string, now: Date): Promise<IDelegationRecord>;

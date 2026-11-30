@@ -481,3 +481,7 @@ Issue #11 dashboard, reporting and timeline behavior is defined in [the feature 
 ## Issue #14 delegation and bulk consumer design — 2026-11-30
 
 See [approved feature contract](../features/reviewer-reassignment-delegation-bulk/contracts.md) for /delegations, /reviews bulk approval and routing-only /admin/escalations reassignment. Reviewer delegation candidate lookup uses the owner-approved bounded endpoint; omitted task scope explicitly includes eligible future assignments. Existing UI/accessibility/privacy requirements remain.
+
+## Delegation creation retry amendment — owner approved 2026-11-30
+
+The delegation form generates one UUID key and captures the normalized payload at intentional submission. Pending submission disables duplicate actions. After an ambiguous result, Retry creation uses that same payload and key, including original timestamps and scope. Fields stay frozen during recovery. Cancel followed by a new creation starts a new intentional operation with a fresh key. Account or session-generation changes discard pending operation state and ignore late callbacks. Definite validation rejection allows corrections.

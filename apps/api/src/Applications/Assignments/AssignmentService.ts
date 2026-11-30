@@ -46,7 +46,7 @@ export class AssignmentService
             return repository.Candidates(current.account.id, query, slots);
         });
     }
-    public Create(actor: IActor, input: CreateDelegation)
+    public Create(actor: IActor, input: CreateDelegation, key: string)
     {
         return this.unit.Run(async (repository) =>
         {
@@ -54,14 +54,23 @@ export class AssignmentService
             assertReviewer(current);
             const parsed = createDelegationSchema.safeParse(input);
             if (!parsed.success) throw new ApprovalTaskError("VALIDATION_ERROR");
-            const body = parsed.data;
+            const body = {
+                delegateUserId: parsed.data.delegateUserId,
+                startsAt: new Date(parsed.data.startsAt).toISOString(),
+                endsAt: new Date(parsed.data.endsAt).toISOString(),
+                scope: parsed.data.scope.taskIds ? { taskIds: [...parsed.data.scope.taskIds].sort() } : {},
+            };
+            const hash = createHash("sha256").update(JSON.stringify([body.delegateUserId, body.startsAt, body.endsAt, body.scope.taskIds ?? null])).digest("hex");
+            const replay = await repository.ReplayDelegation(current.account.id, key.toLowerCase(), hash);
+            if (replay) return replay;
             const slots = await repository.OwnScope(current.account.id, body.scope.taskIds);
             const eligible = await repository.Eligible(body.delegateUserId);
             const now = new Date();
             assertDelegation(body, current.account.id, eligible, slots, now);
             const record: IDelegationRecord = { id: randomUUID(), originalReviewerId: current.account.id, delegateUserId: body.delegateUserId, startsAt: new Date(body.startsAt), endsAt: new Date(body.endsAt), taskIds: body.scope.taskIds ?? null, revokedAt: null, version: 0 };
-            await repository.Create(record, body);
-            return delegationDto(record, now);
+            const response = delegationDto(record, now);
+            await repository.Create(record, body, key.toLowerCase(), hash, response);
+            return response;
         });
     }
     public Search(actor: IActor, query: DelegationSearch)
