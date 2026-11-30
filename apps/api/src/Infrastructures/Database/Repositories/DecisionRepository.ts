@@ -10,7 +10,7 @@ import { ApprovalTaskError } from "../../../Domains/Approvals/ApprovalTaskRules"
 import type { IDecisionRepository, IDecisionUnitOfWork } from "../../../Domains/Approvals/DecisionPorts";
 import type { IDecisionState, IDecisionTransition } from "../../../Domains/Approvals/DecisionRules";
 import type { Database } from "../Database";
-import { approvalCycles, approvalDecisions, approvalSlots, approvalStages, decisionIdempotencyRecords, assignmentEvents, reviewerDelegations, bulkDecisionBatches, requestAuditEvents, requestOutboxEvents, requestItems, requestRevisions, requests, users } from "../schema";
+import { approvalCycles, approvalDecisions, approvalSlots, approvalStages, decisionIdempotencyRecords, assignmentEvents, bulkDecisionBatches, requestAuditEvents, requestOutboxEvents, requestItems, requestRevisions, requests, users } from "../schema";
 import { RequestRepository } from "./RequestRepository";
 
 type Connection = Database["connection"];
@@ -43,7 +43,9 @@ export class DecisionRepository implements IDecisionRepository
         const delegation = (await readSlotDelegations(this.db, actor.account.id, [slot])).get(taskId);
         if (slot.reviewerId !== actor.account.id && !delegation)
         {
-            const former = await this.db.select({ id: assignmentEvents.id }).from(assignmentEvents).where(and(eq(assignmentEvents.slotId, taskId), sql`(${assignmentEvents.oldReviewerId} = ${actor.account.id} or exists(select 1 from ${reviewerDelegations} d where d.original_reviewer_id = ${assignmentEvents.oldReviewerId} and d.delegate_user_id = ${actor.account.id} and (d.task_ids is null or ${taskId}::uuid = any(d.task_ids))))`)).limit(1);
+            // Assignment history establishes former direct authority. Grant existence alone
+            // cannot establish that a delegate was ever eligible for this slot.
+            const former = await this.db.select({ id: assignmentEvents.id }).from(assignmentEvents).where(and(eq(assignmentEvents.slotId, taskId), eq(assignmentEvents.oldReviewerId, actor.account.id))).limit(1);
             throw new ApprovalTaskError(former.length ? "APPROVAL_TASK_STALE" : "NOT_FOUND");
         }
         const plan = planSchema.safeParse(cycle.snapshot);
