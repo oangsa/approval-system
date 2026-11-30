@@ -10,7 +10,7 @@ import { AssignmentUnitOfWork } from "../../src/Infrastructures/Database/Reposit
 import { ApprovalTaskUnitOfWork } from "../../src/Infrastructures/Database/Repositories/ApprovalTaskRepository";
 import { DecisionRepository, DecisionUnitOfWork } from "../../src/Infrastructures/Database/Repositories/DecisionRepository";
 import { CommentUnitOfWork } from "../../src/Infrastructures/Database/Repositories/CommentRepository";
-import { approvalDecisions, approvalSlots, assignmentEvents, bulkDecisionBatches, configurationAuditEvents, requests, reviewerDelegations, users, userRoles } from "../../src/Infrastructures/Database/schema";
+import { approvalDecisions, approvalSlots, assignmentEvents, approvalStages, requestAuditEvents, requestOutboxEvents, bulkDecisionBatches, configurationAuditEvents, requests, reviewerDelegations, users, userRoles } from "../../src/Infrastructures/Database/schema";
 import { errorResponse } from "../../src/Presentations/errors";
 import { createTestDatabase } from "../helpers/testDatabase";
 import { managementFixture } from "../helpers/reviewerManagementFixture";
@@ -111,6 +111,36 @@ test("RDB-CX-01 reassignment versus vote and WAITING activation serialize", asyn
         expect(after.id).toBe(before.id); expect(after.dueAt).toEqual(before.dueAt);
         if (after.reviewerId === item.replacement.id) await expect(independent.Decide(item.original.actor, target.slotId, { decision: "APPROVE", expectedVersion: 0 }, randomUUID())).rejects.toMatchObject({ code: "APPROVAL_TASK_STALE" });
     }
+});
+test.each(["reassignment first", "activation first"])("second stage activation: %s", async (order) =>
+{
+    const item = await managementFixture(db, { twoStage: true });
+    const request = await item.submit();
+    const first = request.currentApprovers.find((slot) => slot.stageNumber === 1)!;
+    const second = request.currentApprovers.find((slot) => slot.stageNumber === 2)!;
+    const [beforeRequest] = await db.select().from(requests).where(eq(requests.id, request.id));
+    const assignFirst = order === "reassignment first";
+    const assign = () => assignments.Reassign(item.admin.actor, second.slotId, { reviewerId: item.replacement.id, reason: "Correct routing", expectedVersion: 0 }, randomUUID());
+    const activate = () => independent.Decide(item.original.actor, first.slotId, { decision: "APPROVE", expectedVersion: 0 }, randomUUID());
+    if (assignFirst) await assign();
+    await activate();
+    if (!assignFirst) await expect(assign()).rejects.toMatchObject({ code: "APPROVAL_TASK_STALE" });
+
+    const [afterRequest] = await db.select().from(requests).where(eq(requests.id, request.id));
+    expect(afterRequest).toMatchObject({ status: "PENDING", version: beforeRequest!.version + 1 });
+    const [firstSlot] = await db.select().from(approvalSlots).where(eq(approvalSlots.id, first.slotId));
+    expect(firstSlot).toMatchObject({ status: "APPROVED", version: 1, reviewerId: item.original.id });
+    const [target] = await db.select().from(approvalSlots).where(eq(approvalSlots.id, second.slotId));
+    expect(target).toMatchObject({ status: "ACTIONABLE", version: assignFirst ? 2 : 1, reviewerId: assignFirst ? item.replacement.id : item.original.id });
+    const [stage] = await db.select().from(approvalStages).where(eq(approvalStages.id, target!.stageId));
+    expect(stage).toMatchObject({ stageNumber: 2, status: "ACTIVE" });
+    const slots = await db.select({ id: approvalSlots.id }).from(approvalSlots).innerJoin(approvalStages, eq(approvalStages.id, approvalSlots.stageId)).where(eq(approvalStages.cycleId, stage!.cycleId));
+    expect(slots.map((slot) => slot.id).sort()).toEqual([first.slotId, second.slotId].sort());
+    expect(await db.select().from(approvalDecisions).where(eq(approvalDecisions.slotId, first.slotId))).toHaveLength(1);
+    expect(await db.select().from(approvalDecisions).where(eq(approvalDecisions.slotId, second.slotId))).toHaveLength(0);
+    expect(await db.select().from(assignmentEvents).where(eq(assignmentEvents.slotId, second.slotId))).toHaveLength(assignFirst ? 1 : 0);
+    expect(await db.select().from(requestAuditEvents).where(and(eq(requestAuditEvents.requestId, request.id), eq(requestAuditEvents.eventType, "DECISION_APPROVE")))).toHaveLength(1);
+    expect(await db.select().from(requestOutboxEvents).where(and(eq(requestOutboxEvents.eventType, "APPROVAL_STAGE_ACTIVATED"), sql`${requestOutboxEvents.payload}->>'cycleId' = ${stage!.cycleId}`))).toHaveLength(1);
 });
 test("RDB-PG-03 mixed bulk results, concurrent replay, restart and immutable original outcomes", async () =>
 {
