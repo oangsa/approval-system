@@ -87,6 +87,7 @@ export const approvalStages = pgTable("approval_stages", {
     status: text().notNull(), slaBusinessMinutes: integer("sla_business_minutes").notNull(), activatedAt: timestamp("activated_at", { withTimezone: true }),
 }, (t) => [unique().on(t.cycleId, t.stageNumber), check("stage_number_range", sql`${t.stageNumber} in (1,2)`)]);
 export const approvalSlots = pgTable("approval_slots", {
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(), updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     id: uuid().primaryKey(), stageId: uuid("stage_id").notNull().references(() => approvalStages.id), reviewerId: uuid("reviewer_id").notNull().references(() => users.id),
     assignmentKey: text("assignment_key").notNull(), status: text().$type<import("@workflow/contracts").RequestDetail["currentApprovers"][number]["status"]>().notNull(), version: integer().notNull().default(0), dueAt: timestamp("due_at", { withTimezone: true }),
 }, (t) => [unique().on(t.stageId, t.assignmentKey, t.reviewerId), index("approval_slot_reviewer_status_idx").on(t.reviewerId, t.status), index("approval_slot_reviewer_status_due_id_idx").on(t.reviewerId, t.status, t.dueAt.asc().nullsLast(), t.id.asc())]);
@@ -106,6 +107,7 @@ export const idempotencyRecords = pgTable("idempotency_records", {
 
 export const approvalDecisions = pgTable("approval_decisions", {
     id: uuid().primaryKey(), slotId: uuid("slot_id").notNull().unique().references(() => approvalSlots.id),
+    actingForId: uuid("acting_for_id").references(() => users.id), delegationId: uuid("delegation_id").references((): AnyPgColumn => reviewerDelegations.id),
     actorId: uuid("actor_id").notNull().references(() => users.id), decision: text().$type<import("@workflow/contracts").DecisionRequest["decision"]>().notNull(),
     reason: text(), decidedAt: timestamp("decided_at", { withTimezone: true }).notNull(),
 }, (t) => [check("decision_type", sql`${t.decision} in ('APPROVE','REJECT','RETURN')`), check("rejection_reason", sql`${t.decision} not in ('REJECT','RETURN') OR length(btrim(${t.reason})) > 0 AND ${t.reason} IS NOT NULL`)]);
@@ -195,3 +197,25 @@ export const attachmentCleanupJobs = pgTable("attachment_cleanup_jobs", {
     index("attachment_cleanup_jobs_lease_idx").on(t.status, t.leaseExpiresAt),
     uniqueIndex("attachment_cleanup_jobs_storage_key_pending_uq").on(t.storageKey).where(sql`${t.status} IN ('PENDING', 'PROCESSING')`),
 ]);
+
+export const reviewerDelegations = pgTable("reviewer_delegations", {
+    id: uuid().primaryKey(), originalReviewerId: uuid("original_reviewer_id").notNull().references(() => users.id),
+    delegateUserId: uuid("delegate_user_id").notNull().references(() => users.id),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(), endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    taskIds: uuid("task_ids").array(), revokedAt: timestamp("revoked_at", { withTimezone: true }), version: integer().notNull().default(0),
+}, (t) => [check("delegation_interval", sql`${t.endsAt} > ${t.startsAt}`), check("delegation_no_self", sql`${t.originalReviewerId} <> ${t.delegateUserId}`), check("delegation_version", sql`${t.version} >= 0`), index("delegation_actor_interval_idx").on(t.delegateUserId, t.originalReviewerId, t.endsAt), index("delegation_owner_idx").on(t.originalReviewerId)]);
+export const assignmentEvents = pgTable("assignment_events", {
+    id: uuid().primaryKey(), slotId: uuid("slot_id").notNull().references(() => approvalSlots.id),
+    oldReviewerId: uuid("old_reviewer_id").notNull().references(() => users.id), newReviewerId: uuid("new_reviewer_id").notNull().references(() => users.id),
+    actorId: uuid("actor_id").notNull().references(() => users.id), reason: text().notNull(), version: integer().notNull(),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [unique().on(t.slotId, t.version), index("assignment_slot_actor_idx").on(t.slotId, t.oldReviewerId)]);
+export const assignmentIdempotencyRecords = pgTable("assignment_idempotency_records", {
+    actorId: uuid("actor_id").notNull().references(() => users.id), scope: text().notNull(), key: uuid().notNull(), bodyHash: text("body_hash").notNull(),
+    response: jsonb().$type<import("@workflow/contracts").ApprovalTask>().notNull(),
+}, (t) => [primaryKey({ columns: [t.actorId, t.scope, t.key] })]);
+export const bulkDecisionBatches = pgTable("bulk_decision_batches", {
+    actorId: uuid("actor_id").notNull().references(() => users.id), key: uuid().notNull(), bodyHash: text("body_hash").notNull(),
+    results: jsonb().$type<import("@workflow/contracts").BulkDecisionItem[]>().notNull().default([]),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.actorId, t.key] })]);
