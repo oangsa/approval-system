@@ -1,3 +1,5 @@
+import type { AssignmentService } from "../Applications/Assignments/AssignmentService";
+import { registerAssignmentRoutes } from "./Routes/AssignmentRoutes";
 import type { ConfigurationService } from "../Applications/Policies/ConfigurationService";
 import type { ReportingService } from "../Applications/Reporting/ReportingService";
 import type { DecisionService } from "../Applications/Approvals/DecisionService";
@@ -27,6 +29,7 @@ import { authRouteDescriptors, registerAuthRoutes } from "./Routes/AuthRoutes";
 
 export interface ICreateApplicationOptions
 {
+    assignments?: AssignmentService;
     comments?: CommentService;
     attachments?: AttachmentService;
     attachmentStorage?: IPrivateObjectStorage;
@@ -71,6 +74,7 @@ export function createApplication(
                         const allowedReporting = Boolean(reporting && (method === "GET" && path === "/api/v1/dashboard" || method === "POST" && path === "/api/v1/reports/requests/search"));
                         const allowedConfiguration = Boolean(configuration && /^(?:POST|PATCH)$/.test(method ?? "") && /^\/api\/v1\/(?:admin\/(?:approval-policies|reviewer-assignments|budget-policies)(?:\/|$)|reviewers\/eligible\/search$|departments\/search$)/.test(path));
                         const allowedDecision = Boolean(decisions && (method === "POST" && /^\/api\/v1\/approval-tasks\/[^/]+\/decisions$/.test(path) || method === "GET" && /^\/api\/v1\/requests\/[^/]+\/timeline$/.test(path)));
+                        const allowedAssignment = Boolean(options?.assignments && method === "POST" && (path === "/api/v1/admin/approval-tasks/search" || /^\/api\/v1\/delegations(?:$|\/search$|\/eligible-reviewers\/search$|\/[^/]+\/revoke$)/.test(path) || /^\/api\/v1\/approval-tasks\/[^/]+\/reassign$/.test(path)));
                         const allowedAuth = authRouteDescriptors.some((route) => route.path === path && route.method === method);
                         const allowedRequest = Boolean(requests && /^(?:GET|POST|PATCH)$/.test(method ?? "") && /^\/api\/v1\/(?:requests|request-types)(?:\/|$)/.test(path));
                         const allowedRequestType = Boolean(requestTypes && /^(?:POST|PATCH)$/.test(method ?? "") && /^\/api\/v1\/admin\/request-types(?:\/|$)/.test(path));
@@ -86,7 +90,8 @@ export function createApplication(
                         );
 
                         if (
-                            !allowedReporting
+                            !allowedAssignment
+                            && !allowedReporting
                             && !allowedConfiguration
                             && !allowedDecision
                             && !allowedAuth
@@ -151,6 +156,7 @@ export function createApplication(
     if (identity && configuration) registerConfigurationRoutes(app, identity, configuration);
     if (identity && requestTypes) registerRequestTypeRoutes(app, identity, requestTypes);
     if (identity && approvalTasks) registerApprovalTaskRoutes(app, identity, approvalTasks);
+    if (identity && options?.assignments) registerAssignmentRoutes(app, identity, options.assignments);
     if (identity && decisions) registerDecisionRoutes(app, identity, decisions);
     if (identity && reporting) registerReportingRoutes(app, identity, reporting);
     return app;

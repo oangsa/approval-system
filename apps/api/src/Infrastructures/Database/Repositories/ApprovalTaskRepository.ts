@@ -1,3 +1,4 @@
+import { delegationAuthoritySql } from "./ReviewerAuthority";
 import { and, asc, count, eq, gt, ilike, isNotNull, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { approvalTaskSchema, type ApprovalTaskSearch } from "@workflow/contracts";
 import type { IActor } from "../../../Domains/Identity/Identity";
@@ -19,7 +20,7 @@ export class ApprovalTaskRepository implements IApprovalTaskRepository
     }
     private Scope(actorId: string): SQL[]
     {
-        return [eq(approvalSlots.reviewerId, actorId), ne(requests.requesterId, actorId), eq(requests.status, "PENDING"), eq(approvalCycles.isActive, true), eq(requests.currentCycleId, approvalCycles.id), eq(requests.submittedRevisionId, approvalCycles.revisionId), eq(approvalStages.status, "ACTIVE"), eq(approvalSlots.status, "ACTIONABLE")];
+        return [or(eq(approvalSlots.reviewerId, actorId), delegationAuthoritySql(actorId))!, ne(requests.requesterId, actorId), eq(requests.status, "PENDING"), eq(approvalCycles.isActive, true), eq(requests.currentCycleId, approvalCycles.id), eq(requests.submittedRevisionId, approvalCycles.revisionId), eq(approvalStages.status, "ACTIVE"), eq(approvalSlots.status, "ACTIONABLE")];
     }
     private Rows(where: SQL | undefined)
     {

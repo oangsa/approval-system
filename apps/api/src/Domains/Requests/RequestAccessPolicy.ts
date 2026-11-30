@@ -39,7 +39,7 @@ export interface IAttachmentRevisionContext
  * Converts a full RequestDetail projection into the minimal IRequestAccessContext
  * used by RequestAccessPolicy across detail, comment, and attachment endpoints.
  */
-export function ToRequestAccessContext(detail: RequestDetail, now?: Date): IRequestAccessContext
+export function ToRequestAccessContext(detail: RequestDetail, now?: Date, delegations: ReadonlyMap<string, IDelegationContext> = new Map()): IRequestAccessContext
 {
     return {
         requestId: detail.id,
@@ -50,6 +50,7 @@ export function ToRequestAccessContext(detail: RequestDetail, now?: Date): IRequ
         currentApprovers: detail.currentApprovers.map((slot) => ({
             reviewerId: slot.reviewer.id,
             status: slot.status,
+            delegation: delegations.get(slot.slotId),
         })),
         ...(now ? { now } : {}),
     };

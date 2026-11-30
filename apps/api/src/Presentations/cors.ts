@@ -44,7 +44,8 @@ export function preflight(request: Request, allowed: readonly string[]): Respons
         (!attachmentDownloadResource && !attachmentRequestResource && !commentRequestResource && requestResource)
         || adminRequestTypeResource
         || adminConfigurationResource
-        || decisionResource;
+        || decisionResource
+        || /^\/api\/v1\/approval-tasks\/[^/]+\/reassign$/.test(pathname);
 
     const allowedHeaders = ["authorization", "content-type", "x-request-id", ...(supportsIdempotency ? ["idempotency-key"] : [])];
     const method = request.headers.get("access-control-request-method")?.toUpperCase();

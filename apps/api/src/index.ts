@@ -1,3 +1,5 @@
+import { AssignmentService } from "./Applications/Assignments/AssignmentService";
+import { AssignmentUnitOfWork } from "./Infrastructures/Database/Repositories/AssignmentRepository";
 import { ConfigurationService } from "./Applications/Policies/ConfigurationService";
 import { ConfigurationUnitOfWork } from "./Infrastructures/Database/Repositories/ConfigurationRepository";
 import { ReportingService } from "./Applications/Reporting/ReportingService";
@@ -43,6 +45,7 @@ async function main(): Promise<void>
             new ReportingService(new ReportingUnitOfWork(database.connection)),
             new ConfigurationService(new ConfigurationUnitOfWork(database.connection)),
             {
+                assignments: new AssignmentService(new AssignmentUnitOfWork(database.connection)),
                 comments,
                 attachments,
                 attachmentStorage,

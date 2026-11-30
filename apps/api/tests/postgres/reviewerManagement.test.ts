@@ -1,0 +1,166 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, expect, test } from "vitest";
+import { and, eq } from "drizzle-orm";
+import { adminApprovalTaskSearchSchema, delegationCandidateSearchSchema, delegationSearchSchema, type CreateDelegation } from "@workflow/contracts";
+import { AssignmentService } from "../../src/Applications/Assignments/AssignmentService";
+import { ApprovalTaskService } from "../../src/Applications/Approvals/ApprovalTaskService";
+import { DecisionService } from "../../src/Applications/Approvals/DecisionService";
+import { CommentService } from "../../src/Applications/Requests/CommentService";
+import { AssignmentUnitOfWork } from "../../src/Infrastructures/Database/Repositories/AssignmentRepository";
+import { ApprovalTaskUnitOfWork } from "../../src/Infrastructures/Database/Repositories/ApprovalTaskRepository";
+import { DecisionUnitOfWork } from "../../src/Infrastructures/Database/Repositories/DecisionRepository";
+import { CommentUnitOfWork } from "../../src/Infrastructures/Database/Repositories/CommentRepository";
+import { approvalDecisions, approvalSlots, assignmentEvents, configurationAuditEvents, requests, reviewerDelegations, users, userRoles } from "../../src/Infrastructures/Database/schema";
+import { createTestDatabase } from "../helpers/testDatabase";
+import { managementFixture } from "../helpers/reviewerManagementFixture";
+const database = createTestDatabase(), observer = createTestDatabase();
+const db = database.connection;
+const assignments = new AssignmentService(new AssignmentUnitOfWork(db));
+const decisions = new DecisionService(new DecisionUnitOfWork(db));
+const independent = new DecisionService(new DecisionUnitOfWork(observer.connection));
+const queue = new ApprovalTaskService(new ApprovalTaskUnitOfWork(db));
+const comments = new CommentService(new CommentUnitOfWork(db));
+function grant(delegateUserId: string, taskIds?: string[]): CreateDelegation
+{
+    return { delegateUserId, startsAt: new Date(Date.now() - 60_000).toISOString(), endsAt: new Date(Date.now() + 3_600_000).toISOString(), scope: taskIds ? { taskIds } : {} };
+}
+afterAll(async () =>
+{
+ await database.Close(); await observer.Close();
+});
+
+test("RDB-PG-01 audited reassignment preserves slot/deadline, replay and stale/no-partial effects", async () =>
+{
+    const item = await managementFixture(db), request = await item.submit(), task = request.currentApprovers[0]!;
+    const before = (await db.select().from(approvalSlots).where(eq(approvalSlots.id, task.slotId)))[0]!;
+    const key = randomUUID(), body = { reviewerId: item.replacement.id, reason: "Cover absence", expectedVersion: before.version };
+    const result = await assignments.Reassign(item.admin.actor, task.slotId, body, key);
+    expect(result).toMatchObject({ id: task.slotId, slotId: task.slotId, version: before.version + 1, dueAt: before.dueAt?.toISOString() ?? null, assignedReviewer: { id: item.replacement.id } });
+    expect(await assignments.Reassign(item.admin.actor, task.slotId, body, key)).toEqual(result);
+    await expect(assignments.Reassign(item.admin.actor, task.slotId, { ...body, reason: "Different" }, key)).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
+    await expect(assignments.Reassign(item.admin.actor, task.slotId, { ...body, reviewerId: item.original.id }, randomUUID())).rejects.toMatchObject({ code: "APPROVAL_TASK_STALE" });
+    await expect(decisions.Decide(item.original.actor, task.slotId, { decision: "APPROVE", expectedVersion: 0 }, randomUUID())).rejects.toMatchObject({ code: "APPROVAL_TASK_STALE" });
+    const events = await db.select().from(assignmentEvents).where(eq(assignmentEvents.slotId, task.slotId));
+    expect(events).toHaveLength(1); expect(events[0]).toMatchObject({ oldReviewerId: item.original.id, newReviewerId: item.replacement.id, reason: body.reason, actorId: item.admin.id });
+    await expect(db.update(assignmentEvents).set({ reason: "Rewrite" }).where(eq(assignmentEvents.id, events[0]!.id))).rejects.toBeDefined();
+});
+test("RDB-PG-02 explicit/dynamic scope covers future assignments only when authorized", async () =>
+{
+    const item = await managementFixture(db), first = await item.submit(), firstSlot = first.currentApprovers[0]!.slotId;
+    const scoped = await assignments.Create(item.original.actor, grant(item.delegate.id, [firstSlot]));
+    const future = await item.submit(), futureSlot = future.currentApprovers[0]!.slotId;
+    await expect(queue.Read(item.delegate.actor, futureSlot)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect((await queue.Read(item.delegate.actor, firstSlot)).canCurrentUserDecide).toBe(true);
+    await assignments.Create(item.original.actor, grant(item.delegate.id));
+    expect((await queue.Read(item.delegate.actor, futureSlot)).canCurrentUserDecide).toBe(true);
+    expect((await item.service.Read(item.delegate.actor, future.id)).id).toBe(future.id);
+    expect((await item.service.Approvers(item.delegate.actor, future.id))).toHaveLength(1);
+    await assignments.Revoke(item.original.actor, scoped.id, scoped.version);
+    expect((await queue.Read(item.delegate.actor, firstSlot)).canCurrentUserDecide).toBe(true);
+    const list = await assignments.Search(item.original.actor, delegationSearchSchema.parse({}));
+    expect(list.items).toHaveLength(2); expect(list.items.some((row) => row.status === "REVOKED")).toBe(true);
+    expect((await assignments.Search(item.replacement.actor, delegationSearchSchema.parse({}))).items).toEqual([]);
+});
+test("RDB-PG-02 self/requester/disabled/foreign/inherited delegation scopes are rejected", async () =>
+{
+    const item = await managementFixture(db), request = await item.submit(), id = request.currentApprovers[0]!.slotId;
+    for (const body of [grant(item.original.id), grant(item.owner.id), grant(item.delegate.id, [randomUUID()])]) await expect(assignments.Create(item.original.actor, body)).rejects.toMatchObject({ code: "ASSIGNMENT_NOT_ELIGIBLE" });
+    await db.update(users).set({ isActive: false }).where(eq(users.id, item.delegate.id));
+    await expect(assignments.Create(item.original.actor, grant(item.delegate.id, [id]))).rejects.toMatchObject({ code: "ASSIGNMENT_NOT_ELIGIBLE" });
+    await db.update(users).set({ isActive: true }).where(eq(users.id, item.delegate.id));
+    await assignments.Create(item.original.actor, grant(item.delegate.id, [id]));
+    await expect(assignments.Create(item.delegate.actor, grant(item.replacement.id, [id]))).rejects.toMatchObject({ code: "ASSIGNMENT_NOT_ELIGIBLE" });
+    await expect(assignments.Create(item.original.actor, { ...grant(item.delegate.id), endsAt: new Date(Date.now() - 1000).toISOString(), startsAt: new Date(Date.now() - 2000).toISOString() })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+});
+test("RDB-CX-01 original/delegate contention shares exactly one vote and acting-for context", async () =>
+{
+    const item = await managementFixture(db), request = await item.submit(), id = request.currentApprovers[0]!.slotId;
+    const delegation = await assignments.Create(item.original.actor, grant(item.delegate.id, [id]));
+    const results = await Promise.allSettled([decisions.Decide(item.original.actor, id, { decision: "APPROVE", expectedVersion: 0 }, randomUUID()), independent.Decide(item.delegate.actor, id, { decision: "APPROVE", expectedVersion: 0 }, randomUUID())]);
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    expect(results.find((result) => result.status === "rejected")).toMatchObject({ reason: { code: "APPROVAL_TASK_STALE" } });
+    const votes = await db.select().from(approvalDecisions).where(eq(approvalDecisions.slotId, id));
+    expect(votes).toHaveLength(1);
+    expect(votes[0]!.actorId === item.delegate.id ? { actingForId: votes[0]!.actingForId, delegationId: votes[0]!.delegationId } : null).toEqual(votes[0]!.actorId === item.delegate.id ? { actingForId: item.original.id, delegationId: delegation.id } : null);
+});
+test("RDB-PG-02 delegate vote always retains original reviewer/delegation evidence", async () =>
+{
+    const item = await managementFixture(db), request = await item.submit(), id = request.currentApprovers[0]!.slotId;
+    const delegation = await assignments.Create(item.original.actor, grant(item.delegate.id));
+    const result = await decisions.Decide(item.delegate.actor, id, { decision: "APPROVE", expectedVersion: 0 }, randomUUID());
+    expect(result.decidedBy).toBe(item.delegate.id);
+    expect((await db.select().from(approvalDecisions).where(eq(approvalDecisions.slotId, id)))[0]).toMatchObject({ actorId: item.delegate.id, actingForId: item.original.id, delegationId: delegation.id });
+});
+test("RDB-CX-01 reassignment versus vote and WAITING activation serialize", async () =>
+{
+    for (const activation of [false, true])
+    {
+        const item = await managementFixture(db, { twoStage: activation }), request = await item.submit();
+        const target = request.currentApprovers.find((slot) => slot.stageNumber === (activation ? 2 : 1))!;
+        const first = request.currentApprovers.find((slot) => slot.stageNumber === 1)!;
+        const before = (await db.select().from(approvalSlots).where(eq(approvalSlots.id, target.slotId)))[0]!;
+        const outcomes = await Promise.allSettled([assignments.Reassign(item.admin.actor, target.slotId, { reviewerId: item.replacement.id, reason: "Concurrent correction", expectedVersion: 0 }, randomUUID()), independent.Decide(item.original.actor, first.slotId, { decision: "APPROVE", expectedVersion: 0 }, randomUUID())]);
+        expect(outcomes.filter((outcome) => outcome.status === "fulfilled").length).toBeGreaterThanOrEqual(1);
+        const after = (await db.select().from(approvalSlots).where(eq(approvalSlots.id, target.slotId)))[0]!;
+        expect(after.id).toBe(before.id); expect(after.dueAt).toEqual(before.dueAt);
+        if (after.reviewerId === item.replacement.id) await expect(independent.Decide(item.original.actor, target.slotId, { decision: "APPROVE", expectedVersion: 0 }, randomUUID())).rejects.toMatchObject({ code: "APPROVAL_TASK_STALE" });
+    }
+});
+test("RDB-API-01 routing minimal projection/default/WAITING and scoped eligible candidate search", async () =>
+{
+    const item = await managementFixture(db, { twoStage: true }), request = await item.submit();
+    const first = request.currentApprovers.find((row) => row.stageNumber === 1)!, future = request.currentApprovers.find((row) => row.stageNumber === 2)!;
+    await db.update(approvalSlots).set({ dueAt: new Date(Date.now() - 10_000) }).where(eq(approvalSlots.id, first.slotId));
+    const result = await assignments.AdminSearch(item.admin.actor, adminApprovalTaskSearchSchema.parse({ searchTerm: { name: "requestNumber", value: request.requestNumber } }));
+    expect(result.items).toHaveLength(1); expect(result.items[0]).toMatchObject({ id: first.slotId, overdue: true, status: "ACTIONABLE" });
+    expect(Object.keys(result.items[0]!).sort()).toEqual(["id", "requestId", "requestNumber", "stageNumber", "status", "assignedReviewer", "dueAt", "overdue", "version", "createdAt", "updatedAt"].sort());
+    const waiting = await assignments.AdminSearch(item.admin.actor, adminApprovalTaskSearchSchema.parse({ search: [{ name: "status", condition: "EQUAL", value: "WAITING" }], searchTerm: { name: "requestNumber", value: request.requestNumber } }));
+    expect(waiting.items).toHaveLength(1); expect(waiting.items[0]).toMatchObject({ id: future.slotId, overdue: false });
+    await expect(assignments.AdminSearch(item.original.actor, adminApprovalTaskSearchSchema.parse({}))).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(item.service.Read(item.admin.actor, request.id)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    const candidates = await assignments.Candidates(item.original.actor, delegationCandidateSearchSchema.parse({ scope: { taskIds: [first.slotId] }, searchTerm: { name: "displayName", value: item.delegate.displayName } }));
+    expect(candidates.items.some((row) => row.id === item.delegate.id)).toBe(true);
+    expect(candidates.items.some((row) => row.id === item.original.id || row.id === item.owner.id)).toBe(false);
+    expect(candidates.items.every((row) => Object.keys(row).length === 2)).toBe(true);
+    await expect(assignments.Candidates(item.admin.actor, delegationCandidateSearchSchema.parse({}))).rejects.toMatchObject({ code: "FORBIDDEN" });
+});
+test("RDB-PG-02 revocation owner/admin version and persisted eligibility changes", async () =>
+{
+    const item = await managementFixture(db), request = await item.submit(), slotId = request.currentApprovers[0]!.slotId;
+    const delegation = await assignments.Create(item.original.actor, grant(item.delegate.id, [slotId]));
+    await expect(assignments.Revoke(item.replacement.actor, delegation.id, 0)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(assignments.Revoke(item.original.actor, delegation.id, 9)).rejects.toMatchObject({ code: "APPROVAL_TASK_STALE" });
+    await db.delete(userRoles).where(and(eq(userRoles.userId, item.original.id), eq(userRoles.roleCode, "REVIEWER")));
+    await expect(comments.ListComments(item.delegate.actor, request.id, { pageNumber: 1, pageSize: 20 })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await db.insert(userRoles).values({ userId: item.original.id, roleCode: "REVIEWER" });
+    expect((await assignments.Revoke(item.admin.actor, delegation.id, 0)).status).toBe("REVOKED");
+    expect(await db.select().from(configurationAuditEvents).where(eq(configurationAuditEvents.resourceId, delegation.id))).toHaveLength(2);
+    expect((await db.select().from(reviewerDelegations).where(eq(reviewerDelegations.id, delegation.id)))[0]!.version).toBe(1);
+});
+
+
+test("RDB-CX-01 delegation expiry is rechecked after a workflow lock wait", async () =>
+{
+    const item = await managementFixture(db), request = await item.submit(), id = request.currentApprovers[0]!.slotId;
+    await assignments.Create(item.original.actor, { ...grant(item.delegate.id, [id]), endsAt: new Date(Date.now() + 500).toISOString() });
+    let signalLocked!: () => void, unlock!: () => void;
+    const locked = new Promise<void>((resolve) =>
+{
+ signalLocked = resolve;
+});
+    const release = new Promise<void>((resolve) =>
+{
+ unlock = resolve;
+});
+    const blocker = observer.connection.transaction(async (transaction) =>
+    {
+        await transaction.select().from(requests).where(eq(requests.id, request.id)).for("update");
+        signalLocked(); await release;
+    });
+    await locked;
+    const attempt = decisions.Decide(item.delegate.actor, id, { decision: "APPROVE", expectedVersion: 0 }, randomUUID()).then(() => null, (error: unknown) => error);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    unlock(); await blocker;
+    expect(await attempt).toMatchObject({ code: "NOT_FOUND" });
+    expect(await db.select().from(approvalDecisions).where(eq(approvalDecisions.slotId, id))).toHaveLength(0);
+});
