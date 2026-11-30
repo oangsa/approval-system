@@ -6,7 +6,7 @@
 **Product authority:** [`specifications.md`](./specifications.md), frozen product v1.0  
 **Reference style:** [`maintenance-tracking-system-api`](https://github.com/oangsa/maintenance-tracking-system-api) and its [frontend](https://github.com/oangsa/maintenance-tracking-system)  
 **Scope:** All 54 approved features, Sprints 1–3; excludes unrelated coursework  
-**Amendment:** API-UI-ADD-01, approved with `ui-specs.md` v1.0; adds only the minimal administrator-only approval-task search
+**Amendments:** API-UI-ADD-01 adds minimal administrator-only approval-task search. Owner-approved Issue #14 additive amendment (2026-11-30; feature contract v1.0.2) adds the bounded Reviewer delegation-candidate lookup and clarifies dynamic delegation scope; frozen v1.0.1 baseline otherwise remains unchanged.
 
 > **Authority and separation.** The product specification defines _what_ is required, this document defines the HTTP/data/security contract, and `ui-specs.md` will define user-facing routes and interactions. If any API interpretation conflicts with a frozen product requirement, the product requirement wins and this document requires an explicit revision. `shall`/`must` indicate binding API behavior. A value marked **[IMPLEMENTATION DEFAULT — NOT FROZEN]** may be changed through a recorded technical decision if the agreed behavior remains satisfied. The backend is Elysia on Node.js 24 through `@elysia/node` using OOP/Clean Architecture, PostgreSQL + Drizzle, and shared Zod contracts in `packages/contracts`.
 
@@ -1195,3 +1195,7 @@ For NEW REJECT requests on POST /api/v1/approval-tasks/:id/decisions, require 10
 Approval evidence: [record](../labs/lab-07/approval-record.md). Original sections remain historical baseline wording where superseded above; no unrelated behavior is changed.
 
 API implementation details for issue #11 are defined in [the feature API contract](../features/reporting-dashboard-timeline/api-contract.md); actual working-tree results and review status are recorded in [verification](../features/reporting-dashboard-timeline/verification.md).
+
+## Issue #14 owner-approved additive delegation lookup and scope clarification — 2026-11-30
+
+Owner approved POST /api/v1/delegations/eligible-reviewers/search for active eligible Reviewers, returning only paged {id,displayName} candidates from their own eligible delegation scope. Existing Admin lookup stays Admin-only. Omitted scope.taskIds covers eligible current and future original-reviewer assignments during the UTC interval; explicit task IDs remain bounded. DTO scope.taskIds=[] denotes dynamic scope. See [versioned contract](../features/reviewer-reassignment-delegation-bulk/contracts.md), [SDS](../features/reviewer-reassignment-delegation-bulk/sds.md) and [STS](../features/reviewer-reassignment-delegation-bulk/sts.md). This explicit additive permission amendment does not change the other frozen endpoint contracts or feature ownership.

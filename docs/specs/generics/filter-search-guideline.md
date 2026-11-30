@@ -105,7 +105,7 @@ Resource boundaries:
 - Review queue uses the caller's current/delegated task scope and permitted actionable/overdue attributes. Historical reviewer involvement never grants full current request discovery.
 - Admin escalation uses the exact API §6.5.1 allowlist: `status`, `overdue`, `stageNumber`, `assignedReviewerId`, `dueAt`, `requestNumber`, each with its specified operators. Text search is requestNumber only. Sort is `dueAt`, `updatedAt`, `createdAt` or `requestNumber` plus server UUID tie. No title/body search, request content or blanket admin read bypass.
 - With no explicit escalation filter, use overdue ACTIONABLE slots in active PENDING cycles, earliest due first. Explicit WAITING filters may show future slots; WAITING is never overdue. For ACTIONABLE, overdue uses non-null dueAt and server `now >= dueAt`. Keep active-PENDING scope even with explicit filters.
-- Users/departments/admin configuration searches retain their admin-only audiences. Notifications are own-inbox only. [Lookup guidance](./lookup-table-guideline.md#5-approved-endpoint-fit-and-unresolved-gaps) records the reviewer-delegation candidate gap; do not solve it by widening admin search permissions.
+- Users/departments/admin configuration searches retain their admin-only audiences. Notifications are own-inbox only. [Lookup guidance](./lookup-table-guideline.md#5-approved-endpoint-fit-and-unresolved-gaps) records the owner-approved bounded reviewer-delegation candidate contract in Issue #14; admin search permissions remain unchanged.
 - Report JSON and PDF use the same authorized filter schema and visibility logic. Do not export just the currently loaded page or introduce CSV, `isDownload` or unbounded normal search.
 
 ## 5. Backend fit and Global QueryBuilder guidance
@@ -163,7 +163,7 @@ Safety and correctness requirements for a future implementation:
 | UI/browser          | Debounce/page reset, Apply/Cancel/reset/chips, URL/back-forward, stale responses, missing header/error versus empty, keyboard sort, table/card parity, locale/theme and account switch; `UI-16`, `UI-AC-07`, `09`–`12`, `17`, `19`–`20` |
 | Reports/lookups     | JSON/PDF same filters and visibility, no page-only export; candidate permissions and mutation-time eligibility; `FT-050` and [lookup acceptance](./lookup-table-guideline.md#6-backend-requirements-and-planned-acceptance)             |
 
-Consult the full [test plan](../test.md) and preserve [traceability](../traceability.md). These are future checks, not executed results. Before implementation, finalize resource field matrices, typed null/value representation, text matching, pagination edge semantics and the unresolved delegation-candidate API. Any new endpoint, permission or multi-value filter behavior requires coordinated approved API/UI/test revisions; do not change frozen contracts through a generic helper.
+Consult the full [test plan](../test.md) and preserve [traceability](../traceability.md). These are future checks, not executed results. Before implementation, finalize resource field matrices, typed null/value representation, text matching, pagination edge semantics and the owner-approved delegation-candidate API in Issue #14. Any new endpoint, permission or multi-value filter behavior requires coordinated approved API/UI/test revisions; do not change frozen contracts through a generic helper.
 
 ## 7. Reference source notes
 
