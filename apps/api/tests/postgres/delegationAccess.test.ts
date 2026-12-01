@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, expect, test } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { AssignmentService } from "../../src/Applications/Assignments/AssignmentService";
 import { DecisionService } from "../../src/Applications/Approvals/DecisionService";
 import { ApprovalTaskService } from "../../src/Applications/Approvals/ApprovalTaskService";
@@ -13,7 +13,7 @@ import { ApprovalTaskUnitOfWork } from "../../src/Infrastructures/Database/Repos
 import { AttachmentUnitOfWork } from "../../src/Infrastructures/Database/Repositories/AttachmentRepository";
 import { CommentUnitOfWork } from "../../src/Infrastructures/Database/Repositories/CommentRepository";
 import { DecisionUnitOfWork } from "../../src/Infrastructures/Database/Repositories/DecisionRepository";
-import { approvalSlots, reviewerDelegations } from "../../src/Infrastructures/Database/schema";
+import { approvalCycles, approvalStages, approvalDecisions, decisionIdempotencyRecords, requests, requestAuditEvents, requestOutboxEvents, approvalSlots, reviewerDelegations } from "../../src/Infrastructures/Database/schema";
 import { TokenProvider } from "../../src/Infrastructures/Security/TokenProvider";
 import { InMemoryPrivateObjectStorage } from "../../src/Infrastructures/Storage";
 import { createIdentityComposition } from "../../src/Presentations/composition";
@@ -73,6 +73,20 @@ test("DEL-PG-01 valid persisted grant authorizes both access paths and submitted
     const waiting = await item.service.Revisions(item.delegate.actor, item.request.id, { pageNumber: 1, pageSize: 20 });
     expect(waiting.items.length).toBeGreaterThan(0);
 });
+async function decisionState(item: Awaited<ReturnType<typeof fixture>>)
+{
+    const [request] = await db.select().from(requests).where(eq(requests.id, item.request.id));
+    return {
+        request,
+        cycles: await db.select().from(approvalCycles).where(eq(approvalCycles.requestId, item.request.id)),
+        stages: await db.select().from(approvalStages).where(eq(approvalStages.cycleId, request!.currentCycleId!)),
+        slot: await db.select().from(approvalSlots).where(eq(approvalSlots.id, item.slotId)),
+        votes: await db.select().from(approvalDecisions).where(eq(approvalDecisions.slotId, item.slotId)),
+        audit: await db.select().from(requestAuditEvents).where(eq(requestAuditEvents.requestId, item.request.id)),
+        outbox: await db.select().from(requestOutboxEvents).where(sql`${requestOutboxEvents.payload}->>'requestId' = ${item.request.id}`),
+        replies: await db.select().from(decisionIdempotencyRecords).where(eq(decisionIdempotencyRecords.scope, `POST /api/v1/approval-tasks/${item.slotId}/decisions`)),
+    };
+}
 for (const state of ["future", "expired", "revoked", "out-of-scope", "reassigned"] as const)
 {
     test(`DEL-PG-01 ${state} persisted delegation returns safe404 on comments/files/detail`, async () =>
@@ -90,6 +104,11 @@ for (const state of ["future", "expired", "revoked", "out-of-scope", "reassigned
             if (state === "revoked") await assignments.Revoke(item.original.actor, row.id, row.version);
             if (state === "reassigned") await assignments.Reassign(item.admin.actor, item.slotId, { reviewerId: item.replacement.id, expectedVersion: 0, reason: "Invalidate old grantor assignment" }, randomUUID());
         }
+        const before = await decisionState(item);
+        const denied = await item.send("POST", `/approval-tasks/${item.slotId}/decisions`, item.delegate.actor, { decision: "APPROVE", expectedVersion: 0 });
+        expect(denied.status).toBe(404);
+        expect(await denied.json()).toMatchObject({ code: "NOT_FOUND", statusCode: 404 });
+        expect(await decisionState(item)).toEqual(before);
         const responses = await item.operations();
         expect(responses.map((response) => response.status)).toEqual([404, 404, 404, 404, 404]);
         for (const response of responses) expect(await response.json()).toMatchObject({ code: "NOT_FOUND", statusCode: 404 });
@@ -156,4 +175,24 @@ test("DEL-PG-01 handled delegate retains only historical revision access after c
     expect(response.status).toBe(201);
     expect((await item.operations()).map((result) => result.status)).toEqual([404, 404, 404, 404, 404]);
     expect((await item.send("GET", `/requests/${item.request.id}/revisions/${item.request.submittedRevision!.id}`, item.delegate.actor)).status).toBe(200);
+});
+
+test("formal decision HTTP retains former-direct conflict and valid delegate authority", async () =>
+{
+    const item = await fixture();
+    await delegate(item);
+    await assignments.Reassign(item.admin.actor, item.slotId, { reviewerId: item.replacement.id, expectedVersion: 0, reason: "Synthetic reviewer coverage" }, randomUUID());
+    const before = await decisionState(item);
+    const stale = await item.send("POST", `/approval-tasks/${item.slotId}/decisions`, item.original.actor, { decision: "APPROVE", expectedVersion: 0 });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ code: "APPROVAL_TASK_STALE", statusCode: 409 });
+    expect(await decisionState(item)).toEqual(before);
+
+    const valid = await fixture();
+    const grant = await delegate(valid);
+    const accepted = await valid.send("POST", `/approval-tasks/${valid.slotId}/decisions`, valid.delegate.actor, { decision: "APPROVE", expectedVersion: 0 });
+    expect(accepted.status).toBe(201);
+    const votes = await db.select().from(approvalDecisions).where(eq(approvalDecisions.slotId, valid.slotId));
+    expect(votes).toHaveLength(1);
+    expect(votes[0]).toMatchObject({ actorId: valid.delegate.id, actingForId: valid.original.id, delegationId: grant.id });
 });
