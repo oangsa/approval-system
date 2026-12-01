@@ -1,8 +1,13 @@
 # Issue #14 verification evidence
 
-**Version:** 1.0.0 — local implementation verified 2026-11-30; independent review pending.
+**Version:** 1.1.0 — December 1 review follow-up; includes the owner-approved November 30 delegation idempotency amendment.
 
-Implemented O07/O08/O15 and the supporting Issue #13 persisted-delegation handoff on `feature/14-reviewer-reassignment-delegation-bulk`. Base commit: `44d7c39f30554ad9f6dd0fac9e9d98e1df229ff4`; verified source and tests are now committed through `bae78a4303b2a447c9e22c7aae118f1b1dc9898e`. The owner authorized scoped commits, feature-branch push and a PR to `sprint-3-staging`; publication status is recorded below. [Source manifest](source-manifest.sha256) identifies the exact changed source/configuration/migration/test files; verify with `sha256sum -c docs/features/reviewer-reassignment-delegation-bulk/source-manifest.sha256` from repository root. Existing assistance records were preserved. The owner-requested external reference removal in `docs/features/ui-refinement/spec.md` is separate documentation scope.
+The published baseline is c218c287d4ee45d4db6d575fd9a193cb7345254d. Its GitHub Verification run completed successfully. The December 1 review identified remaining B01/B05/B06/B07 test and documentation work and marked B02/B03/B04 resolved. Review acceptance and the historical D01 approval-record question remain open. Results below are dated historical runs unless explicitly identified as the December 1 local follow-up. [Baseline CI](https://github.com/oangsa/approval-system/actions/runs/46394243731) · [Published Issue #14 evidence](https://github.com/oangsa/approval-system/issues/14#issuecomment-7281396166) · [December 1 review](https://github.com/oangsa/approval-system/pull/98#pullrequestreview-6124526495)
+
+## Original November 30 local verification
+
+
+Implemented O07/O08/O15 and the supporting Issue #13 persisted-delegation handoff on `feature/14-reviewer-reassignment-delegation-bulk`. Base commit: `44d7c39f30554ad9f6dd0fac9e9d98e1df229ff4`; verified source and tests are now committed through `bae78a4303b2a447c9e22c7aae118f1b1dc9898e`. The owner authorized scoped commits, feature-branch push and a PR to `sprint-3-staging`; publication status is recorded below. [Original implementation manifest](source-manifest.sha256) records the original changed source/configuration/migration/test files. Later review commits supersede affected hashes, so this historical manifest does not verify the current tree. Existing assistance records were preserved. The owner-requested external reference removal in `docs/features/ui-refinement/spec.md` is separate documentation scope.
 
 ## Environment and actual results
 
@@ -127,3 +132,28 @@ The browser runs used fresh disposable PostgreSQL 19 data under /tmp/pr98-cors-d
 Browser setup recovery used an ignored temporary Playwright config with explicit repository working directories and executablePath. The Playwright CDN returned HTTP 403 and the installed Chromium wrapper pointed to a missing binary. The exact matching Chrome for Testing 148.0.7778.96 headless shell was downloaded from Google's official storage endpoint. Browser assertions, timeouts, retries, servers, origins and test selection remained the repository settings, with the first run selecting E2E-07 and the final run selecting the full Chromium suite.
 
 Fetched remote commit 0a4f769b7d1cd37c72f4a8e2eb17a56176eadc05 and local parent f45113941a86415d8b6539465bad9164f6f8973c have the identical tree 59bb56561612e7268a9b3c821a907e977201b9a7. PR #98 remained open on feature/14-reviewer-reassignment-delegation-bulk. CLI Git credentials remain unavailable and ancestry differs from connector-published history, so the local fix is prepared for parent publication after another remote-head/tree check. A new hosted CI result remains pending publication. B06 external evidence remains pending.
+
+
+## December 1 tests and repository documentation follow-up
+
+The owner authorized tests and repository documentation in response to the COMMENTED review submitted by @kittipichcha at 2026-12-01 03:14:05 UTC. B02/B03/B04 are resolved in that review. B01/B05/B06/B07 are addressed locally by the following evidence, with acceptance awaiting review.
+
+- B01 formal decisions now have synthetic real-PostgreSQL HTTP regressions for future, expired, revoked, out-of-scope and reassigned delegation states. Denials require 404 NOT_FOUND and exact preservation of request/cycle/stage/slot, votes, audit, outbox and decision replies. A former direct reviewer requires 409 APPROVAL_TASK_STALE with unchanged state. A currently valid delegate receives 201 and exactly one actor/acting-for/delegation-attributed vote.
+- B05 actual independent-connection races enumerate valid assignment/vote outcomes. Future-stage correction requires stage-one decision success and activation, even when the correction loses the version race. Assertions cover slot identities/count, reviewer, task/request versions, original deadline, stage state/activation, votes, assignment evidence and exact decision/transition audit/outbox counts. The direct/delegate vote race also verifies final state, winning actor context and audit cardinality. Both sequential activation order tests remain.
+- B07 uses the real Drizzle migrator in a newly generated isolated database on the disposable test cluster. It installs through 0017, populates entirely synthetic workflow data including approved/actionable/waiting slots, then applies 0018/0019. It compares preserved legacy workflow/users/items/decisions/audit/outbox, null legacy acting-for context and exact timestamp backfill as UTC instants. Controlled division-by-zero failures occur only in temporary migration copies, require SQLSTATE 22012, and prove transaction rollback, unchanged journal/state and successful retry. Repeated completed migration is a no-op. Existing runtime-grants and migrator-ownership scripts are applied with isolated role/database names, checking intended column/table/schema privileges and ownership.
+- B06 repository verification, SDS, STS and definition-of-done now identify the approved delegation retry amendment, current published baseline and remaining review gates. The existing Issue #14 evidence is linked above. External issue records, PR description and historical D01 approval records were not changed.
+
+Actual local checks on this follow-up all passed
+- npm run typecheck and npm run lint.
+- npm test — 83 files, 690 tests.
+- npm run build --workspace @workflow/api.
+- Three affected PostgreSQL suites — 28 tests, no skips.
+- Full npm run test:integration with RUN_BUILT_HTTP_SMOKE=1 — 24 files, 275 tests, no skips.
+
+The disposable clusters used PostgreSQL 17.7 on loopback. The final full run used 127.0.0.1:35702/workflow_test with the CI fixture role workflow_test, fresh migrations and synthetic seed, NODE_ENV=test and the repository target guard. DATABASE_URL and PGPORT were removed from the invoking environment. The populated legacy test creates separate random-named databases, connections and roles only on that guarded cluster, then removes them and its temporary migration folder.
+
+Diagnostic history is retained. Initial legacy-fixture runs exposed JSON parameter binding and timestamp representation differences in the test harness; the fixture now binds JSON text as JSONB and compares UTC instants. The first broader run passed 274/275 but the existing migratorOwnership fixture expected cluster role workflow_test while the initial local cluster used agent. A new cluster initialized with the CI role passed 275/275. No tests were weakened or skipped, and no production behavior defect was identified by the completed runs.
+
+Verified remote base c218c287d4ee45d4db6d575fd9a193cb7345254d and local parent ef6c9f8f495365614a2f78b143f2dd0c7563084c have identical tree a9adc630e8cf00a018e5cdc23eb94f433e369e42. CLI Git authentication remains unavailable and publication history differs, so local commits and a patch are prepared for parent publication after a fresh head/tree check.
+
+New hosted CI, independent acceptance and a new browser run were not verified for this tests/documentation-only follow-up. The successful hosted baseline remains c218c28. The historical D01 approval-record question remains an external decision.

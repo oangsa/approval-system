@@ -1,8 +1,8 @@
 # Issue #14 — Reviewer reassignment, delegation and bulk approval
 
-**Version:** 1.0.0 — Issue #14 implementation record; API additive amendment v1.0.2.
+**Version:** 1.1.0 — December 1 review follow-up; includes the owner-approved November 30 delegation idempotency amendment.
 
-Status: approved implementation plan; verification pending. Owner @oangsa; independent reviewer @kittipichcha. Features O07/O08/O15, FR/AC-044/045/049. Existing Node.js 24/npm/React Router SSR/Elysia/Drizzle architecture applies.
+Status: implemented; baseline c218c28 passed hosted Verification. The December 1 review requests additional tests and documentation, and acceptance remains pending. Owner @oangsa; independent reviewer @kittipichcha. Features O07/O08/O15, FR/AC-044/045/049. Existing Node.js 24/npm/React Router SSR/Elysia/Drizzle architecture applies.
 
 ## Boundaries
 
@@ -12,7 +12,7 @@ Reuse DecisionService, RequestAccessPolicy and existing comments/private attachm
 
 CurrentActor locks authoritative account/role state. Workflow mutations use request, cycle, ordered stages, ordered slots locks, then delegation rows. Reassignment and decisions share this ordering. Delegation revocation locks its own row; authority reads hold FOR SHARE on matching delegation records until their transaction completes. Bounds are evaluated after any lock waits using current application time, startsAt <= now < endsAt. No expiry snapshot from client.
 
-Reassignment changes the existing slot reviewer/version and assignment timestamps, retains dueAt, records old/new reviewer/reason/actor/cycle/revision in append-only assignment/audit records and stores accepted idempotency response in the same transaction. Replacing the grantor invalidates delegation authority immediately. Former assignees with stale observed task versions receive APPROVAL_TASK_STALE on decision attempts; unrelated actors receive NOT_FOUND.
+Reassignment changes the existing slot reviewer/version and assignment timestamps, retains dueAt, records old/new reviewer/reason/actor/cycle/revision in append-only assignment/audit records and stores accepted idempotency response in the same transaction. Replacing the grantor invalidates delegation authority immediately. Persisted assignment history establishes former direct-reviewer authority for APPROVAL_TASK_STALE. Historical grant existence alone cannot establish former delegate eligibility; absent current authority and proven former direct assignment, decisions return NOT_FOUND.
 
 Delegations store original reviewer, delegate, UTC interval, optional explicit slot IDs, revocation/version and audit evidence. Multiple grants are evaluated by actor and slot; one invalid grant does not mask another valid entitlement. Explicit scopes must contain distinct nonempty eligible own slots. Owner decision 2026-11-30: omitted taskIds means all otherwise eligible current and future original-reviewer assignments during the interval. Empty taskIds in the DTO represents this dynamic scope; explicitly empty create arrays are invalid. Future assignments never bypass requester/self/disabled/grantor restrictions. Original reviewer retains authority. Delegation creates no slot and never permits delegated onward grants.
 
@@ -29,3 +29,12 @@ Feature branch feature/14-reviewer-reassignment-delegation-bulk targets sprint-3
 ## B03 durable creation response
 
 The existing assignment_idempotency_records table stores delegation responses under the POST /api/v1/delegations scope, distinct from slot-ID reassignment scopes. Its actor/scope/key primary key, immutable-history trigger and JSONB response already support the new response variant, so no database migration is required. A transaction advisory lock serializes the identity before reading a reply or validating a new grant. Creation writes the grant, configuration audit and accepted response in the same transaction. Replay parses the stored DelegationDTO after current Reviewer authorization and before mutable eligibility/time checks.
+
+
+## December 1 verification boundary
+
+Synthetic PostgreSQL HTTP tests cover formal decision allow/deny behavior and unchanged workflow state after denied requests. Actual independent-connection races enumerate valid assignment/vote outcomes and require successful first-stage activation, correct versions/deadlines and exact audit/outbox cardinality. Populated legacy migration tests run in a new generated database using the real migrator and copies of the existing 0018/0019 SQL. They verify data preservation, timestamp backfill, transactional failure rollback/retry and the existing runtime/migrator grant scripts.
+
+The owner-approved B03 amendment requires a UUID Idempotency-Key on delegation creation. Existing body and 201 DelegationDTO remain the contracts. Actor/operation/key serialization, semantic body hashing and atomic grant/audit/accepted-response persistence apply. The browser creation path has an exact POST preflight allowance under the existing trusted-origin policy.
+
+Baseline hosted CI is attributable only to c218c28. Follow-up results and remaining external gates are dated in [verification](verification.md). The historical D01 approval-record question remains unresolved. No retrospective approval is inferred.

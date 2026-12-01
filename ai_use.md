@@ -1558,3 +1558,9 @@ reflection/output: Applied the owner's approval of the B03 delegation-creation U
 @oangsa
 prompt: Ci failed หาทางแก้สิ
 reflection/output: Corrected the missing required Idempotency-Key browser preflight allowance for POST /api/v1/delegations. Kept the allowance scoped to the exact creation path and method and the existing trusted-origin allowlist. Added normal preflight regression coverage, verified the user-facing creation workflow with local Chromium and disposable PostgreSQL, and recorded actual verification and publication limitations in the versioned feature verification document.
+
+## Issue #14 assistance
+
+@oangsa
+prompt: สั่งแก้เลย แค่ push พอ merge ค่อยรอ approved
+reflection/output: Addressed the authorized December 1 PR #98 review through tests and repository documentation. Added synthetic real-PostgreSQL HTTP formal-decision allow/deny checks with no denied-state changes, strengthened actual concurrent reviewer outcomes and final-state/audit assertions, and added isolated populated legacy migration preservation/backfill/rollback/retry/permission verification. Synchronized repository verification, SDS, STS and definition-of-done with the approved idempotency amendment and existing published baseline evidence. External issue/PR records and the historical D01 approval record remain unchanged. Actual test outcomes and publication limitations are recorded in the dated verification section.
