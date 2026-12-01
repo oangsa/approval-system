@@ -82,12 +82,26 @@ test("RDB-CX-01 original/delegate contention shares exactly one vote and acting-
 {
     const item = await managementFixture(db), request = await item.submit(), id = request.currentApprovers[0]!.slotId;
     const delegation = await assignments.Create(item.original.actor, grant(item.delegate.id, [id]), randomUUID());
+    const [before] = await db.select().from(approvalSlots).where(eq(approvalSlots.id, id));
+    const [beforeRequest] = await db.select().from(requests).where(eq(requests.id, request.id));
     const results = await Promise.allSettled([decisions.Decide(item.original.actor, id, { decision: "APPROVE", expectedVersion: 0 }, randomUUID()), independent.Decide(item.delegate.actor, id, { decision: "APPROVE", expectedVersion: 0 }, randomUUID())]);
     expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
     expect(results.find((result) => result.status === "rejected")).toMatchObject({ reason: { code: "APPROVAL_TASK_STALE" } });
     const votes = await db.select().from(approvalDecisions).where(eq(approvalDecisions.slotId, id));
     expect(votes).toHaveLength(1);
-    expect(votes[0]!.actorId === item.delegate.id ? { actingForId: votes[0]!.actingForId, delegationId: votes[0]!.delegationId } : null).toEqual(votes[0]!.actorId === item.delegate.id ? { actingForId: item.original.id, delegationId: delegation.id } : null);
+    const delegated = results[1]!.status === "fulfilled";
+    expect(votes[0]).toMatchObject({ actorId: delegated ? item.delegate.id : item.original.id, actingForId: delegated ? item.original.id : null, delegationId: delegated ? delegation.id : null });
+    const [after] = await db.select().from(approvalSlots).where(eq(approvalSlots.id, id));
+    expect(after).toMatchObject({ status: "APPROVED", version: before!.version + 1, reviewerId: item.original.id, dueAt: before!.dueAt });
+    expect((await db.select().from(requests).where(eq(requests.id, request.id)))[0]).toMatchObject({ status: "APPROVED", version: beforeRequest!.version + 1 });
+    expect(await db.select().from(approvalSlots).where(eq(approvalSlots.stageId, before!.stageId))).toHaveLength(1);
+    expect(await db.select().from(assignmentEvents).where(eq(assignmentEvents.slotId, id))).toHaveLength(0);
+    const audit = await db.select().from(requestAuditEvents).where(eq(requestAuditEvents.requestId, request.id));
+    expect(audit.filter((event) => event.eventType === "DECISION_APPROVE")).toHaveLength(1);
+    expect(audit.filter((event) => event.eventType === "REQUEST_APPROVED")).toHaveLength(1);
+    const outbox = await db.select().from(requestOutboxEvents).where(sql`${requestOutboxEvents.payload}->>'requestId' = ${request.id}`);
+    expect(outbox.filter((event) => event.eventType === "DECISION_APPROVE")).toHaveLength(1);
+    expect(outbox.filter((event) => event.eventType === "APPROVAL_STAGE_ACTIVATED")).toHaveLength(0);
 });
 test("RDB-PG-02 delegate vote always retains original reviewer/delegation evidence", async () =>
 {
@@ -97,20 +111,65 @@ test("RDB-PG-02 delegate vote always retains original reviewer/delegation eviden
     expect(result.decidedBy).toBe(item.delegate.id);
     expect((await db.select().from(approvalDecisions).where(eq(approvalDecisions.slotId, id)))[0]).toMatchObject({ actorId: item.delegate.id, actingForId: item.original.id, delegationId: delegation.id });
 });
-test("RDB-CX-01 reassignment versus vote and WAITING activation serialize", async () =>
+test.each([false, true])("RDB-CX-01 actual reassignment/vote race, activation=%s", async (activation) =>
 {
-    for (const activation of [false, true])
+    const item = await managementFixture(db, { twoStage: activation }), request = await item.submit();
+    const target = request.currentApprovers.find((slot) => slot.stageNumber === (activation ? 2 : 1))!;
+    const first = request.currentApprovers.find((slot) => slot.stageNumber === 1)!;
+    const [before] = await db.select().from(approvalSlots).where(eq(approvalSlots.id, target.slotId));
+    const [beforeRequest] = await db.select().from(requests).where(eq(requests.id, request.id));
+    const outcomes = await Promise.allSettled([
+        assignments.Reassign(item.admin.actor, target.slotId, { reviewerId: item.replacement.id, reason: "Concurrent correction", expectedVersion: 0 }, randomUUID()),
+        independent.Decide(item.original.actor, first.slotId, { decision: "APPROVE", expectedVersion: 0 }, randomUUID()),
+    ]);
+    const [assignment, vote] = outcomes;
+    const assigned = assignment!.status === "fulfilled";
+    const voted = vote!.status === "fulfilled";
+    if (activation)
     {
-        const item = await managementFixture(db, { twoStage: activation }), request = await item.submit();
-        const target = request.currentApprovers.find((slot) => slot.stageNumber === (activation ? 2 : 1))!;
-        const first = request.currentApprovers.find((slot) => slot.stageNumber === 1)!;
-        const before = (await db.select().from(approvalSlots).where(eq(approvalSlots.id, target.slotId)))[0]!;
-        const outcomes = await Promise.allSettled([assignments.Reassign(item.admin.actor, target.slotId, { reviewerId: item.replacement.id, reason: "Concurrent correction", expectedVersion: 0 }, randomUUID()), independent.Decide(item.original.actor, first.slotId, { decision: "APPROVE", expectedVersion: 0 }, randomUUID())]);
-        expect(outcomes.filter((outcome) => outcome.status === "fulfilled").length).toBeGreaterThanOrEqual(1);
-        const after = (await db.select().from(approvalSlots).where(eq(approvalSlots.id, target.slotId)))[0]!;
-        expect(after.id).toBe(before.id); expect(after.dueAt).toEqual(before.dueAt);
-        if (after.reviewerId === item.replacement.id) await expect(independent.Decide(item.original.actor, target.slotId, { decision: "APPROVE", expectedVersion: 0 }, randomUUID())).rejects.toMatchObject({ code: "APPROVAL_TASK_STALE" });
+        // Stage-one completion always succeeds. Activation increments the target version,
+        // so the correction either precedes it or returns the documented stale conflict.
+        expect(vote!.status).toBe("fulfilled");
+        if (!assigned) expect(assignment).toMatchObject({ reason: { code: "APPROVAL_TASK_STALE" } });
     }
+    else
+    {
+        expect([assigned, voted].filter(Boolean)).toHaveLength(1);
+        expect(assigned ? vote : assignment).toMatchObject({ status: "rejected", reason: { code: "APPROVAL_TASK_STALE" } });
+    }
+    const [after] = await db.select().from(approvalSlots).where(eq(approvalSlots.id, target.slotId));
+    expect(after).toMatchObject({
+        id: before!.id, stageId: before!.stageId, assignmentKey: before!.assignmentKey,
+        reviewerId: assigned ? item.replacement.id : item.original.id,
+        version: activation ? (assigned ? 2 : 1) : 1,
+        status: activation || assigned ? "ACTIONABLE" : "APPROVED",
+        dueAt: before!.dueAt,
+    });
+    const [afterRequest] = await db.select().from(requests).where(eq(requests.id, request.id));
+    expect(afterRequest).toMatchObject({ status: activation || assigned ? "PENDING" : "APPROVED", version: beforeRequest!.version + (voted ? 1 : 0) });
+    const stages = await db.select().from(approvalStages).where(eq(approvalStages.cycleId, beforeRequest!.currentCycleId!)).orderBy(approvalStages.stageNumber);
+    expect(stages.map((stage) => stage.status)).toEqual(activation ? ["COMPLETED", "ACTIVE"] : [assigned ? "ACTIVE" : "COMPLETED"]);
+    const slots = await db.select().from(approvalSlots).where(sql`${approvalSlots.stageId} in (select id from approval_stages where cycle_id = ${beforeRequest!.currentCycleId})`);
+    expect(slots.map((slot) => slot.id).sort()).toEqual([...new Set([first.slotId, target.slotId])].sort());
+    if (activation)
+    {
+        expect(slots.find((slot) => slot.id === first.slotId)).toMatchObject({ status: "APPROVED", version: 1, reviewerId: item.original.id });
+        expect(stages[1]!.activatedAt).not.toBeNull();
+    }
+    const votes = await db.select().from(approvalDecisions).where(eq(approvalDecisions.slotId, first.slotId));
+    expect(votes).toHaveLength(voted ? 1 : 0);
+    if (voted) expect(votes[0]).toMatchObject({ actorId: item.original.id, actingForId: null, delegationId: null });
+    if (activation) expect(await db.select().from(approvalDecisions).where(eq(approvalDecisions.slotId, target.slotId))).toHaveLength(0);
+    const events = await db.select().from(assignmentEvents).where(eq(assignmentEvents.slotId, target.slotId));
+    expect(events).toHaveLength(assigned ? 1 : 0);
+    if (assigned) expect(events[0]).toMatchObject({ oldReviewerId: item.original.id, newReviewerId: item.replacement.id, version: 1, actorId: item.admin.id });
+    const audit = await db.select().from(requestAuditEvents).where(eq(requestAuditEvents.requestId, request.id));
+    expect(audit.filter((event) => event.eventType === "REVIEWER_REASSIGNED")).toHaveLength(assigned ? 1 : 0);
+    expect(audit.filter((event) => event.eventType === "DECISION_APPROVE")).toHaveLength(voted ? 1 : 0);
+    expect(audit.filter((event) => event.eventType === "REQUEST_APPROVED")).toHaveLength(!activation && voted ? 1 : 0);
+    const outbox = await db.select().from(requestOutboxEvents).where(sql`${requestOutboxEvents.payload}->>'requestId' = ${request.id}`);
+    expect(outbox.filter((event) => event.eventType === "APPROVAL_STAGE_ACTIVATED")).toHaveLength(activation ? 1 : 0);
+    expect(outbox.filter((event) => event.eventType === "DECISION_APPROVE")).toHaveLength(voted ? 1 : 0);
 });
 test.each(["reassignment first", "activation first"])("second stage activation: %s", async (order) =>
 {
