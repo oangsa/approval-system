@@ -352,6 +352,20 @@ test("B02 concurrent department renames accept one winner with one version and a
     const audits = await database.connection.select().from(configurationAuditEvents).where(eq(configurationAuditEvents.action, "DEPARTMENT_CHANGED"));
     expect(audits.filter((audit) => targets.some((target) => target!.id === audit.resourceId))).toHaveLength(1);
 });
+test("B03 user resource reads require Admin while auth/me and current-department reads remain permitted", async () =>
+{
+    const item = await register(), token = await login(item.email);
+    const resource = (path: string, access = token) => app.handle(new Request("http://localhost/api/v1" + path, { headers: { Authorization: "Bearer " + access } }));
+    expect((await resource(`/users/${item.user.id}`)).status).toBe(403);
+    expect((await resource(`/users/${firstAdmin.id}`)).status).toBe(403);
+    expect((await resource("/auth/me")).status).toBe(200);
+    expect((await adminResource("GET", `/users/${item.user.id}`)).status).toBe(200);
+    const department = await accounts.CreateDepartment(firstAdmin.actor, { code: randomUUID(), name: `Synthetic member department ${randomUUID()}` });
+    await accounts.ChangeUser(firstAdmin.actor, item.user.id, "department", { departmentId: department!.id, expectedVersion: 0 });
+    const assigned = await login(item.email);
+    expect((await resource(`/departments/${department!.id}`, assigned)).status).toBe(200);
+    expect((await resource(`/users/${item.user.id}`, assigned)).status).toBe(403);
+});
 test("UM-CX-01 concurrent self-demotions preserve one active administrator", async () =>
 {
     const outcomes = await Promise.allSettled([

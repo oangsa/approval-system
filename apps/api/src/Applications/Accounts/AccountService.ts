@@ -139,8 +139,7 @@ export class AccountService
         return this.unit.Run(async (repository) =>
         {
             await repository.Serialize();
-            const current = await repository.CurrentActor(actor);
-            if (current.account.id !== id && !current.roles.includes("ADMINISTRATOR")) throw new AccountError("NOT_FOUND");
+            await this.Admin(repository, actor);
             return this.User(repository, id);
         });
     }
