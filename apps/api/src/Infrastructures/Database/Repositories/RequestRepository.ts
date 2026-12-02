@@ -1,3 +1,5 @@
+import { ToRequestAccessContext } from "../../../Domains/Requests/RequestAccessPolicy";
+import { readSlotDelegations } from "./ReviewerAuthority";
 import { randomUUID } from "node:crypto";
 import { and, asc, count, desc, eq, isNull, ilike, inArray, or, sql } from "drizzle-orm";
 import { itemTotal, requestDetailSchema, requestSummarySchema, type CreateRequest, type RequestRevision, type RequestTypeSearch, type RequestSearchQuery } from "@workflow/contracts";
@@ -14,6 +16,11 @@ export class RequestRepository implements IRequestRepository
 {
     constructor(private readonly db: Transaction)
     {
+    }
+    public async AccessContext(detail: import("@workflow/contracts").RequestDetail, actorId: string)
+    {
+        const grants = await readSlotDelegations(this.db, actorId, detail.currentApprovers.map((slot) => ({ id: slot.slotId, reviewerId: slot.reviewer.id })));
+        return ToRequestAccessContext(detail, new Date(), grants);
     }
     public async CurrentActor(actor: IActor): Promise<IActor>
     {

@@ -1391,3 +1391,176 @@ reflection/output: Organized the verified PR #97 B06, B07, and N01-N03 remediati
 @kittipichcha
 prompt: Could you fix according to this PR #97 — Merge Readiness Review (Reviewed commit: 7815e90; B01 persisted delegation deferral, B08 ambiguous upload classification, D02 conservative reconciliation identity, N01-N03 PR/filename/issue sync, ATT-UI-LC-10..14). You are an orchestrator agent so please spawn implement agent and review it at the end
 reflection/output: Orchestrated PR #97 B08, D02, and N02 remediation on `feature/13-sprint-3-full-stack-comments-private-attachments` by delegating implementation to an `implement` subagent (`flash`) and running an independent read-only `review-pr` subagent (`pro`) pass (verdict: PASS, 0 blocking findings). Updated `apps/web/app/api/requests.ts` (`uploadAttachment` classifies malformed `2xx` and `5xx`/`408` responses as `ambiguousCommit: true` while keeping definite `4xx` rejections retryable), `apps/web/app/modules/requests/WorkingAttachmentsUploader.tsx` (conservative `UNKNOWN` reconciliation that always refreshes the authoritative server list, never auto-confirms solely by filename+size, retains `Verify status`/`Dismiss` without `Retry`, and normalizes filenames matching backend `SanitizeAttachmentFileName`), `apps/web/tests/components/requestWizardAttachments.test.tsx` (updated `ATT-UI-06`, `ATT-UI-15`, `ATT-UI-LC-03`/`04` and added `ATT-UI-LC-10..14`), and synchronized `docs/features/comments-private-attachments/{sds.md,acceptance-criteria.md,sts.md,verification.md}` and `docs/specs/{test.md,traceability.md}` while keeping `B01`/`D01`/`DEL-PG-01` explicitly deferred to Issue #14 pending reviewer approval. Verified locally: `npm run typecheck` (pass), `npm run lint` (pass), `npm run build` (pass), `npm run test:contracts` (64/64), `npm run test:api` (279/279), targeted web suites `requestWizardAttachments.test.tsx` + `discussionFiles.test.tsx` (49/49), and full `npm run test:web -- --maxWorkers=2 --testTimeout=15000` (328/328; default 5000ms timed out in unrelated `adminRequestTypes.test.tsx`). No git commit, push, PR/issue edit, or merge was performed.
+## Issue #14 assistance
+
+@oangsa
+prompt: "เหมือน issue 13 กับ issue 14 มันมี requirement ที่ทับกันยุ ฝากดูให้หน่อย" my friend said this, can you check for me?
+reflection/output: Compared live issues #13/#14, their comments, frozen API/traceability specifications, and the Issue #13 SDS, verification, STS and authorization code on sprint-3-staging. Found distinct primary features with shared current-participant authorization: Issue #13 owns comments/private attachments and RequestAccessPolicy, while Issue #14 owns assignment/delegation/bulk mutations and persisted delegation integration into the existing policy. Traced CommentService through ReadRequestAccessContextFromTransaction and the domain policy; confirmed ToRequestAccessContext omits delegation data and verification explicitly defers persisted coverage DEL-PG-01 to #14. Identified a planning handoff gap: #14's issue body does not explicitly list the #13 delegation adapter/test follow-up despite #13 being closed and documenting that release gate. Recommended reusing the shared policy, recording the integration/test acceptance in #14, and checking the documented D01 approval before release; no estimate/assignment changes, product fixes, GitHub comments or issue mutations. Application tests were not run for this requirements review.
+
+## Issue #14 assistance
+
+@oangsa
+prompt: Do it please
+reflection/output: Updated GitHub issue #14 with an explicit authorization handoff from #13, reuse of RequestAccessPolicy, persisted delegation integration in both access-context paths, five acceptance criteria covering DEL-PG-01 and delegate access/revocation/reassignment/upload restrictions, evidence links, and the documented D01 deferral approval and pre-dev integration gate. Preserved independently valid entitlements and existing frozen permissions. Fetched the issue again and verified the exact saved body, unchanged assignees, estimate and state. Appended this assistance record without modifying existing content; no product implementation, commit, push or issue comment.
+
+## Issue #14 assistance
+
+@oangsa
+prompt: move current change to
+
+git fetch origin
+git checkout feature/14-reviewer-reassignment-delegation-bulk
+reflection/output: Fetched origin, checked out feature/14-reviewer-reassignment-delegation-bulk with remote tracking, and preserved the two uncommitted Issue #14 assistance records by appending them to the target branch's existing ai_use.md. Used a temporary stash and an external backup to protect the records during checkout. No commit or push performed; application tests were unnecessary for this branch switch and assistance-log-only change.
+
+## Issue #14 assistance
+
+@oangsa
+prompt: Please implement
+
+## Type
+- Full-stack Feature
+
+## Sprint
+- Sprint 3
+- Planned primary owner: @oangsa — accountable for both API/DB and UI.
+- Planned PR reviewer: @kittipichcha — independent teammate review, never self-review.
+- Ownership allocation (2026-11-24): Balanced by existing issue estimates within each remaining sprint: 20 points per person in Sprint 2 and 20 points per person in Sprint 3, totaling 40 points each. #6 remains assigned to @oangsa at the owner's explicit request. The other teammate provides independent PR review. Estimates and frozen product/API/UI contracts are unchanged.
+- Rebalance unstarted work if actual effort diverges; estimates do not prove equal actual contributions.
+
+## Features
+- `O07` — Reviewer Reassignment
+- `O08` — Reviewer Delegation
+- `O15` — Bulk Approval
+
+## Depends on
+- #9
+- #10
+
+## Scope
+- Implement complete backend Domain/Application/Infrastructure/Presentation behavior, Drizzle data changes, shared Zod contracts, and permission validation needed for these features.
+- Implement complete React Router 7 frontend routes, shadcn/ui + Tailwind-only UI, states and integration for the same features. Keep public SSR and authenticated client-loaded data isolated; use the owner-approved D-01 stack from #1: Node.js 24, npm Workspaces, root `package-lock.json`, Elysia through `@elysia/node`, TypeScript, Vitest for unit/API/contract/real-PostgreSQL integration tests and Playwright for browser E2E, with OOP/Clean Architecture, PostgreSQL/Drizzle and shared Zod contracts in `packages/contracts`. This runtime/toolchain amendment overrides obsolete engineering runtime wording only; all 54 features, frozen business/API/UI behavior, ownership and effort estimates remain unchanged.
+- Implement audited pending-slot reassignment, bounded UTC delegations and per-item bulk decisions through the single decision engine, with shared schemas and durable assignment/delegation/idempotency records.
+- Deliver `/delegations`, review bulk selection/results and admin reassignment dialog; build minimal admin routing search/collection integration first required for reassignment. Notification/SLA issue extends that shared surface with overdue/default-clock verification.
+- Use the frozen AdminApprovalTaskSummary/search contract to permit parallel implementation with SLA work; this slice owns assignment/delegation/bulk mutation criteria and consumer UI, not primary O12 ownership.
+- Add/update applicable unit, API/contract, real-PostgreSQL integration, security, concurrency and Playwright/E2E tests. Version feature SDS, UI/API/data contract, numbered AC, STS and DoD before implementation; preserve feature traceability and record actual verification evidence in this issue.
+- Dependencies are integration prerequisites, not a ban on parallel implementation against the frozen shared contracts. Coordinate shared contract/schema changes and reuse earlier components; keep supporting consumer integrations separate from primary Feature ID ownership.
+
+## Authorization integration handoff from #13
+- #13 owns comments/discussion, private attachment storage and endpoints, and the shared `RequestAccessPolicy`. #14 owns reassignment/delegation/bulk behavior and connecting persisted delegation/current-assignment data to that existing policy. Reuse these implementations; do not create a second comment/file service or authorization policy.
+- Consume #13's merged integration surface when completing this handoff: `ReadRequestAccessContextFromTransaction`, `ToRequestAccessContext`, and their existing callers. Both access-context paths must obtain actor-bound, current-slot delegation eligibility from authoritative persistence, including scope, UTC bounds, revocation and current grantor assignment.
+- This is supporting integration for #13's `O01/O02` acceptance, not duplicate primary feature ownership or a new endpoint/permission. Existing estimates and assignments remain unchanged.
+- Handoff evidence: [#13 verification and D01 deferral](https://github.com/oangsa/approval-system/blob/sprint-3-staging/docs/features/comments-private-attachments/verification.md), [DEL-PG-01 test specification](https://github.com/oangsa/approval-system/blob/sprint-3-staging/docs/features/comments-private-attachments/sts.md).
+
+## Acceptance criteria
+- [ ] Reuse #13's shared `RequestAccessPolicy` for current request/comment/file access and populate both transaction-backed and detail-derived access contexts with authoritative persisted delegation eligibility; no client-supplied delegation identity or duplicate authorization implementation.
+- [ ] Complete `DEL-PG-01` with real persisted delegation records: valid eligible delegates may GET/POST comments and list/download permitted submitted attachments in the current authorized request context.
+- [ ] Prove future, expired, revoked, out-of-scope and superseded-assignment delegations cannot authorize those comment/file operations (safe `404 NOT_FOUND`); reassignment invalidates the former reviewer's delegation for that slot immediately. Re-evaluate any other independently valid entitlement rather than blanket-denying an actor with another authorized slot or ownership.
+- [ ] Delegation alone never permits attachment upload/delete; those operations remain restricted to the eligible Requester owner of the current DRAFT/RETURNED working revision. Preserve admin-only and historical-only privacy restrictions.
+- [ ] Record the real-PG `DEL-PG-01` results and synchronize #13/#14 acceptance, STS, verification and traceability evidence. Verify/link the documented D01 reviewer approval for the deferral; this issue clarification does not itself approve it. Completion of persisted delegation integration and its tests remains mandatory before promotion from `sprint-3-staging` to `dev`.
+- [ ] Admin POST `/api/v1/approval-tasks/:id/reassign` takes `{reviewerId,reason,expectedVersion}` plus key, returns `200 ApprovalTask` for undecided WAITING/ACTIONABLE slot in active PENDING cycle; ineligible/self/disabled candidate yields `422 ASSIGNMENT_NOT_ELIGIBLE`.
+- [ ] Reassignment preserves slot ID and established dueAt, increments version and records old/new reviewer plus reason/actor; former reviewer and their delegations lose current decision authority immediately.
+- [ ] Admin selection uses only POST `/api/v1/admin/approval-tasks/search` routing DTO plus eligible lookup, never confidential request fetch. Dialog confirms new reviewer/reason/preserved deadline and refreshes same search after success.
+- [ ] Reassign vs old vote and future WAITING-stage activation races serialize without unauthorized post-reassign vote, duplicate task or deadline reset. Stale task returns `409 APPROVAL_TASK_STALE` without partial audit/state.
+- [ ] POST `/api/v1/delegations` accepts `{delegateUserId,startsAt,endsAt,scope:{taskIds?}}`, returns `201 DelegationDTO`; original eligible reviewer delegates only own scope to active eligible nonrequester Reviewer within valid interval.
+- [ ] POST `/api/v1/delegations/search` returns own permitted delegation scope; POST `/:id/revoke` requires expectedVersion, permitted owner/admin and closes authority safely. Expiry/revocation/current original assignment are rechecked at transaction time.
+- [ ] Original reviewer retains authority during delegation; original OR valid delegate first valid committed vote wins same slot. Loser gets 409 stale and no second decision; retain actual actor and acting-for context.
+- [ ] Self-delegation, requester self-approval, disabled/expired/revoked/ineligible scope cannot gain authority even with stacked roles or stale UI. No duplicate slot/task is created.
+- [ ] POST `/api/v1/approval-tasks/bulk-decisions` takes distinct `items[{taskId,decision,reason?,expectedVersion}]` plus key, returns `200 BulkDecisionResult` with ordered per-item results and succeeded/failed counts.
+- [ ] Each item authorizes and commits independently via normal decision engine. Mixed valid/forbidden/stale items report actual outcomes, duplicate IDs yield 422, same accepted batch replay returns original results without recasting votes; use documented default max25 unless adjusted explicitly.
+- [ ] Review UI exposes required bulk approval only, confirmation and per-item failures/retry; no global success for mixed outcome. Delegation/reassign forms provide lookup/time/expiry/stale/accessibility states.
+- [ ] Execute real-PG original/delegate, reassign/decide, activation races and bulk replay tests plus assignment/delegation/bulk E2E; SLA dueAt integration is checked with owning clock slice without duplicate feature ownership.
+- [ ] Teammate reviews bounded implementation; feature PR targets `sprint-3-staging`, followed by reviewed promotion to `dev` then release-reviewed `main`. Run applicable typecheck, lint, build and planned tests; record actual commit/environment/results and disclose failures/skips. This planning issue asserts no implementation or passing tests.
+
+## Required branch
+`feature/14-reviewer-reassignment-delegation-bulk`
+
+## Traceability
+- Features: `O07`, `O08`, `O15`
+- Functional requirements: `FR-044`, `FR-045`, `FR-049`
+- Business rules: `BR-006`, `BR-040`, `BR-041`, `BR-042`, `BR-043`, `BR-046`, `BR-047`, `BR-048`, `BR-049`, `BR-050`, `BR-051`, `BR-052`, `BR-054`, `BR-057`, `BR-063`
+- Acceptance criteria: `AC-044`, `AC-045`, `AC-049`
+- Supporting integration tests: `DEL-PG-01` from #13 (comments and attachment authorization with persisted delegation).
+- Planned tests: `FT-044`, `FT-045`, `FT-049`; `EP-022`, `EP-044`, `EP-047`, `EP-048`, `EP-061`, `EP-062`, `EP-063`, `UT-08`, `UT-10`, `API-08`, `DB-11`, `CX-01`, `CX-05`, `CX-06`, `CX-10`, `SEC-04`, `SEC-05`, `UI-11`, `UI-14`, `UI-15`, `E2E-07`, `E2E-09`
+- Contracts: `docs/specs/specifications.md` (frozen product v1.0), `docs/specs/api-specs.md` (frozen v1.0.1), `docs/specs/ui-specs.md` (frozen v1.0), `docs/specs/test.md` (planned verification).
+- Supporting design/traceability: `docs/specs/srs.md`, `docs/specs/system-sds.md`, `docs/specs/traceability.md`, `docs/sprints/sprint-3.md`, root `AGENTS.md`.
+- API paths use `/api/v1` unless explicitly stated otherwise; suffixes within a named endpoint family share its prefix. Preserve frozen contracts over older non-frozen sprint suggestions or scaffold defaults; no additional product behavior is implied.
+
+## Estimated effort
+- 8 points (planning estimate, not hours)
+- Includes business rules, backend/API, frontend/UI, shared schemas, migrations/data integration, negative/race testing, documentation and integration review. Planned review workload mirrors the other teammate’s owned effort.
+
+
+got question? Ask me. But please plan it first and tell me what UI references you will be use. Then propose me the plan before start your work.
+reflection/output: Inspected frozen product/API/UI/SRS/SDS/test/traceability specifications, shared styling/search/lookup guidelines, Lab 5 handout/student guide/starter README, existing review/configuration UI, decision engine, both shared request-access context paths and merged PR #97 review discussion. Confirmed required feature branch is checked out and preserved existing ai_use.md edits. Identified Reviewer delegation lookup permission gap and omitted task-scope semantics; requested owner decisions while preparing phased implementation/verification plan. Read Maintenance Tracking System collection, lookup and layout sources as UI references; the previously referenced local AXONS directory is unavailable. PR #97 has an approval saying LGTM after the explicit D01 deferral request, but no review explicitly naming D01; do not claim explicit deferral approval. Proposed documentation/contracts first, then migrations/persistence, shared authorization/decision integration, reassignment/admin search, delegations, durable per-item bulk, frontend and real-PG/browser verification. No feature code edits, tests, commits, pushes, PR/issue changes or deployment; only appended required assistance records. Await overall implementation-plan approval.
+
+## Issue #14 assistance
+
+@oangsa
+prompt: Approve bounded Reviewer lookup (recommended)
+reflection/output: Owner approved the proposed additive POST /api/v1/delegations/eligible-reviewers/search contract for eligible Reviewers, scoped to their own eligible tasks and returning paged minimal id/displayName candidates. Existing administrator lookup remains Admin-only. Include coordinated API/UI/shared-schema/security/test amendment before implementation; overall implementation plan still awaits approval.
+
+## Issue #14 assistance
+
+@oangsa
+prompt: Include future eligible assignments
+reflection/output: Owner chose dynamic delegation scope when scope.taskIds is omitted: cover otherwise eligible future original-reviewer assignments during the delegation interval as well as current assignments. Explicit task-ID scopes remain bounded. Plan must document transport representation, authoritative current-grantor assignment and UTC/revocation checks, requester/self-approval exclusions and regression coverage before implementation. Overall implementation plan still awaits approval.
+
+## Issue #14 assistance
+
+@oangsa
+prompt: WHY ARE YOU KNOW ABOUT THE AXONS, Approved btw
+reflection/output: Explained that the reference came from the existing docs/features/ui-refinement/spec.md; the unavailable external local directory was never accessed. Recorded approval of the proposed Issue #14 implementation plan and continued implementation preparation on the required feature branch.
+
+## Issue #14 assistance
+
+@oangsa
+prompt: Can you remove AXONS reference from that md file, I might got sue 😭
+reflection/output: Removed the AXONS name, local directory path and attributed control reference from docs/features/ui-refinement/spec.md. Retained Maintenance Tracking System as design reference and described grouped filter controls through existing Approval System patterns. Verified the requested file no longer names AXONS. This documentation change does not cancel the approved Issue #14 implementation.
+
+## Issue #14 assistance
+
+@oangsa
+prompt: $caveman $karpathy-guidelines
+reflection/output: Applied the requested concise communication and minimal-change/explicit-assumption/verification guidelines to Issue #14 work.
+
+## Issue #14 assistance
+
+@oangsa
+prompt: WHY ARE YOU KNOW ABOUT THE AXONS, Approved btw
+reflection/output: Completed the approved full-stack Issue #14 implementation on feature/14-reviewer-reassignment-delegation-bulk, base 44d7c39f30554ad9f6dd0fac9e9d98e1df229ff4, preserving existing uncommitted assistance records. Prepared feature SDS/contracts/numbered AC/STS/DoD before product implementation; recorded owner-approved bounded Reviewer candidate lookup and dynamic current/future assignment scope. Added shared Zod schemas, migrations0018/0019, durable delegation/assignment/bulk records and append-only guards, runtime grants/ownership, audited idempotent deadline-preserving reassignment, scoped admin discovery, delegation create/search/revoke, actual actor/acting-for evidence, and independent resumable bulk items through the existing decision engine. Connected persisted eligibility to both existing access-context paths without duplicating RequestAccessPolicy or comment/file services. Added delegation/admin routes, eligible picker/time/scope forms and review bulk selection/results/retry using existing primitives. Implemented DEL-PG-01 real-PG HTTP coverage and synchronized #13/#14 documentation and traceability. Verified typecheck/lint/build; API282/282; contracts67/67; web334/334; PostgreSQL268/268 with zero skips and built listener/restart smoke enabled; affected Playwright13/13; release/proxy14/14. Inspected desktop partial-results and390px admin screenshots; source manifest checks pass. Corrected discovered static-route params, Drizzle nullable-first-column left-join mapping and protected-route bootstrap regressions without weakening existing behavior tests. Recreated only the disposable test DB for browser fixtures after full-PG mutations; reran browser builds sequentially after an initial build-output collision. Historical PR97 approval says LGTM after named D01 request, not explicit named D01 approval; recorded that distinction. Attempted requested Issue14 evidence post, but automatic approval review rejected external publication of uncommitted results; no comment posted or bypass attempted. Saved issue-comment.md for explicit approval. No commits, pushes, PR creation, merges, production migration or deployment. Independent teammate review and reviewed promotion remain pending.
+
+## Issue #14 assistance
+
+@oangsa
+prompt: commit and push and open pr to sprint-3-staging
+reflection/output: Confirmed feature/14-reviewer-reassignment-delegation-bulk and sprint-3-staging share base 44d7c39, refreshed origin refs and confirmed no existing matching PR. Reviewed/staged changes deliberately and created separate scoped commits for the requested reference cleanup, approved specifications, shared schemas, persistence/migrations, assignment/delegation authority, durable bulk engine, delegation/admin UI, bulk approval UI and full-stack browser tests. Preserved all existing assistance records and final source bytes; verified the committed source/test/schema files against the prior passing source manifest. Prepared verification/traceability publication with the owner-authorized feature PR to sprint-3-staging and independent reviewer @kittipichcha; no merge or deployment. Publication result will be recorded after remote verification.
+
+## Issue #14 assistance
+
+@oangsa
+prompt: commit and push and open pr to sprint-3-staging
+reflection/output: Published the authorized implementation as ten deliberately reviewed scoped commits: 35ee3e0 reference cleanup, 8611001 specifications, cbbf844 shared contracts, b4a4ec1 persistence/migrations/grants, 928d114 assignment/delegation authority and policy integration, 3869ebf independently transacted bulk engine, 02d1f6b delegation/admin UI, 1eeff4b bulk approval UI, bae78a4 browser journeys and 7e1c5ce synchronized verification/handoff records. Verified every one of the66 committed source/configuration/migration/test files matches the previous passing source manifest. Pushed feature/14-reviewer-reassignment-delegation-bulk and created https://github.com/oangsa/approval-system/pull/98 targeting sprint-3-staging as a non-draft PR authored by oangsa, with implementation/migration/permission scope and actual verification results. Requested and verified kittipichcha as the independent reviewer. Recorded PR publication in feature verification; this follow-up documentation commit records the result and is included in the authorized branch push. No product code changed during publication; no redundant test run or new pass claim, no standalone issue comment retry, no merge or deployment. GitHub CI and teammate review remain pending.
+
+## Issue #14 assistance
+
+@oangsa
+prompt: รอโควต้าแล้วค่อย push ไปแก้ก็ได้
+reflection/output: Continued the preserved PR #98 review fixes in the isolated cloud checkout after the quota reset. Completed defensive static authorization correction, bulk refresh/account-state fixes, explicit reviewer/version context, and stronger benign stage-activation final-state checks. Typecheck, lint, all 335 web tests, all-workspace build and three targeted disposable-PostgreSQL tests passed. B03 API amendment remains an owner decision. Git dry-run push lacked HTTPS credentials. Actual follow-up evidence is recorded in the feature verification document.
+
+## Issue #14 assistance
+
+@oangsa
+prompt: ได้
+reflection/output: Applied the owner's approval of the B03 delegation-creation UUID Idempotency-Key amendment from 2026-11-30 09:22:17 UTC. Added durable actor/operation-scoped accepted-response replay using the existing transaction store, semantic request normalization, original-payload/key UI recovery and account reset. Added ordinary disposable PostgreSQL, HTTP, OpenAPI and DelegationsPage regression coverage. Actual results and publication limitations are recorded in the versioned feature verification document.
+
+## Issue #14 assistance
+
+@oangsa
+prompt: Ci failed หาทางแก้สิ
+reflection/output: Corrected the missing required Idempotency-Key browser preflight allowance for POST /api/v1/delegations. Kept the allowance scoped to the exact creation path and method and the existing trusted-origin allowlist. Added normal preflight regression coverage, verified the user-facing creation workflow with local Chromium and disposable PostgreSQL, and recorded actual verification and publication limitations in the versioned feature verification document.
+
+## Issue #14 assistance
+
+@oangsa
+prompt: สั่งแก้เลย แค่ push พอ merge ค่อยรอ approved
+reflection/output: Addressed the authorized December 1 PR #98 review through tests and repository documentation. Added synthetic real-PostgreSQL HTTP formal-decision allow/deny checks with no denied-state changes, strengthened actual concurrent reviewer outcomes and final-state/audit assertions, and added isolated populated legacy migration preservation/backfill/rollback/retry/permission verification. Synchronized repository verification, SDS, STS and definition-of-done with the approved idempotency amendment and existing published baseline evidence. External issue/PR records and the historical D01 approval record remain unchanged. Actual test outcomes and publication limitations are recorded in the dated verification section.

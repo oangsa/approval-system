@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router";
-import { BarChart3, ClipboardCheck, Files, ChevronDown, UserRound, LayoutDashboard, LogOut, Menu, Settings, SlidersHorizontal, X } from "lucide-react";
+import { UserRoundCheck, ListChecks, BarChart3, ClipboardCheck, Files, ChevronDown, UserRound, LayoutDashboard, LogOut, Menu, Settings, SlidersHorizontal, X } from "lucide-react";
 import type { UserRole } from "@workflow/contracts";
 import { ActionButton } from "~/components/actions/ActionButton";
 import { ProductIdentity } from "~/components/layout/ProductIdentity";
@@ -9,6 +9,8 @@ import { navigationItems, visibleNavigation } from "~/modules/shell/navigation";
 import { cn } from "~/lib/utils";
 
 const itemIcons: Record<string, typeof LayoutDashboard> = {
+    "/delegations": UserRoundCheck,
+    "/admin/escalations": ListChecks,
     "/requests": Files,
     "/reviews": ClipboardCheck,
     "/dashboard": LayoutDashboard,

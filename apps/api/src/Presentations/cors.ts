@@ -40,14 +40,16 @@ export function preflight(request: Request, allowed: readonly string[]): Respons
                         : ["GET", "POST"];
 
     const decisionResource = /^\/api\/v1\/approval-tasks\/[^/]+\/decisions$/.test(pathname);
+    const method = request.headers.get("access-control-request-method")?.toUpperCase();
     const supportsIdempotency =
         (!attachmentDownloadResource && !attachmentRequestResource && !commentRequestResource && requestResource)
         || adminRequestTypeResource
         || adminConfigurationResource
-        || decisionResource;
+        || (pathname === "/api/v1/delegations" && method === "POST")
+        || decisionResource
+        || /^\/api\/v1\/approval-tasks\/(?:bulk-decisions|[^/]+\/reassign)$/.test(pathname);
 
     const allowedHeaders = ["authorization", "content-type", "x-request-id", ...(supportsIdempotency ? ["idempotency-key"] : [])];
-    const method = request.headers.get("access-control-request-method")?.toUpperCase();
     const headers = (request.headers.get("access-control-request-headers") ?? "").split(",").map((value) => value.trim().toLowerCase()).filter(Boolean);
     if (!method || !methods.includes(method) || headers.some((value) => !allowedHeaders.includes(value))) throw new HttpError("FORBIDDEN");
     const result = new Headers();

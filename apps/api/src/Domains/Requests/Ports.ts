@@ -7,6 +7,7 @@ export interface IRequestRepository
     CurrentActor(actor: IActor): Promise<IActor>;
     Replay(actorId: string, scope: string, key: string, bodyHash: string): Promise<RequestDetail | null>;
     Complete(actorId: string, scope: string, key: string, bodyHash: string, result: RequestDetail): Promise<void>;
+    AccessContext(detail: RequestDetail, actorId: string): Promise<import("./RequestAccessPolicy").IRequestAccessContext>;
     Read(id: string, lock?: boolean): Promise<RequestDetail | null>;
     Revisions(id: string, query: import("@workflow/contracts").RevisionQuery): Promise<import("@workflow/contracts").IPageResult<import("@workflow/contracts").RevisionMetadata>>;
     SubmittedRevision(id: string, revisionId: string, actorId: string, current: boolean): Promise<import("@workflow/contracts").RequestRevision | null>;

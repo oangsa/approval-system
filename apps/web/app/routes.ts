@@ -5,6 +5,8 @@ export default [
     route("auth/login", "routes/auth/login.tsx"),
     route("unauthorized", "routes/unauthorized/index.tsx"),
     layout("routes/protected.tsx", [
+        route("delegations", "routes/delegations/index.tsx"),
+        route("admin/escalations", "routes/admin/escalations/index.tsx"),
         route("reviews", "routes/reviews/index.tsx"),
         route("reviews/:taskId", "routes/reviews/task.tsx"),
         route("requests", "routes/requests/index.tsx"),

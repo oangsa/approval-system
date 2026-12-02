@@ -13,6 +13,7 @@ export class HttpError extends Error
     }
 }
 const errors: Record<HttpErrorCode, [number, string, string]> = {
+    ASSIGNMENT_NOT_ELIGIBLE: [422, "Choose an active eligible reviewer", "Unprocessable Entity"],
     SELF_APPROVAL_FORBIDDEN: [403, "Self approval is forbidden", "Forbidden"],
     APPROVAL_TASK_STALE: [409, "This approval task has changed. Refresh and try again", "Conflict"],
     FORM_FIELD_NOT_APPLICABLE: [422, "A form field is not applicable", "Unprocessable Entity"],

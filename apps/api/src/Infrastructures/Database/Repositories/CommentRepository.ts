@@ -1,11 +1,12 @@
+import { readSlotDelegations } from "./ReviewerAuthority";
 import { randomUUID } from "node:crypto";
-import { asc, count, eq } from "drizzle-orm";
+import { and, asc, count, eq, sql } from "drizzle-orm";
 import { commentSchema, type CommentDTO, type CommentQuery, type IPageResult } from "@workflow/contracts";
 import type { IActor } from "../../../Domains/Identity/Identity";
 import type { ICommentRepository, ICommentUnitOfWork, ICreateCommentRecordInput } from "../../../Domains/Requests/CommentPorts";
 import type { IRequestAccessContext } from "../../../Domains/Requests/RequestAccessPolicy";
 import type { Database } from "../Database";
-import { approvalSlots, approvalStages, requestComments, requests, users } from "../schema";
+import { approvalCycles, approvalSlots, approvalStages, requestComments, requests, users } from "../schema";
 import { RequestRepository } from "./RequestRepository";
 
 type Connection = Database["connection"];
@@ -19,6 +20,7 @@ export async function ReadRequestAccessContextFromTransaction(
     db: RepositoryTransaction,
     requestId: string,
     lock: false | "share" | "update" = false,
+    actorId?: string,
 ): Promise<IRequestAccessContext | null>
 {
     const baseQuery = db
@@ -49,39 +51,46 @@ export async function ReadRequestAccessContextFromTransaction(
     const slots = row.currentCycleId
         ? await db
             .select({
+                id: approvalSlots.id,
                 reviewerId: approvalSlots.reviewerId,
                 status: approvalSlots.status,
             })
             .from(approvalStages)
+            .innerJoin(approvalCycles, eq(approvalStages.cycleId, approvalCycles.id))
             .innerJoin(approvalSlots, eq(approvalSlots.stageId, approvalStages.id))
-            .where(eq(approvalStages.cycleId, row.currentCycleId))
+            .where(and(eq(approvalStages.cycleId, row.currentCycleId), eq(approvalCycles.isActive, true), row.submittedRevisionId ? eq(approvalCycles.revisionId, row.submittedRevisionId) : sql`false`))
             .orderBy(asc(approvalStages.stageNumber), asc(approvalSlots.id))
         : [];
 
+    const grants = await readSlotDelegations(db, actorId, slots);
     return {
+        now: new Date(),
         requestId: row.id,
         requesterId: row.requesterId,
         status: row.status,
         workingRevisionId: row.workingRevisionId,
         submittedRevisionId: row.submittedRevisionId,
-        currentApprovers: slots,
+        currentApprovers: slots.map((slot) => ({ ...slot, delegation: grants.get(slot.id) })),
     };
 }
 
 export class CommentRepository implements ICommentRepository
 {
+    private actorId: string | undefined;
     constructor(private readonly db: RepositoryTransaction)
     {
     }
 
-    public CurrentActor(actor: IActor): Promise<IActor>
+    public async CurrentActor(actor: IActor): Promise<IActor>
     {
-        return new RequestRepository(this.db).CurrentActor(actor);
+        const current = await new RequestRepository(this.db).CurrentActor(actor);
+        this.actorId = current.account.id;
+        return current;
     }
 
     public ReadRequestAccessContext(requestId: string, lock: false | "share" | "update" = false): Promise<IRequestAccessContext | null>
     {
-        return ReadRequestAccessContextFromTransaction(this.db, requestId, lock);
+        return ReadRequestAccessContextFromTransaction(this.db, requestId, lock, this.actorId);
     }
 
     public async ListByRequest(requestId: string, query: CommentQuery): Promise<IPageResult<CommentDTO>>

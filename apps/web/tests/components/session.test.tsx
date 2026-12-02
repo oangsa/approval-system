@@ -660,3 +660,22 @@ test("direct /admin/request-types navigation bootstraps session", async () =>
     await screen.findByText("authenticated:Test User");
     endSession();
 });
+
+test("Issue14 direct delegation route bootstraps current session after reload", async () =>
+{
+    vi.stubEnv("VITE_API_BASE_URL", "http://localhost/api");
+    endSession();
+    let refreshes = 0;
+    server.use(
+        mockHttp.post("http://localhost/api/v1/auth/refresh", () =>
+        {
+            refreshes++;
+            return HttpResponse.json({ accessToken: "delegation-session" });
+        }),
+        mockHttp.get("http://localhost/api/v1/auth/me", () => HttpResponse.json({ ...identity, roles: ["REVIEWER"] })),
+    );
+    render(<MemoryRouter initialEntries={["/delegations"]}><SessionProvider><Capture /></SessionProvider></MemoryRouter>);
+    await waitFor(() => expect(screen.getByTestId("session")).toHaveTextContent("authenticated:Test User"));
+    expect(refreshes).toBe(1);
+    endSession();
+});

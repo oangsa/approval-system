@@ -22,6 +22,10 @@ ALTER TABLE public.configuration_audit_events OWNER TO approval_migrator;
 ALTER TABLE public.policy_idempotency_records OWNER TO approval_migrator;
 ALTER TABLE public.approval_cycles OWNER TO approval_migrator;
 ALTER TABLE public.approval_policy_versions OWNER TO approval_migrator;
+ALTER TABLE public.reviewer_delegations OWNER TO approval_migrator;
+ALTER TABLE public.assignment_events OWNER TO approval_migrator;
+ALTER TABLE public.assignment_idempotency_records OWNER TO approval_migrator;
+ALTER TABLE public.bulk_decision_batches OWNER TO approval_migrator;
 ALTER TABLE public.approval_slots OWNER TO approval_migrator;
 ALTER TABLE public.approval_stages OWNER TO approval_migrator;
 ALTER TABLE public.budget_policies OWNER TO approval_migrator;
@@ -54,5 +58,8 @@ ALTER FUNCTION public.protect_policy_version() OWNER TO approval_migrator;
 ALTER FUNCTION public.protect_cycle_snapshot() OWNER TO approval_migrator;
 ALTER FUNCTION public.protect_accepted_history() OWNER TO approval_migrator;
 ALTER FUNCTION public.protect_outbox_intent() OWNER TO approval_migrator;
+
+ALTER FUNCTION public.protect_delegation_grant() OWNER TO approval_migrator;
+ALTER FUNCTION public.protect_bulk_outcomes() OWNER TO approval_migrator;
 
 COMMIT;

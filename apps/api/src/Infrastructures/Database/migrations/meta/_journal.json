@@ -127,6 +127,20 @@
       "when": 1795845583800,
       "tag": "0017_polite_absorbing_man",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796019527808,
+      "tag": "0018_curly_red_skull",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796020074138,
+      "tag": "0019_assignment-history-guards",
+      "breakpoints": true
     }
   ]
 }
