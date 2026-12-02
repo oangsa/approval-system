@@ -13,7 +13,7 @@ import { AccountService } from "../../src/Applications/Accounts/AccountService";
 import { readEnvironment } from "../../src/Infrastructures/Configuration/environment";
 import { Database } from "../../src/Infrastructures/Database/Database";
 import { AccountRepository, AccountUnitOfWork } from "../../src/Infrastructures/Database/Repositories/AccountRepository";
-import { accountRecoveryProofs, configurationAuditEvents, departmentMemberships, roles, sessionFamilies, users, userRoles } from "../../src/Infrastructures/Database/schema";
+import { accountRecoveryProofs, configurationAuditEvents, departmentMemberships, departments, roles, sessionFamilies, users, userRoles } from "../../src/Infrastructures/Database/schema";
 import { assertTestDatabaseTarget } from "../../src/Infrastructures/Database/testDatabaseTargetGuard";
 import { PasswordHasher } from "../../src/Infrastructures/Security/PasswordHasher";
 import { RecoverySecrets } from "../../src/Infrastructures/Security/RecoverySecrets";
@@ -283,6 +283,11 @@ test("UM-PG-02 administrator role and activation changes revoke sessions without
     expect(events.filter((row) => row.action === "USER_ROLES_CHANGED")).toHaveLength(1);
     expect(events.filter((row) => row.action === "USER_PROFILE_CHANGED")).toHaveLength(2);
 });
+async function adminResource(method: string, path: string, body?: unknown, actor = firstAdmin.actor)
+{
+    const token = await identity.login.Execute(actor.account.email, password, null);
+    return app.handle(new Request("http://localhost/api/v1" + path, { method, headers: { Origin: "http://localhost:3000", Authorization: "Bearer " + token.accessToken, "Content-Type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }));
+}
 test("B01 grant audit failure rolls back issuance and version before an identical retry", async () =>
 {
     const item = await register(), key = randomUUID();
@@ -306,6 +311,46 @@ test("B01 grant audit failure rolls back issuance and version before an identica
     const accepted = await accounts.IssueGrant(firstAdmin.actor, item.user.id, input, key);
     const replay = await accounts.IssueGrant(firstAdmin.actor, item.user.id, input, key);
     expect(replay.grantId).toBe(accepted.grantId); expect(replay.oneTimeCode === null).toBe(true);
+});
+test("B02 duplicate department creation and rename return conflict without changing IDs or versions", async () =>
+{
+    const name = `Synthetic unique department ${randomUUID()}`;
+    const created = await adminResource("POST", "/departments", { code: randomUUID(), name });
+    expect(created.status).toBe(201);
+    const first = await created.json() as { id: string };
+    const duplicate = await adminResource("POST", "/departments", { code: randomUUID(), name });
+    expect(duplicate.status).toBe(409); expect(await duplicate.json()).toMatchObject({ code: "CONFLICT" });
+    const other = await accounts.CreateDepartment(firstAdmin.actor, { code: randomUUID(), name: `${name} other` });
+    const renamed = await adminResource("PATCH", `/departments/${other!.id}`, { name, expectedVersion: 0 });
+    expect(renamed.status).toBe(409); expect(await renamed.json()).toMatchObject({ code: "CONFLICT" });
+    expect(await accounts.ReadDepartment(firstAdmin.actor, other!.id)).toMatchObject({ id: other!.id, name: `${name} other`, version: 0 });
+    expect(await accounts.ReadDepartment(firstAdmin.actor, first.id)).toMatchObject({ id: first.id, name, version: 0 });
+});
+test("B02 concurrent department creations accept exactly one name and audit", async () =>
+{
+    const name = `Synthetic concurrent creation ${randomUUID()}`;
+    const responses = await Promise.all([adminResource("POST", "/departments", { code: randomUUID(), name }), adminResource("POST", "/departments", { code: randomUUID(), name })]);
+    expect(responses.map((response) => response.status).sort()).toEqual([201, 409]);
+    const rows = await database.connection.select().from(departments).where(eq(departments.name, name));
+    expect(rows).toHaveLength(1); expect(rows[0]!.version).toBe(0);
+    expect(await database.connection.select().from(configurationAuditEvents).where(and(eq(configurationAuditEvents.resourceId, rows[0]!.id), eq(configurationAuditEvents.action, "DEPARTMENT_CREATED")))).toHaveLength(1);
+});
+test("B02 concurrent department renames accept one winner with one version and audit change", async () =>
+{
+    const name = `Synthetic concurrent rename ${randomUUID()}`;
+    const targets = await Promise.all([accounts.CreateDepartment(firstAdmin.actor, { code: randomUUID(), name: `${name} first` }), accounts.CreateDepartment(firstAdmin.actor, { code: randomUUID(), name: `${name} second` })]);
+    const responses = await Promise.all(targets.map((target) => adminResource("PATCH", `/departments/${target!.id}`, { name, expectedVersion: 0 })));
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
+    const rows = await Promise.all(targets.map((target) => accounts.ReadDepartment(firstAdmin.actor, target!.id)));
+    expect(rows.filter((row) => row.name === name)).toHaveLength(1);
+    expect(rows.map((row) => row.version).sort()).toEqual([0, 1]);
+    for (let index = 0; index < rows.length; index++)
+    {
+        expect(rows[index]!.id).toBe(targets[index]!.id);
+        if (!rows[index]!.version) expect(rows[index]!.name).toBe(targets[index]!.name);
+    }
+    const audits = await database.connection.select().from(configurationAuditEvents).where(eq(configurationAuditEvents.action, "DEPARTMENT_CHANGED"));
+    expect(audits.filter((audit) => targets.some((target) => target!.id === audit.resourceId))).toHaveLength(1);
 });
 test("UM-CX-01 concurrent self-demotions preserve one active administrator", async () =>
 {

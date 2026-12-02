@@ -140,7 +140,7 @@ test("0018/0019 preserve populated synthetic legacy data, recover failed transac
         expect((await client`SELECT count(*)::int AS count FROM users WHERE version<>0`)[0]!.count).toBe(0);
         expect((await client`SELECT count(*)::int AS count FROM departments WHERE version<>0`)[0]!.count).toBe(0);
         expect((await client`SELECT count(*)::int AS count FROM account_recovery_proofs`)[0]!.count).toBe(0);
-        expect((await client`SELECT count(*)::int AS count FROM drizzle.__drizzle_migrations`)[0]!.count).toBe(21);
+        expect((await client`SELECT count(*)::int AS count FROM drizzle.__drizzle_migrations`)[0]!.count).toBe(22);
         await admin.unsafe(`CREATE ROLE ${runtime} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS`);
         await admin.unsafe(`CREATE ROLE ${migrator} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS`);
         const [owner] = await client`SELECT current_user AS name`;

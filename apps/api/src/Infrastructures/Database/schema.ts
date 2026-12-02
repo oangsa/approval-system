@@ -14,7 +14,7 @@ export const userRoles = pgTable("user_roles", {
     userId: uuid("user_id").notNull().references(() => users.id), roleCode: roleCode("role_code").notNull().references(() => roles.code),
 }, (table) => [primaryKey({ columns: [table.userId, table.roleCode] })]);
 export const departments = pgTable("departments", {
-    id: uuid().primaryKey(), code: text().notNull().unique(), name: text().notNull(), isActive: boolean("is_active").notNull().default(true), version: integer().notNull().default(0),
+    id: uuid().primaryKey(), code: text().notNull().unique(), name: text().notNull().unique(), isActive: boolean("is_active").notNull().default(true), version: integer().notNull().default(0),
 });
 export const departmentMemberships = pgTable("department_memberships", {
     userId: uuid("user_id").notNull().references(() => users.id), departmentId: uuid("department_id").notNull().references(() => departments.id),

@@ -37,7 +37,7 @@ export async function approvalReportingFixture(db: Database["connection"], paral
     const definition: PublishedRequestType = { ...seededDefinition, id: typeId, versionId, code: `T${typeId}` };
     await db.insert(users).values([ownerId, reviewerId].map((id) => ({ id, email: `${id}@example.test`, displayName: id, passwordHash: "not-for-login" })));
     await db.insert(userRoles).values([{ userId: ownerId, roleCode: "REQUESTER" }, { userId: reviewerId, roleCode: "REVIEWER" }]);
-    await db.insert(departments).values({ id: departmentId, code: departmentId, name: "Operations" });
+    await db.insert(departments).values({ id: departmentId, code: departmentId, name: `Operations ${departmentId}` });
     await db.insert(departmentMemberships).values({ userId: ownerId, departmentId, isPrimary: true });
     await db.insert(requestTypes).values({ id: typeId, code: definition.code });
     await db.insert(requestTypeVersions).values({ id: versionId, typeId, versionNumber: 1, definition });
