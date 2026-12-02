@@ -148,3 +148,13 @@ export async function httpFor<T>(path: string, schema: { parse(value: unknown): 
 {
     return schema.parse(await http(path, options));
 }
+
+/** JSON DTOs retain their frozen shape; individual editable resources carry ETag versions. */
+export async function httpVersionedFor<T>(path: string, schema: { parse(value: unknown): T }, options: IHttpOptions = {})
+{
+    const { payload, response } = await httpResponse(path, options);
+    const match = /^"(\d+)"$/.exec(response.headers.get("ETag") ?? "");
+    const version = match ? Number(match[1]) : NaN;
+    if (!Number.isSafeInteger(version) || version < 0) throw new ApiFailure({ kind: "malformed", message: "Resource version is missing. Refresh before editing." });
+    return { data: schema.parse(payload), version };
+}
