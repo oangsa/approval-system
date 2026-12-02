@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, isNull, sql, type SQL } from "drizzle-orm";
 import type { AccountSearch, CreateDepartment, UserRole } from "@workflow/contracts";
-import type { IAccountRepository, IAccountUnitOfWork, IManagedUser } from "../../../Domains/Accounts/Ports";
+import type { IAccountRepository, IAccountUnitOfWork, IManagedUser, IRecoveryVerificationEvidence } from "../../../Domains/Accounts/Ports";
 import { AccountError } from "../../../Domains/Accounts/AccountRules";
 import type { IActor } from "../../../Domains/Identity/Identity";
 import type { Database } from "../Database";
@@ -102,9 +102,9 @@ export class AccountRepository implements IAccountRepository
         await this.db.update(accountRecoveryProofs).set({ revokedAt: new Date() }).where(and(eq(accountRecoveryProofs.userId, input.userId), eq(accountRecoveryProofs.kind, "grant"), isNull(accountRecoveryProofs.revokedAt), isNull(accountRecoveryProofs.consumedAt)));
         await this.db.insert(accountRecoveryProofs).values({ id: input.id, userId: input.userId, kind: "grant", issuerId: input.actorId, key: input.key, bodyHash: input.bodyHash, secretHash: input.secretHash, expiresAt: input.expiresAt });
     }
-    public async Audit(actorId: string, resourceId: string, action: string, fields: string[])
+    public async Audit(actorId: string, resourceId: string, action: string, fields: string[], verification?: IRecoveryVerificationEvidence)
     {
-        await this.db.insert(configurationAuditEvents).values({ id: randomUUID(), actorId, resourceId, action, before: null, after: { changedFields: fields } });
+        await this.db.insert(configurationAuditEvents).values({ id: randomUUID(), actorId, resourceId, action, before: null, after: { changedFields: fields, ...(verification ? { verification: { grantId: verification.grantId, expiresAt: verification.expiresAt, verificationAttestation: verification.verificationAttestation, reason: verification.reason } } : {}) } });
     }
     public async SearchUsers(query: AccountSearch)
     {

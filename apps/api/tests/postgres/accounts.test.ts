@@ -133,8 +133,14 @@ test("UM-PG-03 assisted grants replay without a secret, replace outstanding gran
     expect(results.map((response) => response.status).sort()).toEqual([200, 400]);
     const proofs = await database.connection.select().from(accountRecoveryProofs).where(eq(accountRecoveryProofs.userId, item.user.id));
     expect(proofs.every((row) => row.secretHash !== accepted.oneTimeCode && row.secretHash !== replacement.oneTimeCode)).toBe(true);
-    const audit = JSON.stringify(await database.connection.select().from(configurationAuditEvents).where(eq(configurationAuditEvents.resourceId, item.user.id)));
-    expect(audit.includes(input.verificationAttestation) || audit.includes(input.reason) || audit.includes(accepted.oneTimeCode!)).toBe(false);
+    const events = await database.connection.select().from(configurationAuditEvents).where(and(eq(configurationAuditEvents.resourceId, item.user.id), eq(configurationAuditEvents.action, "RECOVERY_GRANT_ISSUED")));
+    expect(events).toHaveLength(2);
+    const acceptedEvent = events.find((event) => (event.after as { verification?: { grantId?: string } }).verification?.grantId === accepted.grantId)!;
+    expect(acceptedEvent.actorId).toBe(firstAdmin.id);
+    expect(acceptedEvent.after).toMatchObject({ verification: { grantId: accepted.grantId, expiresAt: accepted.expiresAt, verificationAttestation: input.verificationAttestation, reason: input.reason } });
+    expect(acceptedEvent.occurredAt).toBeInstanceOf(Date);
+    const audit = JSON.stringify(events);
+    expect([password, accepted.oneTimeCode!, replacement.oneTimeCode!, ...item.recoveryCodes].some((secret) => audit.includes(secret))).toBe(false);
 });
 test("UM-PG-03 expired assisted proof has the same safe HTTP response as unknown proof", async () =>
 {
@@ -276,6 +282,30 @@ test("UM-PG-02 administrator role and activation changes revoke sessions without
     const events = await database.connection.select().from(configurationAuditEvents).where(eq(configurationAuditEvents.resourceId, item.user.id));
     expect(events.filter((row) => row.action === "USER_ROLES_CHANGED")).toHaveLength(1);
     expect(events.filter((row) => row.action === "USER_PROFILE_CHANGED")).toHaveLength(2);
+});
+test("B01 grant audit failure rolls back issuance and version before an identical retry", async () =>
+{
+    const item = await register(), key = randomUUID();
+    const input = { verificationAttestation: "Synthetic off-system verification evidence", reason: "Synthetic lost code case", expectedVersion: 0 };
+    const original = AccountRepository.prototype.Audit;
+    const spy = vi.spyOn(AccountRepository.prototype, "Audit").mockImplementationOnce(async function (this: AccountRepository, ...args)
+    {
+        await original.apply(this, args); throw new Error("Synthetic grant audit interruption");
+    });
+    try
+    {
+        await expect(accounts.IssueGrant(firstAdmin.actor, item.user.id, input, key)).rejects.toThrow("Synthetic grant audit interruption");
+    }
+    finally
+    {
+        spy.mockRestore();
+    }
+    expect((await database.connection.select().from(users).where(eq(users.id, item.user.id)))[0]!.version).toBe(0);
+    expect(await database.connection.select().from(accountRecoveryProofs).where(and(eq(accountRecoveryProofs.userId, item.user.id), eq(accountRecoveryProofs.kind, "grant")))).toHaveLength(0);
+    expect(await database.connection.select().from(configurationAuditEvents).where(and(eq(configurationAuditEvents.resourceId, item.user.id), eq(configurationAuditEvents.action, "RECOVERY_GRANT_ISSUED")))).toHaveLength(0);
+    const accepted = await accounts.IssueGrant(firstAdmin.actor, item.user.id, input, key);
+    const replay = await accounts.IssueGrant(firstAdmin.actor, item.user.id, input, key);
+    expect(replay.grantId).toBe(accepted.grantId); expect(replay.oneTimeCode === null).toBe(true);
 });
 test("UM-CX-01 concurrent self-demotions preserve one active administrator", async () =>
 {

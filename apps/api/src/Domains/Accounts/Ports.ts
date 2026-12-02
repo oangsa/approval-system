@@ -10,6 +10,13 @@ export interface IRecoveryProof
 {
     id: string; userId: string; expiresAt: Date | null; consumedAt: Date | null; revokedAt: Date | null;
 }
+export interface IRecoveryVerificationEvidence
+{
+    grantId: string;
+    expiresAt: string;
+    verificationAttestation: string;
+    reason: string;
+}
 export interface IAccountRepository
 {
     Serialize(): Promise<void>;
@@ -28,7 +35,7 @@ export interface IAccountRepository
     Consume(kind: "code" | "grant", id: string): Promise<void>;
     GrantReplay(actorId: string, userId: string, key: string, hash: string): Promise<{ grantId: string; expiresAt: Date } | null>;
     Grant(input: { id: string; userId: string; actorId: string; key: string; bodyHash: string; secretHash: string; expiresAt: Date }): Promise<void>;
-    Audit(actorId: string, resourceId: string, action: string, fields: string[]): Promise<void>;
+    Audit(actorId: string, resourceId: string, action: string, fields: string[], verification?: IRecoveryVerificationEvidence): Promise<void>;
     SearchUsers(query: AccountSearch): Promise<IPageResult<IManagedUser>>;
     Department(id: string): Promise<IManagedDepartment | null>;
     CreateDepartment(id: string, input: CreateDepartment): Promise<void>;

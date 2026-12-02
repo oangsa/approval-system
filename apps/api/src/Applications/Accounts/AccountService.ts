@@ -198,7 +198,7 @@ export class AccountService
             const expiresAt = new Date(this.clock.Now().getTime() + 15 * 60_000);
             await repository.Grant({ id: grantId, userId: id, actorId: current.account.id, key, bodyHash: hash, secretHash: this.secrets.Hash(code), expiresAt });
             await repository.SaveUser(id, {});
-            await repository.Audit(current.account.id, id, "RECOVERY_GRANT_ISSUED", ["recoveryGrant", "independentVerificationAttestation"]);
+            await repository.Audit(current.account.id, id, "RECOVERY_GRANT_ISSUED", ["recoveryGrant", "independentVerificationAttestation"], { grantId, expiresAt: expiresAt.toISOString(), verificationAttestation: input.verificationAttestation, reason: input.reason });
             return { grantId, expiresAt: expiresAt.toISOString(), oneTimeCode: code };
         });
     }
