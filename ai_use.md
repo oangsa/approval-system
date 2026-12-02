@@ -1570,3 +1570,66 @@ reflection/output: Addressed the authorized December 1 PR #98 review through tes
 @oangsa
 prompt: merge เลย ถ้า issue ผมถัดไปไม่มี dependency ที่ block ก็ทำต่อได้เลย สร้าง branch จาก sprint-3-staging แล้วไปต่อออออ
 reflection/output: Continued the delegated Issue #16 slice from exact staging base b4ceadbc65f78298cefd43fa2087075f84c5123b in an isolated worktree on feature/16-admin-users-registration-recovery. Confirmed the existing identity/session and routing/trusted-department dependencies, versioned feature contracts/SDS/numbered acceptance criteria/STS/DoD before implementation, and implemented user/role/activation and department administration, Requester registration, hashed single-use recovery codes, independently verified idempotent assisted grants, password changes, session revocation and corresponding web UI. Used quoted numeric ETag response metadata to consume the frozen expectedVersion mutation contract without changing JSON DTOs. Added ordinary defensive synthetic PostgreSQL, UI and browser regression coverage and a secure recovery handoff runbook. Actual final verification results, limitations and publication status are recorded in docs/features/user-management-registration-recovery/verification.md. PR creation, merge, deployment and external issue edits are outside this delegated implementation task.
+
+
+## Issue #16 assistance
+
+@oangsa
+prompt: # PR #99 — Required Changes
+
+**Verdict: REQUEST CHANGES**
+
+
+
+Reviewed commit: `4ee957cb0b3f97592058887db1091de76c0d4e1c`
+
+
+
+The implementation is broadly aligned with Issue #16. Hosted CI is green. Only the following confirmed implementation deviations must be addressed before merge.
+
+## B01 — P1: Assisted recovery verification audit
+
+The current implementation records changed-field names and an idempotency hash but does not retain reviewable evidence of the administrator's verification attestation and recovery reason.
+
+- Persist safe, durable verification evidence satisfying the frozen audit contract.
+- Preserve atomic grant issuance and audit behavior.
+- Never persist raw recovery codes, grant secrets or passwords in audit records.
+- Update PostgreSQL tests to verify audit completeness and secret exclusion.
+- Do not introduce automated identity verification.
+
+## B02 — P1: Department name uniqueness
+
+Department codes are unique, but department names are not.
+
+- Enforce department name uniqueness through an appropriate database constraint and migration.
+- Reject duplicate creation and renaming with documented `409 CONFLICT` responses.
+- Add real-PostgreSQL tests for duplicate creation, renaming and concurrent attempts.
+- Preserve department IDs, historical snapshots and existing routing behavior.
+
+## B03 — P2: Frozen API authorization drift
+
+`GET /api/v1/users/:id` currently permits ordinary users to read their own resource despite the frozen API restricting this endpoint to Administrators.
+
+- Enforce Administrator-only access.
+- Retain `/auth/me` for ordinary authenticated users.
+- Preserve the permitted current-department-member access to `GET /departments/:id`.
+- Add authorization regression tests.
+
+## Implementation constraints
+
+- Fix only the three confirmed findings.
+- Preserve the existing architecture, frozen contracts and feature scope.
+- Do not introduce unrelated refactors, cosmetic changes or additional features.
+- Do not weaken existing security assertions or concurrency tests.
+- Run applicable typecheck, lint, build, API/contract, real-PostgreSQL and account-management E2E tests.
+- Update verification evidence with the exact tested commit and actual results.
+- Push the fixes to `feature/16-admin-users-registration-recovery`.
+- Keep PR #99 targeting `sprint-3-staging`.
+- Do not merge or self-approve. Independent teammate approval remains required.
+
+No other implementation blockers were confirmed within this review's scope.
+
+
+
+Change
+reflection/output: Addressed only PR #99 findings B01–B03. Added durable allowlisted assisted-verification audit evidence with atomic rollback/replay and secret-exclusion assertions, department-name database uniqueness with safe migration failure/retry and duplicate/concurrent create/rename tests, and Administrator-only user resource reads while retaining auth/me and current-department access. Updated only necessary synthetic department fixture names and finding-related documentation. Exact tested source commit and actual checks are recorded in the feature verification follow-up. No merge, self-approval, PR target change, deployment, production access or unrelated feature change.

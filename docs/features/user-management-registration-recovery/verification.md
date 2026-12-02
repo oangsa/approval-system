@@ -45,3 +45,42 @@ Migration 0020 is intentional. It adds numeric versions with default zero and a 
 Independent real-world claimant verification remains an administrator procedure. The application records a redacted attestation outcome and does not verify identity itself. The established throttle remains process-local and requires the documented shared-store follow-up for multiple instances. New UI journeys use local Chromium desktop; the existing suite also covers mobile layouts, but no physical device or live claimant was tested. No real account, production database, deployment, external issue/PR evidence or secret rotation was used.
 
 Use [the recovery runbook](recovery-runbook.md) for secure one-time handoff, expiry and verified replacement. Independent teammate review and normal staged promotion remain external gates. Publication status is recorded in the final handoff after checking the exact remote branch head.
+
+## PR #99 required changes — 2026-12-02
+
+This follow-up addresses only the owner's B01–B03 review of 4ee957cb0b3f97592058887db1091de76c0d4e1c. The prior blocker-only AI review missed these deviations; its result is not evidence that they satisfied the frozen contract.
+
+Exact tested source commit: **05b6980271de675609cb934aae543cf219890ed5**. Source tree: **0c240482ed3f0731b02e1449ab94d672daf4d03c**. The final evidence commit changes documentation/assistance records only.
+
+| Finding | Prepared fix commit | Verified tree |
+| --- | --- | --- |
+| B01 durable verification evidence | 9c982699fefc5f1b36103f938adb7f64d953b4ee | 9d4cadee65892f891a9e3337fd55d89131ecaebd |
+| B02 department-name uniqueness | 53f093fc53360c4c36e1b7e269b1ad6a83659fc3 | 6141127910a1407b22adfadaf56b4e918242301d |
+| B03 Administrator-only user reads | 05b6980271de675609cb934aae543cf219890ed5 | 0c240482ed3f0731b02e1449ab94d672daf4d03c |
+
+B01 retains an explicit allowlist of verification attestation, recovery reason, grant ID and expiry in the existing durable audit record, with its actor, target and time. Grant issuance, user-version increment and audit insertion share one transaction. Accepted replay adds no audit and never redisplays the secret. Tests verify completeness, generated-secret/password exclusion and full rollback/retry after a synthetic audit failure. No automatic identity verification is added; the UI/runbook instruct administrators to keep credentials out of retained notes.
+
+B02 adds migration 0021 and the departments_name_unique constraint on stored text names. Shared writes continue to trim names; no case-folding or new API field is introduced. Duplicate create/rename returns 409 CONFLICT through the existing unique-violation mapping. Concurrent create/rename accepts exactly one winner with strict ID, version and audit assertions. Necessary fixture-only changes give unrelated synthetic departments distinct names; all existing security and concurrency assertions remain intact. Existing IDs, snapshots and routing records are not rewritten.
+
+B03 requires current Administrator authority for GET /users/:id, including self reads. Ordinary users retain GET /auth/me and permitted current-department GET /departments/:id. HTTP regressions verify both denial and allowed paths.
+
+| Executed local check | Actual result |
+| --- | --- |
+| Typecheck and lint | Passed |
+| All-workspace build | Passed |
+| Ordinary suite including API/contracts | 86 files / 697 tests passed |
+| Release checks | 14 passed |
+| Complete real PostgreSQL suite, RUN_BUILT_HTTP_SMOKE=1 | 26 files / 292 tests passed |
+| Account and migration finding-specific PostgreSQL cases | 2 files / 17 passed |
+| API rerun on exact source commit 05b6980 | 36 files / 286 passed |
+| Contract rerun on exact source commit 05b6980 | 12 files / 67 passed |
+| Finding-specific PostgreSQL rerun on exact source commit 05b6980 | 2 files / 17 passed |
+| Account-management E2E-10 through release proxy with restricted runtime DB role | 1 passed; repeated on exact source commit 05b6980 (23.4 seconds including local builds/startup) |
+
+The full-check source was committed locally and transferred through the connected repository owner's GitHub account. Every prepared GitHub tree was compared with its locally verified tree. Commit metadata differs from local preparation commits; the tree hashes above are identical. The exact GitHub-prepared source commit was fetched, checked out and rechecked for API, contracts, finding-specific PostgreSQL and browser behavior before branch publication. Local runtime remains Node 24.22.3 / npm 11.19.1 / PostgreSQL 17.7 / Playwright 1.60.0 / Chromium 148.0.7778.96. All databases and data were disposable synthetic fixtures; issued-secret tracing, screenshots and video remain disabled for E2E-10.
+
+Earlier development checks caught a test timestamp-property typo and lint whitespace/brace issues, which were corrected. An initial broad database run had 48 fixture failures because its old synthetic department labels violated the new uniqueness invariant; after making fixture names distinct, all 292 tests passed on recreated disposable data. No tests were removed, skipped or weakened.
+
+**Migration owner-resolution caveat:** 0021 fails transactionally if pre-existing department rows have duplicate stored names. It never resolves them by renaming, deleting or merging rows. The migration test verifies refusal with unchanged rows/journal, explicit correction of synthetic fixture names and successful retry/reapplication with the same department IDs. Before production rollout, the owner must privately review and resolve any actual duplicate names explicitly. No production database was inspected or modified in this task.
+
+The full browser suite was not rerun for this bounded follow-up; the account-management journey was rerun with the actual release proxy and restricted runtime role. No hosted CI pass or independent approval is claimed for these fixes. PR #99 must retain sprint-3-staging as its base. Publication is limited to a normal fast-forward of feature/16-admin-users-registration-recovery while its old head remains 4ee957cb0b3f97592058887db1091de76c0d4e1c. No merge, self-approval, review request, PR edit or deployment is included.
