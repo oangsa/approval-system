@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "node --env-file-if-exists=.env --import tsx --watch src/index.ts",
     "start": "node --env-file-if-exists=.env dist/index.js",
-    "build": "esbuild src/index.ts --bundle --platform=node --target=node24 --format=esm --external:elysia --external:@elysia/node --external:postgres --external:drizzle-orm --external:zod --external:@google-cloud/storage --outfile=dist/index.js",
+    "build": "esbuild src/index.ts --bundle --platform=node --target=node24 --format=esm --external:elysia --external:@elysia/node --external:postgres --external:drizzle-orm --external:zod --external:@google-cloud/storage --external:pdfkit --outfile=dist/index.js",
     "typecheck": "tsc -p tsconfig.json",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
@@ -26,10 +26,13 @@
     "drizzle-orm": "^0.45.0",
     "elysia": "^1.4.0",
     "jose": "^6.2.15",
+    "pdfkit": "^0.21.0",
     "postgres": "^3.4.8",
     "zod": "^4.3.6"
   },
   "devDependencies": {
-    "drizzle-kit": "^0.31.9"
+    "@types/pdfkit": "^0.17.7",
+    "drizzle-kit": "^0.31.9",
+    "pdfjs-dist": "^6.5.438"
   }
 }

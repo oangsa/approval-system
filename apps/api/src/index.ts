@@ -2,6 +2,7 @@ import { ConfigurationService } from "./Applications/Policies/ConfigurationServi
 import { ConfigurationUnitOfWork } from "./Infrastructures/Database/Repositories/ConfigurationRepository";
 import { ReportingService } from "./Applications/Reporting/ReportingService";
 import { ReportingUnitOfWork } from "./Infrastructures/Database/Repositories/ReportingRepository";
+import { ReportPdfRenderer } from "./Infrastructures/Reporting/ReportPdfRenderer";
 import { DecisionService } from "./Applications/Approvals/DecisionService";
 import { DecisionUnitOfWork } from "./Infrastructures/Database/Repositories/DecisionRepository";
 import { AttachmentService } from "./Applications/Requests/AttachmentService";
@@ -40,7 +41,7 @@ async function main(): Promise<void>
             new DecisionService(new DecisionUnitOfWork(database.connection)),
             () => database.Check(),
             new RequestTypeService(new RequestTypeUnitOfWork(database.connection)),
-            new ReportingService(new ReportingUnitOfWork(database.connection)),
+            new ReportingService(new ReportingUnitOfWork(database.connection), () => new Date(), new ReportPdfRenderer()),
             new ConfigurationService(new ConfigurationUnitOfWork(database.connection)),
             {
                 comments,
