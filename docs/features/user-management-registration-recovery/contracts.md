@@ -2,7 +2,7 @@
 
 Version 1.0.0, prepared before implementation. Authority is frozen specifications, API, UI and test specifications plus Issue #16. O09/O26/O27 map to FR-046/053/054 and AC-046/053/054.
 
-Public registration accepts only email/password/displayName and returns 201 {user,recoveryCodes}. Email is normalized, role is Requester only and department is null. Login and auth/me retain existing UserSummary. No automatic retry of an ambiguous registration. New passwords use an implementation default of 12-128 characters. Existing login password acceptance is unchanged.
+Public registration accepts only email/password/displayName and returns 201 {user,recoveryCodes}. Email is normalized, role is Requester only and department is null. Login and auth/me retain existing UserSummary. No automatic retry of an ambiguous registration. New passwords use an implementation default of 8-1024 characters, matching the existing initializer password bounds. Existing login password acceptance is unchanged.
 
 Public recovery endpoints are POST /api/v1/auth/recovery/password {email,recoveryCode,newPassword} and /auth/recovery/admin-grants/redeem {email,oneTimeCode,newPassword}. Unknown, expired, consumed or invalid proof returns 400 RECOVERY_CREDENTIAL_INVALID. Success is 200 MessageResponse. Public registration and recovery are rate-limited using the established bounded source/identifier throttle. Raw codes never enter persistent client state, logs, audit JSON or persisted responses.
 
@@ -12,7 +12,7 @@ Administrator users endpoints are POST /users, POST /users/search, GET/PATCH /us
 
 Administrator POST /admin/users/:id/recovery-grants accepts verificationAttestation/reason/expectedVersion and a UUID Idempotency-Key. Initial 201 returns grantId/expiresAt/oneTimeCode. Accepted replay returns the same grantId/expiry with oneTimeCode null, before stale-version checks. A changed semantic request under that key returns IDEMPOTENCY_CONFLICT. A deliberate verified reissue replaces outstanding grants using a new key and the latest account version, without adding a revoke endpoint.
 
-Open contract decision before admin UI integration
-The frozen read UserSummary and DepartmentSummary omit version although admin mutations require expectedVersion. Owner clarification has been requested for admin-only versioned DTOs versus a response version header. Login, registration and auth/me summaries remain unchanged. This gap does not authorize silently amending frozen read contracts.
+Optimistic-version transport
+Individual user and department responses expose the current numeric version as a quoted ETag response header. JSON remains the frozen UserSummary or DepartmentSummary. Search DTOs and auth identity projections retain their frozen fields. Admin editors fetch the individual resource and read ETag before submitting expectedVersion. CORS exposes ETag for the trusted frontend. This is response metadata required to consume the frozen optimistic mutation contract, not an owner-approved JSON DTO amendment. Admin grant issuance uses the same fetched user version.
 
 The UI provides /auth/register, /auth/recover, /auth/assisted-reset, account password/recovery settings, /admin/users and /admin/departments. Forms are accessible, client-loaded for authenticated data, generation-scoped and explicit about stale/error states. One-time code displays require save acknowledgment and deliberate copy/print, clear on dismissal/unmount/account changes, and do not appear in SSR. Screenshots/traces never retain issued secrets.

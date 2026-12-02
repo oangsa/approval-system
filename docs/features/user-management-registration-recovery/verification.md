@@ -4,4 +4,4 @@ Preimplementation record. Base b4ceadbc65f78298cefd43fa2087075f84c5123b on featu
 
 Dependency inspection found existing authoritative identity/session/authVersion guards from #1 and policy/assignment/budget/trusted-department submission behavior from #9. Applicable existing regression suites will be rerun with this slice.
 
-The optimistic-version read DTO gap is pending owner clarification. All new test data and infrastructure remain disposable and local.
+The read-version gap is resolved using ETag response metadata while retaining frozen JSON DTOs. No JSON DTO amendment is assumed. All new test data and infrastructure remain disposable and local.
