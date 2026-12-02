@@ -1,4 +1,4 @@
-import { Navigate, useNavigate, useSearchParams } from "react-router";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { LoginForm } from "~/modules/auth/LoginForm";
 import { useSession } from "~/modules/auth/sessionContext";
 
@@ -36,6 +36,7 @@ export default function LoginRoute()
                         navigate(from, { replace: true });
                     }}
                 />
+                <nav className="flex flex-wrap justify-center gap-4 text-sm underline"><Link to="/auth/register">Register</Link><Link to="/auth/recover">Recover account</Link></nav>
             </div>
         </main>
     );

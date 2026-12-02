@@ -2,6 +2,9 @@ import { index, layout, route, type RouteConfig } from "@react-router/dev/routes
 
 export default [
     index("routes/home.tsx"),
+    route("auth/register", "routes/auth/register.tsx"),
+    route("auth/recover", "routes/auth/recover.tsx"),
+    route("auth/assisted-reset", "routes/auth/assisted-reset.tsx"),
     route("auth/login", "routes/auth/login.tsx"),
     route("unauthorized", "routes/unauthorized/index.tsx"),
     layout("routes/protected.tsx", [
