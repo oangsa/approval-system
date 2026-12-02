@@ -6,7 +6,7 @@ export const roleCode = pgEnum("role_code", ["REQUESTER", "REVIEWER", "ADMINISTR
 export const users = pgTable("users", {
     id: uuid().primaryKey(), email: text().notNull().unique(), displayName: text("display_name").notNull(),
     passwordHash: text("password_hash").notNull(), isActive: boolean("is_active").notNull().default(true),
-    authVersion: integer("auth_version").notNull().default(0), createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    authVersion: integer("auth_version").notNull().default(0), version: integer().notNull().default(0), createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [check("users_email_normalized", sql`${table.email} = lower(btrim(${table.email}))`), check("users_auth_version_nonnegative", sql`${table.authVersion} >= 0`)]);
 export const roles = pgTable("roles", { code: roleCode().primaryKey() });
@@ -14,7 +14,7 @@ export const userRoles = pgTable("user_roles", {
     userId: uuid("user_id").notNull().references(() => users.id), roleCode: roleCode("role_code").notNull().references(() => roles.code),
 }, (table) => [primaryKey({ columns: [table.userId, table.roleCode] })]);
 export const departments = pgTable("departments", {
-    id: uuid().primaryKey(), code: text().notNull().unique(), name: text().notNull(), isActive: boolean("is_active").notNull().default(true),
+    id: uuid().primaryKey(), code: text().notNull().unique(), name: text().notNull(), isActive: boolean("is_active").notNull().default(true), version: integer().notNull().default(0),
 });
 export const departmentMemberships = pgTable("department_memberships", {
     userId: uuid("user_id").notNull().references(() => users.id), departmentId: uuid("department_id").notNull().references(() => departments.id),
@@ -219,3 +219,22 @@ export const bulkDecisionBatches = pgTable("bulk_decision_batches", {
     results: jsonb().$type<import("@workflow/contracts").BulkDecisionItem[]>().notNull().default([]),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [primaryKey({ columns: [t.actorId, t.key] })]);
+
+export const accountRecoveryProofs = pgTable("account_recovery_proofs", {
+    id: uuid().primaryKey(),
+    userId: uuid("user_id").notNull().references(() => users.id),
+    kind: text().$type<"code" | "grant">().notNull(),
+    secretHash: text("secret_hash").notNull().unique(),
+    issuerId: uuid("issuer_id").references(() => users.id),
+    key: uuid(),
+    bodyHash: text("body_hash"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    consumedAt: timestamp("consumed_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+    unique().on(t.issuerId, t.userId, t.key),
+    index("account_proof_user_kind_idx").on(t.userId, t.kind),
+    check("account_proof_kind", sql`${t.kind} in ('code','grant')`),
+    check("account_grant_identity", sql`(${t.kind} = 'code' and ${t.issuerId} is null and ${t.key} is null and ${t.bodyHash} is null and ${t.expiresAt} is null) or (${t.kind} = 'grant' and ${t.issuerId} is not null and ${t.key} is not null and ${t.bodyHash} is not null and ${t.expiresAt} is not null)`),
+]);

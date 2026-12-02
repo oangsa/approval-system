@@ -1,3 +1,5 @@
+import { isAccountAdminRoute, registerAdminAccountRoutes } from "./Routes/AdminAccountRoutes";
+import { accountAuthDescriptors, registerAccountAuthRoutes } from "./Routes/AccountRoutes";
 import type { AssignmentService } from "../Applications/Assignments/AssignmentService";
 import { registerAssignmentRoutes } from "./Routes/AssignmentRoutes";
 import type { ConfigurationService } from "../Applications/Policies/ConfigurationService";
@@ -76,6 +78,7 @@ export function createApplication(
                         const allowedDecision = Boolean(decisions && (method === "POST" && /^\/api\/v1\/approval-tasks\/[^/]+\/decisions$/.test(path) || method === "GET" && /^\/api\/v1\/requests\/[^/]+\/timeline$/.test(path)));
                         const allowedAssignment = Boolean(options?.assignments && method === "POST" && (path === "/api/v1/admin/approval-tasks/search" || /^\/api\/v1\/delegations(?:$|\/search$|\/eligible-reviewers\/search$|\/[^/]+\/revoke$)/.test(path) || /^\/api\/v1\/approval-tasks\/[^/]+\/reassign$/.test(path)));
                         const allowedBulk = Boolean(decisions && method === "POST" && path === "/api/v1/approval-tasks/bulk-decisions");
+                        const allowedAccounts = Boolean(identity.accounts && (accountAuthDescriptors.some(([verb, target]) => target === path && verb === method) || isAccountAdminRoute(path, method ?? null)));
                         const allowedAuth = authRouteDescriptors.some((route) => route.path === path && route.method === method);
                         const allowedRequest = Boolean(requests && /^(?:GET|POST|PATCH)$/.test(method ?? "") && /^\/api\/v1\/(?:requests|request-types)(?:\/|$)/.test(path));
                         const allowedRequestType = Boolean(requestTypes && /^(?:POST|PATCH)$/.test(method ?? "") && /^\/api\/v1\/admin\/request-types(?:\/|$)/.test(path));
@@ -91,7 +94,8 @@ export function createApplication(
                         );
 
                         if (
-                            !allowedAssignment
+                            !allowedAccounts
+                            && !allowedAssignment
                             && !allowedBulk
                             && !allowedReporting
                             && !allowedConfiguration
@@ -152,6 +156,11 @@ export function createApplication(
             return { status: "ok" as const };
         }, { response: healthResponseSchema });
     if (identity) registerAuthRoutes(app, identity);
+    if (identity?.accounts)
+    {
+        registerAccountAuthRoutes(app, identity, identity.accounts);
+        registerAdminAccountRoutes(app, identity, identity.accounts);
+    }
     if (identity && requests) registerRequestRoutes(app, identity, requests, requestTypes);
     if (identity && comments) registerCommentRoutes(app, identity, comments);
     if (identity && attachments) registerAttachmentRoutes(app, identity, attachments);

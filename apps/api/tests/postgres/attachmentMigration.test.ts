@@ -561,6 +561,7 @@ test("MIG-13-08 prior migrations 0000-0016 remain intact and Drizzle snapshot ma
         "0017_polite_absorbing_man",
         "0018_curly_red_skull",
         "0019_assignment-history-guards",
+        "0020_outgoing_speed_demon",
     ];
     expect(journal.entries.map((entry) => entry.tag)).toEqual(expectedTags);
     for (const tag of expectedTags)
