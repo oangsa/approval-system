@@ -309,14 +309,43 @@ export function NotificationProvider({
         }
     }, []);
 
-    const revalidate = useCallback((preserveError = false): void =>
+    const revalidate = useCallback(async (preserveError = false): Promise<void> =>
     {
-        void runPoll(false, preserveError);
+        const requests = [runPoll(false, preserveError)];
         if (inboxQueryRef.current)
         {
-            void runInboxSearch(inboxQueryRef.current, true, preserveError);
+            requests.push(runInboxSearch(inboxQueryRef.current, true, preserveError));
         }
+        await Promise.all(requests);
     }, [runPoll, runInboxSearch]);
+
+    const finishMutation = useCallback(async (activeScope: string): Promise<void> =>
+    {
+        if (activeScope !== scopeRef.current) return;
+        mutationEpochRef.current += 1;
+        pendingMutationsRef.current -= 1;
+        if (pendingMutationsRef.current !== 0) return;
+
+        const capturedEpoch = mutationEpochRef.current;
+        let pollController: AbortController | null;
+        let inboxController: AbortController | null;
+        do
+        {
+            const reconciliation = revalidate(mutationFailedRef.current);
+            pollController = pollControllerRef.current;
+            inboxController = inboxControllerRef.current;
+            await reconciliation;
+        }
+        while (
+            activeScope === scopeRef.current
+            && capturedEpoch === mutationEpochRef.current
+            && (pollController !== pollControllerRef.current || inboxController !== inboxControllerRef.current)
+        );
+        if (activeScope === scopeRef.current && capturedEpoch === mutationEpochRef.current)
+        {
+            setState((previous) => previous.scope === activeScope ? { ...previous, markingAll: false } : previous);
+        }
+    }, [revalidate]);
 
     useEffect(() =>
     {
@@ -366,7 +395,7 @@ export function NotificationProvider({
             {
                 if (document.visibilityState === "visible")
                 {
-                    revalidate();
+                    void revalidate();
                 }
             }, pollIntervalMs);
         }
@@ -381,7 +410,7 @@ export function NotificationProvider({
 
             if (document.visibilityState === "visible")
             {
-                revalidate();
+                void revalidate();
                 startTimer();
             }
         }
@@ -509,17 +538,9 @@ export function NotificationProvider({
         }
         finally
         {
-            if (activeScope === scopeRef.current)
-            {
-                mutationEpochRef.current += 1;
-                pendingMutationsRef.current -= 1;
-                if (pendingMutationsRef.current === 0)
-                {
-                    revalidate(mutationFailedRef.current);
-                }
-            }
+            await finishMutation(activeScope);
         }
-    }, [revalidate]);
+    }, [finishMutation]);
 
     const markAllRead = useCallback(async (): Promise<MarkAllReadResult | null> =>
     {
@@ -553,22 +574,6 @@ export function NotificationProvider({
                 return null;
             }
 
-            const readAt = new Date().toISOString();
-
-            setState((previous) =>
-            {
-                const base = previous.scope === activeScope ? previous : createInitialState(activeScope);
-                return {
-                    ...base,
-                    unreadCount: 0,
-                    markingAll: false,
-                    error: "",
-                    inboxError: "",
-                    previewItems: base.previewItems.map((item) => (item.readAt === null ? { ...item, readAt } : item)),
-                    inboxItems: base.inboxItems.map((item) => (item.readAt === null ? { ...item, readAt } : item)),
-                };
-            });
-
             return result;
         }
         catch (failure: unknown)
@@ -585,7 +590,6 @@ export function NotificationProvider({
                 const base = previous.scope === activeScope ? previous : createInitialState(activeScope);
                 return {
                     ...base,
-                    markingAll: false,
                     error: message,
                     inboxError: message,
                 };
@@ -594,17 +598,9 @@ export function NotificationProvider({
         }
         finally
         {
-            if (activeScope === scopeRef.current)
-            {
-                mutationEpochRef.current += 1;
-                pendingMutationsRef.current -= 1;
-                if (pendingMutationsRef.current === 0)
-                {
-                    revalidate(mutationFailedRef.current);
-                }
-            }
+            await finishMutation(activeScope);
         }
-    }, [revalidate]);
+    }, [finishMutation]);
 
     const current = state.scope === scope ? state : createInitialState(scope);
 

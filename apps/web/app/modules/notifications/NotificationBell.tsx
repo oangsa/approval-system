@@ -120,11 +120,7 @@ export function NotificationBell()
                         )}
                     </div>
                     <div className="max-h-96 overflow-y-auto">
-                        {loading && previewItems.length === 0 ? (
-                            <p role="status" className="px-4 py-6 text-sm text-muted-foreground">
-                                {t("Loading notifications…")}
-                            </p>
-                        ) : error && previewItems.length === 0 ? (
+                        {error && (
                             <div role="alert" className="space-y-3 p-4">
                                 <p className="text-sm text-destructive">{t(error)}</p>
                                 {notifications && (
@@ -138,11 +134,16 @@ export function NotificationBell()
                                     </ActionButton>
                                 )}
                             </div>
-                        ) : previewItems.length === 0 ? (
+                        )}
+                        {loading && previewItems.length === 0 ? (
+                            <p role="status" className="px-4 py-6 text-sm text-muted-foreground">
+                                {t("Loading notifications…")}
+                            </p>
+                        ) : previewItems.length === 0 && !error ? (
                             <p role="status" className="px-4 py-6 text-sm text-muted-foreground">
                                 {t("No unread notifications.")}
                             </p>
-                        ) : (
+                        ) : previewItems.length > 0 ? (
                             <ul className="divide-y">
                                 {previewItems.map((item) => (
                                     <li key={item.id}>
@@ -157,7 +158,7 @@ export function NotificationBell()
                                     </li>
                                 ))}
                             </ul>
-                        )}
+                        ) : null}
                     </div>
                     <div className="border-t p-2">
                         <Link
