@@ -49,6 +49,7 @@ function enqueue<T>(work: () => Promise<T>): Promise<T>
     return result;
 }
 const authPaths = new Set(["/v1/auth/login", "/v1/auth/refresh", "/v1/auth/logout", "/v1/auth/logout-all"]);
+const recoveryCookiePaths = new Set(["/v1/auth/password/change", "/v1/auth/recovery/password", "/v1/auth/recovery/admin-grants/redeem"]);
 let refreshInFlight: { generation: number; promise: Promise<boolean> } | null = null;
 
 export function refreshAccessToken(generation = currentGeneration()): Promise<boolean>
@@ -93,15 +94,21 @@ async function send(path: string, options: IHttpOptions, generation: number, all
     const requestHeaders = new Headers(headers);
     requestHeaders.set("Accept", "application/json");
     if (body !== undefined) requestHeaders.set("Content-Type", "application/json");
-    const token = readAccessToken();
-    if (!requestHeaders.has("Authorization") && token?.generation === generation) requestHeaders.set("Authorization", `Bearer ${token.token}`);
-    const eligible = allowRefresh && !authPaths.has(path) && requestHeaders.has("Authorization");
     let response: Response;
     let payload: unknown;
     try
     {
-        response = await fetch(`${baseUrl()}${path}`, { ...init, headers: requestHeaders, credentials: "include", body: body === undefined ? undefined : JSON.stringify(body) });
-        payload = await readBody(response);
+        const perform = async () =>
+        {
+            if (!capturedRevocation && generation !== currentGeneration()) throw abortFailure();
+            const token = readAccessToken();
+            if (!requestHeaders.has("Authorization") && token?.generation === generation) requestHeaders.set("Authorization", `Bearer ${token.token}`);
+            const received = await fetch(`${baseUrl()}${path}`, { ...init, headers: requestHeaders, credentials: "include", body: body === undefined ? undefined : JSON.stringify(body) });
+            return { response: received, payload: await readBody(received) };
+        };
+        // Release the cookie turn before refresh/retry can enqueue its own turn.
+        const received = recoveryCookiePaths.has(path) ? await enqueue(perform) : await perform();
+        response = received.response; payload = received.payload;
     }
     catch (cause)
     {
@@ -110,6 +117,7 @@ async function send(path: string, options: IHttpOptions, generation: number, all
     }
     if (!capturedRevocation && generation !== currentGeneration()) throw abortFailure();
     if (response.ok) return { payload, response };
+    const eligible = allowRefresh && !authPaths.has(path) && requestHeaders.has("Authorization");
     if (response.status === 401 && eligible)
     {
         if (await refreshAccessToken(generation)) return send(path, options, generation, false);
