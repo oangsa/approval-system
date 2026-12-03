@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { AlertTriangle } from "lucide-react";
 import type { AdminApprovalTaskSummary, DelegationCandidate } from "@workflow/contracts";
@@ -20,6 +20,7 @@ export function EscalationsPage()
     const [refresh, setRefresh] = useState(0);
     const key = `${generation}:${serialized}:${refresh}`;
     const [state, setState] = useState<{ key: string; data: Awaited<ReturnType<typeof searchAdminTasks>> | null; error: string } | null>(null);
+    const located = useRef("");
     const [selected, setSelected] = useState<AdminApprovalTaskSummary | null>(null);
     const [reviewer, setReviewer] = useState<DelegationCandidate | null>(null);
     const [term, setTerm] = useState(params.get("search") ?? "");
@@ -32,15 +33,54 @@ export function EscalationsPage()
         if (!admin) return;
         const controller = new AbortController();
         setState({ key, data: null, error: "" });
-        void Promise.resolve().then(() => searchAdminTasks(buildAdminTaskQuery(new URLSearchParams(serialized)), controller.signal, generation)).then((data) =>
-{
- if (!controller.signal.aborted) setState({ key, data, error: "" });
-}).catch((failure: unknown) =>
-{
- if (!controller.signal.aborted) setState({ key, data: null, error: reviewerFailure(failure) });
-});
+        void Promise.resolve().then(async () =>
+        {
+            const route = new URLSearchParams(serialized);
+            const query = buildAdminTaskQuery(route);
+            const taskId = route.get("taskId")?.toLowerCase();
+            route.delete("page");
+            const locatorKey = `${generation}:${route.toString()}:${refresh}`;
+            if (!taskId || located.current === locatorKey)
+            {
+                if (!taskId) located.current = "";
+                return { data: await searchAdminTasks(query, controller.signal, generation), missing: false };
+            }
+            // ponytail: sequential scans use the existing 20-row contract; a dedicated lookup needs a contract change.
+            for (let page = 1; page <= 10000; page++)
+            {
+                if (controller.signal.aborted) return null;
+                const data = await searchAdminTasks({ ...query, pageNumber: page }, controller.signal, generation);
+                if (controller.signal.aborted) return null;
+                if (data.items.some((task) => task.id.toLowerCase() === taskId))
+                {
+                    located.current = locatorKey;
+                    if (query.pageNumber !== page)
+                    {
+                        setParams((previous) =>
+                        {
+                            const next = new URLSearchParams(previous);
+                            next.set("page", String(page));
+                            return next;
+                        });
+                    }
+                    return { data, missing: false };
+                }
+                if (!data.pagination.hasNext)
+                {
+                    located.current = locatorKey;
+                    return { data, missing: true };
+                }
+            }
+            throw new Error("Task search exceeded the supported page limit.");
+        }).then((result) =>
+        {
+            if (!controller.signal.aborted && result) setState({ key, data: result.data, error: result.missing ? "This escalated task is unavailable or has been resolved." : "" });
+        }).catch((failure: unknown) =>
+        {
+            if (!controller.signal.aborted) setState({ key, data: null, error: reviewerFailure(failure) });
+        });
         return () => controller.abort();
-    }, [admin, key, serialized, generation]);
+    }, [admin, key, serialized, generation, setParams]);
     const current = state?.key === key ? state : null;
     function update(name: string, value: string)
     {

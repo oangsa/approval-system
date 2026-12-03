@@ -108,7 +108,7 @@ async function createSlaFixture(
     };
     const draft = await service.Mutate(owner.actor, "create", null, content, randomUUID());
     const submitted = await service.Mutate(owner.actor, "submit", draft.id, { expectedVersion: 0 }, randomUUID());
-    return { owner, original, replacement, admin, service, submitted };
+    return { owner, original, replacement, admin, service, submitted, content };
 }
 
 test("E2E-11 complete SLA, reminder, admin escalation, safe routing handoff, and terminal completion", async ({
@@ -202,6 +202,18 @@ test("E2E-11 complete SLA, reminder, admin escalation, safe routing handoff, and
             ),
         ).toHaveLength(1);
 
+        // Populate earlier deadlines so the real authorized search places this task beyond page one.
+        const paginationSlotIds: string[] = [];
+        for (let index = 0; index < 20; index++)
+        {
+            const draft = await fixture.service.Mutate(fixture.owner.actor, "create", null, fixture.content, randomUUID());
+            const submitted = await fixture.service.Mutate(fixture.owner.actor, "submit", draft.id, { expectedVersion: 0 }, randomUUID());
+            const paginationSlotId = submitted.currentApprovers[0]!.slotId;
+            paginationSlotIds.push(paginationSlotId);
+            await db.connection.update(approvalSlots).set({ dueAt: new Date("2026-11-08T03:00:00.000Z") })
+                .where(eq(approvalSlots.id, paginationSlotId));
+        }
+
         // 4. Administrator sees exactly 1 TASK_ESCALATED notice and navigates safely to /admin/escalations?taskId=...
         const adminContext = await browser.newContext();
         contexts.push(adminContext);
@@ -223,7 +235,7 @@ test("E2E-11 complete SLA, reminder, admin escalation, safe routing handoff, and
 
         const escalationArticle = adminPage.locator("article").filter({ hasText: `SLA escalation: ${requestNumber}` });
         await escalationArticle.getByRole("link", { name: "Open escalations" }).click();
-        await expect(adminPage).toHaveURL(new RegExp(`/admin/escalations\\?taskId=${slotId}$`));
+        await expect(adminPage).toHaveURL(new RegExp(`/admin/escalations\\?taskId=${slotId}&page=(?:[2-9]|[1-9][0-9]+)$`));
 
         const escalatedRow = adminPage.getByRole("row").filter({ hasText: requestNumber });
         await expect(escalatedRow).toBeVisible();
@@ -272,6 +284,11 @@ test("E2E-11 complete SLA, reminder, admin escalation, safe routing handoff, and
         await replacementPage.getByRole("dialog").getByRole("button", { name: "Confirm approval", exact: true }).click();
         await expect(replacementPage.getByRole("status").filter({ hasText: "Decision recorded" })).toContainText("APPROVED");
 
+        for (const paginationSlotId of paginationSlotIds)
+        {
+            await db.connection.update(approvalSlots).set({ dueAt: new Date("2026-11-10T03:00:00.000Z") })
+                .where(eq(approvalSlots.id, paginationSlotId));
+        }
         const postCompletionRun = await new SlaService(
             new SlaUnitOfWork(db.connection),
             () => monday1100Bangkok,
