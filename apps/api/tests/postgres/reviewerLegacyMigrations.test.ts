@@ -7,9 +7,8 @@ import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { expect, test } from "vitest";
-import { Database } from "../../src/Infrastructures/Database/Database";
 import { assertTestDatabaseTarget } from "../../src/Infrastructures/Database/testDatabaseTargetGuard";
-import { managementFixture } from "../helpers/reviewerManagementFixture";
+import { seededDefinition } from "../../src/Infrastructures/Database/seedRequests";
 
 const source = fileURLToPath(new URL("../../src/Infrastructures/Database/migrations", import.meta.url));
 
@@ -26,7 +25,6 @@ test("0018/0019 preserve populated synthetic legacy data, recover failed transac
     const isolatedUrl = new URL(guardedUrl);
     isolatedUrl.pathname = `/${name}`;
     const client = postgres(isolatedUrl.toString(), { max: 1 });
-    const database = new Database(isolatedUrl.toString());
     const folder = await mkdtemp(join(tmpdir(), "reviewer-legacy-"));
     const journal = JSON.parse(await readFile(join(source, "meta/_journal.json"), "utf8")) as { entries: { idx: number; tag: string }[] };
     async function prepare(lastIndex: number, failLast = false)
@@ -46,7 +44,7 @@ test("0018/0019 preserve populated synthetic legacy data, recover failed transac
         const rows: Record<string, unknown> = {};
         for (const table of ["users", "requests", "request_revisions", "request_items", "approval_cycles", "approval_stages", "approval_slots", "approval_decisions", "audit_events", "outbox_events"])
         {
-            const omit = table === "approval_slots" ? "- 'created_at' - 'updated_at'" : table === "approval_decisions" ? "- 'acting_for_id' - 'delegation_id'" : "";
+            const omit = table === "approval_slots" ? "- 'created_at' - 'updated_at'" : table === "approval_decisions" ? "- 'acting_for_id' - 'delegation_id'" : table === "users" ? "- 'version'" : "";
             rows[table] = (await client.unsafe(`SELECT coalesce(jsonb_agg(to_jsonb(t) ${omit} ORDER BY id), '[]'::jsonb) AS rows FROM public.${table} t`))[0]!.rows;
         }
         return rows;
@@ -57,7 +55,18 @@ test("0018/0019 preserve populated synthetic legacy data, recover failed transac
         await prepare(17);
         await migrate(drizzle(client), { migrationsFolder: folder });
         await client`INSERT INTO roles(code) VALUES ('REQUESTER'), ('REVIEWER'), ('ADMINISTRATOR')`;
-        const item = await managementFixture(database.connection, { twoStage: true, parallel: true });
+        // Build legacy rows using explicit historical columns, independently of
+        // additions to the current Drizzle users/departments representations.
+        const item = { owner: { id: randomUUID() }, original: { id: randomUUID() }, delegate: { id: randomUUID() }, typeId: randomUUID(), versionId: randomUUID() };
+        for (const [actor, role] of [[item.owner, "REQUESTER"], [item.original, "REVIEWER"], [item.delegate, "REVIEWER"]] as const)
+        {
+            await client`INSERT INTO users(id,email,display_name,password_hash) VALUES (${actor.id},${actor.id + "@example.test"},'Synthetic legacy identity','not-for-login')`;
+            await client`INSERT INTO user_roles(user_id,role_code) VALUES (${actor.id},${role})`;
+        }
+        await client`INSERT INTO request_types(id,code) VALUES (${item.typeId},${"LEGACY_" + item.typeId})`;
+        await client`INSERT INTO request_type_versions(id,type_id,version_number,definition) VALUES (${item.versionId},${item.typeId},1,${JSON.stringify({ ...seededDefinition, id: item.typeId, versionId: item.versionId })}::jsonb)`;
+        await client`UPDATE request_types SET published_version_id=${item.versionId} WHERE id=${item.typeId}`;
+        await client`INSERT INTO approval_policy_versions(id,code,version_number,type_id,priority,stages) VALUES (${randomUUID()},${"LEGACY_" + item.typeId},1,${item.typeId},1,'[{"stageNumber":1,"reviewerAssignmentKeys":["management"]},{"stageNumber":2,"reviewerAssignmentKeys":["management"]}]')`;
         const request = randomUUID(), revision = randomUUID(), cycle = randomUUID();
         const firstStage = randomUUID(), waitingStage = randomUUID();
         const approved = randomUUID(), actionable = randomUUID(), waiting = randomUUID(), decision = randomUUID();
@@ -118,6 +127,20 @@ test("0018/0019 preserve populated synthetic legacy data, recover failed transac
             expect((await client.unsafe(`SELECT count(*)::int AS count FROM ${table}`))[0]!.count).toBe(0);
         }
 
+        // Current grant scripts also cover later features. Apply their prerequisite
+        // migrations only after proving the original 0018/0019 preservation checks.
+        await prepare(journal.entries.at(-1)!.idx, true);
+        await expect(migrate(drizzle(client), { migrationsFolder: folder })).rejects.toMatchObject({ cause: { code: "22012" } });
+        expect((await client`SELECT to_regclass('public.account_recovery_proofs') AS table`)[0]!.table).toBeNull();
+        expect((await client`SELECT count(*)::int AS count FROM information_schema.columns WHERE table_schema='public' AND table_name IN ('users','departments') AND column_name='version'`)[0]!.count).toBe(0);
+        expect(await snapshot()).toEqual(legacy);
+        await prepare(journal.entries.at(-1)!.idx);
+        await migrate(drizzle(client), { migrationsFolder: folder });
+        await migrate(drizzle(client), { migrationsFolder: folder });
+        expect((await client`SELECT count(*)::int AS count FROM users WHERE version<>0`)[0]!.count).toBe(0);
+        expect((await client`SELECT count(*)::int AS count FROM departments WHERE version<>0`)[0]!.count).toBe(0);
+        expect((await client`SELECT count(*)::int AS count FROM account_recovery_proofs`)[0]!.count).toBe(0);
+        expect((await client`SELECT count(*)::int AS count FROM drizzle.__drizzle_migrations`)[0]!.count).toBe(22);
         await admin.unsafe(`CREATE ROLE ${runtime} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS`);
         await admin.unsafe(`CREATE ROLE ${migrator} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS`);
         const [owner] = await client`SELECT current_user AS name`;
@@ -149,7 +172,6 @@ test("0018/0019 preserve populated synthetic legacy data, recover failed transac
     }
     finally
     {
-        await database.Close();
         await client.end();
         await admin.unsafe(`DROP DATABASE IF EXISTS "${name}"`);
         await admin.unsafe(`DROP ROLE IF EXISTS ${runtime}`);

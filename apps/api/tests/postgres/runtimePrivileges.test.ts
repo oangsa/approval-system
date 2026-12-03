@@ -17,7 +17,7 @@ import { RequestTypeRepository } from "../../src/Infrastructures/Database/Reposi
 
 const database = createTestDatabase();
 afterAll(() => database.Close());
-test("scoped runtime grants support submission/decision without schema or account administration", async () =>
+test("scoped runtime grants support workflow and identity operations without schema ownership", async () =>
 {
     await expect(database.connection.transaction(async (tx) =>
     {
@@ -29,15 +29,18 @@ test("scoped runtime grants support submission/decision without schema or accoun
         // This reviewed file contains only GRANT statements and line comments.
         for (const statement of grants.split(";").filter((value) => value.trim())) await tx.execute(sql.raw(statement));
         await tx.execute(sql`SET LOCAL ROLE approval_runtime`);
-        const permissions = await tx.execute<{ schemaCreate: boolean; passwordUpdate: boolean; auditUpdate: boolean; assignmentKeyUpdate: boolean; routingUpdate: boolean; migrationAccess: boolean }>(sql`
-            SELECT has_schema_privilege(current_user, 'public', 'CREATE') AS "schemaCreate",
+        const permissions = await tx.execute<{ schemaCreate: boolean; passwordUpdate: boolean; auditUpdate: boolean; assignmentKeyUpdate: boolean; routingUpdate: boolean; migrationAccess: boolean; emailUpdate: boolean; proofHashUpdate: boolean; proofConsume: boolean }>(sql`
+            SELECT has_column_privilege(current_user, 'public.users', 'email', 'UPDATE') AS "emailUpdate",
+                has_column_privilege(current_user, 'public.account_recovery_proofs', 'secret_hash', 'UPDATE') AS "proofHashUpdate",
+                has_column_privilege(current_user, 'public.account_recovery_proofs', 'consumed_at', 'UPDATE') AS "proofConsume",
+                has_schema_privilege(current_user, 'public', 'CREATE') AS "schemaCreate",
                 has_column_privilege(current_user, 'public.users', 'password_hash', 'UPDATE') AS "passwordUpdate",
                 has_table_privilege(current_user, 'public.audit_events', 'UPDATE') AS "auditUpdate",
                 has_column_privilege(current_user, 'public.reviewer_assignment_rules', 'assignment_key', 'UPDATE') AS "assignmentKeyUpdate",
                 has_column_privilege(current_user, 'public.reviewer_assignment_rules', 'reviewer_id', 'UPDATE') AS "routingUpdate",
                 has_schema_privilege(current_user, 'drizzle', 'USAGE') AS "migrationAccess"
         `);
-        expect(permissions[0]).toEqual({ schemaCreate: false, passwordUpdate: false, auditUpdate: false, assignmentKeyUpdate: false, routingUpdate: true, migrationAccess: false });
+        expect(permissions[0]).toEqual({ schemaCreate: false, passwordUpdate: true, auditUpdate: false, assignmentKeyUpdate: false, routingUpdate: true, migrationAccess: false, emailUpdate: false, proofHashUpdate: false, proofConsume: true });
         const collaborationPermissions = await tx.execute<{
             commentInsert: boolean;
             commentUpdate: boolean;

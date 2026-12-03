@@ -1,3 +1,4 @@
+import { AccountSecurity } from "~/modules/accounts/AccountSecurity";
 import { LogOut } from "lucide-react";
 import { ActionButton } from "~/components/actions/ActionButton";
 import { useSession } from "~/modules/auth/sessionContext";
@@ -39,6 +40,7 @@ export default function SettingsRoute()
                     <dd className="font-medium">{user.isActive ? "Active" : "Disabled"}</dd>
                 </div>
             </dl>
+            <AccountSecurity />
             <ActionButton variant="danger"
                 type="button"
                 onClick={() => void signOut()}

@@ -28,7 +28,7 @@ export async function managementFixture(db: Database["connection"], options: { t
     const admin = await managementActor(db, "Administrator", ["ADMINISTRATOR"], options.password);
     const departmentId = randomUUID(), typeId = randomUUID(), versionId = randomUUID();
     const definition: PublishedRequestType = { ...seededDefinition, id: typeId, versionId, code: `RDB_${typeId}` };
-    await db.insert(departments).values({ id: departmentId, code: departmentId, name: "Operations" });
+    await db.insert(departments).values({ id: departmentId, code: departmentId, name: `Operations ${departmentId}` });
     await db.insert(departmentMemberships).values({ userId: owner.id, departmentId, isPrimary: true });
     await db.insert(requestTypes).values({ id: typeId, code: definition.code });
     await db.insert(requestTypeVersions).values({ id: versionId, typeId, versionNumber: 1, definition });
