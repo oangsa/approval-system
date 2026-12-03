@@ -1,0 +1,478 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { z } from "zod";
+import { paginationSchema, type AdminApprovalTaskSummary, type Notification, type UserSummary } from "@workflow/contracts";
+import { notificationsApi } from "../../app/api/notifications";
+import * as configurationService from "../../app/services/configurationService";
+import { reviewerManagementApi } from "../../app/api/reviewerManagement";
+import { EscalationsPage } from "../../app/modules/admin/escalations/EscalationsPage";
+import { NotificationBell } from "../../app/modules/notifications/NotificationBell";
+import { NotificationProvider } from "../../app/modules/notifications/NotificationProvider";
+import { NotificationsPage } from "../../app/modules/notifications/NotificationsPage";
+
+const sessionState = vi.hoisted(() => ({
+    status: "authenticated" as const,
+    generation: 1,
+    user: {
+        id: "10000000-0000-4000-8000-000000000001",
+        displayName: "Admin Reviewer",
+        email: "admin@example.test",
+        roles: ["ADMINISTRATOR", "REVIEWER", "REQUESTER"],
+        isActive: true,
+        department: null,
+    } as UserSummary,
+}));
+
+vi.mock("../../app/modules/auth/sessionContext", () => ({
+    useSession: () => sessionState,
+}));
+
+type Pagination = z.infer<typeof paginationSchema>;
+
+function makePagination(totalCount: number, pageNumber = 1, pageSize = 20): Pagination
+{
+    const totalPages = Math.max(0, Math.ceil(totalCount / pageSize));
+    return {
+        currentPage: pageNumber,
+        pageSize,
+        totalPages,
+        totalCount,
+        hasPrevious: pageNumber > 1,
+        hasNext: pageNumber < totalPages,
+    };
+}
+
+const taskAssignedNotification: Notification = {
+    id: "20000000-0000-4000-8000-000000000001",
+    kind: "TASK_ASSIGNED",
+    title: "Review assigned",
+    message: "REQ-2026-001 requires Stage 1 review.",
+    requestId: "30000000-0000-4000-8000-000000000001",
+    taskId: "40000000-0000-4000-8000-000000000001",
+    createdAt: "2026-12-01T02:30:00.000Z",
+    readAt: null,
+};
+
+const escalatedNotification: Notification = {
+    id: "20000000-0000-4000-8000-000000000002",
+    kind: "TASK_ESCALATED",
+    title: "Overdue review escalated",
+    message: "Stage 1 slot on REQ-2026-002 is overdue.",
+    requestId: "30000000-0000-4000-8000-000000000002",
+    taskId: "40000000-0000-4000-8000-000000000002",
+    createdAt: "2026-12-01T03:00:00.000Z",
+    readAt: null,
+};
+
+const approvedNotification: Notification = {
+    id: "20000000-0000-4000-8000-000000000003",
+    kind: "REQUEST_APPROVED",
+    title: "Request approved",
+    message: "REQ-2026-003 has been approved.",
+    requestId: "30000000-0000-4000-8000-000000000003",
+    createdAt: "2026-12-01T04:00:00.000Z",
+    readAt: "2026-12-01T04:15:00.000Z",
+};
+
+const showDialog = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "showModal");
+const closeDialog = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "close");
+
+beforeEach(() =>
+{
+    Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value: function (this: HTMLDialogElement)
+    {
+        this.setAttribute("open", "");
+    } });
+    Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value: function (this: HTMLDialogElement)
+    {
+        this.removeAttribute("open");
+    } });
+    sessionState.generation = 1;
+    sessionState.user = {
+        id: "10000000-0000-4000-8000-000000000001",
+        displayName: "Admin Reviewer",
+        email: "admin@example.test",
+        roles: ["ADMINISTRATOR", "REVIEWER", "REQUESTER"],
+        isActive: true,
+        department: null,
+    };
+});
+
+afterEach(() =>
+{
+    if (showDialog) Object.defineProperty(HTMLDialogElement.prototype, "showModal", showDialog);
+    else Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+    if (closeDialog) Object.defineProperty(HTMLDialogElement.prototype, "close", closeDialog);
+    else Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
+    vi.restoreAllMocks();
+});
+
+test("UI-17 NotificationBell and NotificationsPage share state when marking single and all notifications read", async () =>
+{
+    let items: Notification[] = [taskAssignedNotification, escalatedNotification, approvedNotification];
+
+    vi.spyOn(notificationsApi, "search").mockImplementation(async (query) =>
+    {
+        const unreadOnly = query.search.some((predicate) => predicate.name === "readAt" && predicate.condition === "ISNULL");
+        const filtered = unreadOnly ? items.filter((item) => item.readAt === null) : items;
+        return {
+            items: filtered.slice(0, query.pageSize),
+            pagination: makePagination(filtered.length, query.pageNumber, query.pageSize),
+        };
+    });
+
+    vi.spyOn(notificationsApi, "markRead").mockImplementation(async (id) =>
+    {
+        const readAt = "2026-12-01T05:00:00.000Z";
+        items = items.map((item) => (item.id === id ? { ...item, readAt } : item));
+        return items.find((item) => item.id === id)!;
+    });
+
+    vi.spyOn(notificationsApi, "markAllRead").mockImplementation(async () =>
+    {
+        const readAt = "2026-12-01T05:05:00.000Z";
+        const unreadCount = items.filter((item) => item.readAt === null).length;
+        items = items.map((item) => (item.readAt === null ? { ...item, readAt } : item));
+        return { updatedCount: unreadCount };
+    });
+
+    render(
+        <MemoryRouter initialEntries={["/notifications"]}>
+            <NotificationProvider>
+                <NotificationBell />
+                <NotificationsPage />
+            </NotificationProvider>
+        </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole("button", { name: "Notifications, 2 unread" })).toBeInTheDocument();
+    expect(await screen.findByText("Review assigned")).toBeVisible();
+    expect(screen.getByText("Overdue review escalated")).toBeVisible();
+    expect(screen.getByText("Request approved")).toBeVisible();
+
+    // Mark single item read from inbox -> bell unread count immediately drops from 2 to 1
+    const markReadButtons = screen.getAllByRole("button", { name: "Mark read" });
+    expect(markReadButtons).toHaveLength(2);
+    fireEvent.click(markReadButtons[0]!);
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Notifications, 1 unread" })).toBeInTheDocument());
+    expect(screen.getAllByRole("button", { name: "Mark read" })).toHaveLength(1);
+
+    // Mark all read from inbox -> bell unread count becomes 0 and button disables
+    fireEvent.click(screen.getByRole("button", { name: "Mark all as read" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Notifications" })).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Mark all as read" })).toBeDisabled();
+});
+
+test("filter tabs switch between All and Unread, format Bangkok times, and render safe destination links", async () =>
+{
+    const searchSpy = vi.spyOn(notificationsApi, "search").mockImplementation(async (query) =>
+    {
+        const unreadOnly = query.search.some((predicate) => predicate.name === "readAt" && predicate.condition === "ISNULL");
+        if (unreadOnly)
+        {
+            return {
+                items: [escalatedNotification],
+                pagination: makePagination(1, query.pageNumber, query.pageSize),
+            };
+        }
+        return {
+            items: [taskAssignedNotification, escalatedNotification, approvedNotification],
+            pagination: makePagination(3, query.pageNumber, query.pageSize),
+        };
+    });
+
+    render(
+        <MemoryRouter initialEntries={["/notifications"]}>
+            <NotificationProvider>
+                <NotificationsPage />
+            </NotificationProvider>
+        </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Review assigned")).toBeVisible();
+    expect(screen.getByText(/1 Dec 2026.*09:30.*Bangkok/)).toBeVisible();
+
+    const reviewLink = screen.getByRole("link", { name: "Open review task" });
+    expect(reviewLink).toHaveAttribute("href", `/reviews/${taskAssignedNotification.taskId}`);
+
+    const escalatedLink = screen.getByRole("link", { name: "Open escalations" });
+    expect(escalatedLink).toHaveAttribute("href", `/admin/escalations?taskId=${escalatedNotification.taskId}`);
+    expect(escalatedLink.getAttribute("href")).not.toContain("/requests/");
+
+    const approvedLink = screen.getByRole("link", { name: "View request" });
+    expect(approvedLink).toHaveAttribute("href", `/requests/${approvedNotification.requestId}`);
+
+    fireEvent.click(screen.getByRole("tab", { name: /Unread/ }));
+    await waitFor(() =>
+    {
+        expect(searchSpy).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                pageNumber: 1,
+                pageSize: 20,
+                search: [{ name: "readAt", condition: "ISNULL" }],
+            }),
+            expect.anything(),
+        );
+    });
+    expect(screen.queryByText("Request approved")).not.toBeInTheDocument();
+    expect(screen.getByText("Overdue review escalated")).toBeVisible();
+});
+
+test("distinct empty and error retry states on NotificationsPage", async () =>
+{
+    let shouldFail = true;
+    vi.spyOn(notificationsApi, "search").mockImplementation(async () =>
+    {
+        if (shouldFail)
+        {
+            throw new Error("Temporary failure");
+        }
+        return {
+            items: [],
+            pagination: makePagination(0, 1, 20),
+        };
+    });
+
+    render(
+        <MemoryRouter initialEntries={["/notifications?filter=unread"]}>
+            <NotificationProvider>
+                <NotificationsPage />
+            </NotificationProvider>
+        </MemoryRouter>,
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Could not load notifications.");
+
+    shouldFail = false;
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("You have no unread notifications.")).toBeVisible();
+});
+
+test("UI-15 EscalationsPage supports TASK_ESCALATED destination, hides overdue on WAITING slots, and handles 409 stale conflict", async () =>
+{
+    const actionableTask: AdminApprovalTaskSummary = {
+        id: "40000000-0000-4000-8000-000000000002",
+        requestId: "30000000-0000-4000-8000-000000000002",
+        requestNumber: "REQ-2026-002",
+        stageNumber: 1,
+        status: "ACTIONABLE",
+        assignedReviewer: { id: "50000000-0000-4000-8000-000000000001", displayName: "Primary Reviewer" },
+        dueAt: "2026-12-01T02:30:00.000Z",
+        overdue: true,
+        version: 3,
+        createdAt: "2026-11-30T02:30:00.000Z",
+        updatedAt: "2026-11-30T02:30:00.000Z",
+    };
+
+    const waitingTask: AdminApprovalTaskSummary = {
+        id: "40000000-0000-4000-8000-000000000009",
+        requestId: "30000000-0000-4000-8000-000000000009",
+        requestNumber: "REQ-2026-009",
+        stageNumber: 2,
+        status: "WAITING",
+        assignedReviewer: { id: "50000000-0000-4000-8000-000000000002", displayName: "Stage Two Reviewer" },
+        dueAt: null,
+        overdue: true,
+        version: 1,
+        createdAt: "2026-11-30T02:30:00.000Z",
+        updatedAt: "2026-11-30T02:30:00.000Z",
+    };
+
+    vi.spyOn(reviewerManagementApi, "adminSearch").mockResolvedValue({
+        items: [actionableTask, waitingTask],
+        pagination: makePagination(2, 1, 20),
+    });
+
+    vi.spyOn(notificationsApi, "search").mockResolvedValue({
+        items: [escalatedNotification],
+        pagination: makePagination(1, 1, 5),
+    });
+
+    render(
+        <MemoryRouter initialEntries={["/notifications"]}>
+            <NotificationProvider>
+                <Routes>
+                    <Route path="/notifications" element={<NotificationsPage />} />
+                    <Route path="/admin/escalations" element={<EscalationsPage />} />
+                </Routes>
+            </NotificationProvider>
+        </MemoryRouter>,
+    );
+
+    const link = await screen.findByRole("link", { name: "Open escalations" });
+    await act(async () =>
+    {
+        fireEvent.click(link);
+    });
+
+    expect(await screen.findByRole("heading", { name: "Escalations and reviewer routing" })).toBeVisible();
+    expect(await screen.findAllByText("REQ-2026-002")).not.toHaveLength(0);
+    expect(screen.getAllByText("Escalated task").length).toBeGreaterThan(0);
+
+    // WAITING task renders "—" and never shows Overdue
+    const desktopRows = screen.getAllByRole("row");
+    const waitingRow = desktopRows.find((row) => within(row).queryByText("REQ-2026-009"));
+    expect(waitingRow).toBeDefined();
+    expect(within(waitingRow!).getByText("—")).toBeVisible();
+    expect(within(waitingRow!).queryByText("Overdue")).not.toBeInTheDocument();
+
+    const adminSearch = vi.mocked(reviewerManagementApi.adminSearch);
+    vi.spyOn(configurationService, "lookupConfiguration").mockResolvedValue({
+        items: [{ id: "50000000-0000-4000-8000-000000000003", label: "Replacement Reviewer" }],
+        pagination: makePagination(1, 1, 10),
+    });
+    const reassign = vi.spyOn(reviewerManagementApi, "reassign").mockRejectedValueOnce({ status: 409 }).mockResolvedValue({} as Awaited<ReturnType<typeof reviewerManagementApi.reassign>>);
+
+    // ACTIONABLE overdue task renders Bangkok time + Overdue indicator
+    const actionableRow = desktopRows.find((row) => within(row).queryByText("REQ-2026-002"));
+    expect(actionableRow).toBeDefined();
+    expect(within(actionableRow!).getByText(/1 Dec 2026.*09:30.*Bangkok/)).toBeVisible();
+    expect(within(actionableRow!).getByText("Overdue")).toBeVisible();
+    fireEvent.click(within(actionableRow!).getByRole("button", { name: "Reassign reviewer" }));
+    let dialog = screen.getByRole("dialog", { name: "Reassign reviewer" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Choose reviewer" }));
+    fireEvent.click((await screen.findAllByRole("button", { name: "Select Replacement Reviewer" }))[0]!);
+    expect(within(dialog).getByRole("button", { name: "Confirm reassignment" })).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText("Reason (required)"), { target: { value: "Workload" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirm reassignment" }));
+    expect(await within(dialog).findByRole("alert")).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Confirm reassignment" })).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close and refresh" }));
+    await waitFor(() => expect(adminSearch.mock.calls.length).toBeGreaterThan(1));
+    fireEvent.click((await screen.findAllByRole("button", { name: "Reassign reviewer" }))[0]!);
+    dialog = screen.getByRole("dialog", { name: "Reassign reviewer" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Choose reviewer" }));
+    fireEvent.click((await screen.findAllByRole("button", { name: "Select Replacement Reviewer" }))[0]!);
+    fireEvent.change(within(dialog).getByLabelText("Reason (required)"), { target: { value: "Workload" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirm reassignment" }));
+    await waitFor(() => expect(reassign).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(adminSearch.mock.calls.length).toBeGreaterThan(2));
+});
+
+test.each(["single", "all"])("unread page returns to page one after %s read mutation", async (kind) =>
+{
+    let read = false;
+    vi.spyOn(notificationsApi, "search").mockImplementation(async (query) => ({
+        items: query.pageSize === 5 ? (read ? [] : [taskAssignedNotification]) : query.pageNumber === 2 && !read ? [taskAssignedNotification] : [],
+        pagination: makePagination(read ? 0 : 21, query.pageNumber, query.pageSize),
+    }));
+    vi.spyOn(notificationsApi, "markRead").mockImplementation(async () =>
+    {
+        read = true;
+        return { ...taskAssignedNotification, readAt: "2026-12-01T05:00:00.000Z" };
+    });
+    vi.spyOn(notificationsApi, "markAllRead").mockImplementation(async () =>
+    {
+        read = true;
+        return { updatedCount: 21 };
+    });
+    render(<MemoryRouter initialEntries={["/notifications?filter=unread&page=2"]}><NotificationProvider><NotificationsPage /></NotificationProvider></MemoryRouter>);
+    await screen.findByRole("button", { name: "Mark read" });
+    fireEvent.click(screen.getByRole("button", { name: kind === "all" ? "Mark all as read" : "Mark read" }));
+    expect(await screen.findByText("You have no unread notifications.")).toBeVisible();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled());
+});
+
+test.each([["en", "Notifications", "You have no notifications yet."], ["th", "การแจ้งเตือน", "ยังไม่มีการแจ้งเตือน"]])(
+    "renders %s notification copy in both themes", async (language, title, empty) =>
+    {
+        const descriptor = Object.getOwnPropertyDescriptor(navigator, "languages");
+        Object.defineProperty(navigator, "languages", { configurable: true, value: [language] });
+        try
+        {
+            vi.spyOn(notificationsApi, "search").mockResolvedValue({ items: [], pagination: makePagination(0) });
+            const view = render(<MemoryRouter><div className="dark"><NotificationProvider><NotificationsPage /></NotificationProvider></div></MemoryRouter>);
+            expect(await screen.findByRole("heading", { name: title })).toBeVisible();
+            expect(await screen.findByText(empty)).toBeVisible();
+            view.rerender(<MemoryRouter><div className="light"><NotificationProvider><NotificationsPage /></NotificationProvider></div></MemoryRouter>);
+            expect(screen.getByRole("heading", { name: title })).toBeVisible();
+        }
+        finally
+        {
+            if (descriptor) Object.defineProperty(navigator, "languages", descriptor);
+            else Reflect.deleteProperty(navigator, "languages");
+        }
+    },
+);
+
+test("new unread notification survives mark-all and late pre-mutation searches", async () =>
+{
+    const newer = { ...escalatedNotification, title: "New after mark all", createdAt: "2026-12-01T06:00:00.000Z" };
+    let stale = false;
+    let finished = false;
+    const late: ((value: { items: Notification[]; pagination: Pagination }) => void)[] = [];
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) =>
+    {
+        finish = resolve;
+    });
+    const search = vi.spyOn(notificationsApi, "search").mockImplementation((query) =>
+    {
+        if (stale && !finished)
+        {
+            return new Promise((resolve) =>
+            {
+                late.push(resolve);
+            });
+        }
+        const items = finished ? [newer] : [taskAssignedNotification];
+        return Promise.resolve({ items, pagination: makePagination(items.length, query.pageNumber, query.pageSize) });
+    });
+    vi.spyOn(notificationsApi, "markAllRead").mockImplementation(async () =>
+    {
+        await pending;
+        finished = true;
+        return { updatedCount: 1 };
+    });
+    render(<MemoryRouter initialEntries={["/notifications?filter=unread"]}><NotificationProvider><NotificationBell /><NotificationsPage /></NotificationProvider></MemoryRouter>);
+    await screen.findByText("Review assigned");
+    await screen.findByRole("button", { name: "Notifications, 1 unread" });
+    stale = true;
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(late).toHaveLength(2));
+    fireEvent.click(screen.getByRole("button", { name: "Mark all as read" }));
+    const calls = search.mock.calls.length;
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    expect(search).toHaveBeenCalledTimes(calls);
+    await act(async () => finish());
+    expect(await screen.findByText("New after mark all")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Notifications, 1 unread" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mark read" })).toBeEnabled();
+    expect(screen.getByText(/1 results/)).toHaveTextContent("Page 1 of 1");
+    await act(async () =>
+    {
+        late.forEach((resolve) => resolve({ items: [taskAssignedNotification], pagination: makePagination(21) }));
+    });
+    expect(screen.getByText("New after mark all")).toBeVisible();
+    expect(screen.queryByText("Review assigned")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Notifications, 1 unread" })).toBeInTheDocument();
+    expect(screen.getByText(/1 results/)).toHaveTextContent("Page 1 of 1");
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+});
+
+test("failed mark-all keeps authoritative unread state and error until recovery", async () =>
+{
+    let read = false;
+    vi.spyOn(notificationsApi, "search").mockImplementation(async (query) => ({
+        items: read ? [] : [taskAssignedNotification], pagination: makePagination(read ? 0 : 1, query.pageNumber, query.pageSize),
+    }));
+    vi.spyOn(notificationsApi, "markAllRead").mockRejectedValueOnce(new Error("offline")).mockImplementation(async () =>
+    {
+        read = true;
+        return { updatedCount: 1 };
+    });
+    render(<MemoryRouter initialEntries={["/notifications?filter=unread"]}><NotificationProvider><NotificationBell /><NotificationsPage /></NotificationProvider></MemoryRouter>);
+    await screen.findByText("Review assigned");
+    await screen.findByRole("button", { name: "Notifications, 1 unread" });
+    fireEvent.click(screen.getByRole("button", { name: "Mark all as read" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not mark notifications as read.");
+    expect(screen.getByText("Review assigned")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Notifications, 1 unread" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Mark all as read" }));
+    expect(await screen.findByText("You have no unread notifications.")).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Notifications" })).toBeInTheDocument();
+});

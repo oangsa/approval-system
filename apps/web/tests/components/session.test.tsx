@@ -65,6 +65,22 @@ function StatefulChild()
 }
 function renderSession(path = "/auth/login")
 {
+    server.use(
+        mockHttp.post("http://localhost/api/v1/notifications/search", () =>
+            HttpResponse.json([], {
+                headers: {
+                    "X-Pagination": JSON.stringify({
+                        currentPage: 1,
+                        pageSize: 5,
+                        totalPages: 0,
+                        totalCount: 0,
+                        hasPrevious: false,
+                        hasNext: false,
+                    }),
+                },
+            }),
+        ),
+    );
     return render(<MemoryRouter initialEntries={[path]}><SessionProvider><Capture /><Routes><Route path="/auth/login" element={<p>login page</p>} /><Route element={<ProtectedLayout />}><Route path="/dashboard" element={<StatefulChild />} /></Route></Routes></SessionProvider></MemoryRouter>);
 }
 const credentials = { email: "test@example.test", password: "password" };
@@ -675,6 +691,25 @@ test("Issue14 direct delegation route bootstraps current session after reload", 
         mockHttp.get("http://localhost/api/v1/auth/me", () => HttpResponse.json({ ...identity, roles: ["REVIEWER"] })),
     );
     render(<MemoryRouter initialEntries={["/delegations"]}><SessionProvider><Capture /></SessionProvider></MemoryRouter>);
+    await waitFor(() => expect(screen.getByTestId("session")).toHaveTextContent("authenticated:Test User"));
+    expect(refreshes).toBe(1);
+    endSession();
+});
+
+test("Issue15 direct notifications route bootstraps current session after reload", async () =>
+{
+    vi.stubEnv("VITE_API_BASE_URL", "http://localhost/api");
+    endSession();
+    let refreshes = 0;
+    server.use(
+        mockHttp.post("http://localhost/api/v1/auth/refresh", () =>
+        {
+            refreshes++;
+            return HttpResponse.json({ accessToken: "notifications-session" });
+        }),
+        mockHttp.get("http://localhost/api/v1/auth/me", () => HttpResponse.json(identity)),
+    );
+    render(<MemoryRouter initialEntries={["/notifications"]}><SessionProvider><Capture /></SessionProvider></MemoryRouter>);
     await waitFor(() => expect(screen.getByTestId("session")).toHaveTextContent("authenticated:Test User"));
     expect(refreshes).toBe(1);
     endSession();

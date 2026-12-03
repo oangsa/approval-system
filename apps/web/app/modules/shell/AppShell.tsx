@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router";
-import { UserRoundCheck, ListChecks, BarChart3, ClipboardCheck, Files, ChevronDown, UserRound, LayoutDashboard, LogOut, Menu, Settings, SlidersHorizontal, X } from "lucide-react";
+import { Bell, UserRoundCheck, ListChecks, BarChart3, ClipboardCheck, Files, ChevronDown, UserRound, LayoutDashboard, LogOut, Menu, Settings, SlidersHorizontal, X } from "lucide-react";
 import type { UserRole } from "@workflow/contracts";
 import { ActionButton } from "~/components/actions/ActionButton";
 import { ProductIdentity } from "~/components/layout/ProductIdentity";
 import { useSession } from "~/modules/auth/sessionContext";
+import { NotificationBell } from "~/modules/notifications/NotificationBell";
 import { navigationItems, visibleNavigation } from "~/modules/shell/navigation";
 import { cn } from "~/lib/utils";
 
 const itemIcons: Record<string, typeof LayoutDashboard> = {
     "/delegations": UserRoundCheck,
+    "/notifications": Bell,
     "/admin/escalations": ListChecks,
     "/requests": Files,
     "/reviews": ClipboardCheck,
@@ -154,12 +156,15 @@ export function AppShell({ children }: IAppShellProps)
                 <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 border-b bg-background px-4 sm:px-6 lg:px-8">
                     <ActionButton ref={drawerTrigger} variant="ghost" size="icon" type="button" className="-ml-2 md:hidden" aria-label="Open navigation menu" aria-expanded={drawerOpen} aria-controls="app-drawer" onClick={() => setDrawerOpen(true)}><Menu aria-hidden="true" className="size-5" /></ActionButton>
                     <div className="min-w-0"><p className="text-xs text-muted-foreground">{pathname.startsWith("/admin/") ? "Administration" : "Workspace"}</p><p className="truncate text-sm font-medium">{pageTitle}</p></div>
-                    <div className="relative ml-auto min-w-0">
-                        <ActionButton ref={accountTrigger} variant="ghost" type="button" aria-label={user?.displayName ?? "Account"} className="max-w-36 gap-2 px-2 sm:max-w-64 sm:px-3" aria-expanded={accountOpen} aria-controls="account-details" onClick={() => setAccountOpen((open) => !open)}><UserRound aria-hidden="true" className="size-4 shrink-0" /><span className="truncate">{user?.displayName ?? "Account"}</span><ChevronDown aria-hidden="true" className="hidden size-3.5 shrink-0 sm:block" /></ActionButton>
-                        {accountOpen && user && <div ref={accountPanel} id="account-details" role="region" aria-label="Account details" className="absolute right-0 top-full mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-lg border bg-popover p-2 text-popover-foreground shadow-md">
-                            <div className="border-b px-3 py-2"><p className="truncate text-sm font-medium">{user.displayName}</p><p className="mt-1 truncate text-xs text-muted-foreground">{user.email}</p><p className="mt-1 text-xs text-muted-foreground">{roleLabel(user.roles)}</p></div>
-                            <ActionButton variant="danger" type="button" className="mt-1 w-full justify-start px-3" onClick={() => void handleSignOut()}><LogOut aria-hidden="true" className="size-4" />Sign out</ActionButton>
-                        </div>}
+                    <div className="ml-auto flex min-w-0 items-center gap-2">
+                        <NotificationBell />
+                        <div className="relative min-w-0">
+                            <ActionButton ref={accountTrigger} variant="ghost" type="button" aria-label={user?.displayName ?? "Account"} className="max-w-36 gap-2 px-2 sm:max-w-64 sm:px-3" aria-expanded={accountOpen} aria-controls="account-details" onClick={() => setAccountOpen((open) => !open)}><UserRound aria-hidden="true" className="size-4 shrink-0" /><span className="truncate">{user?.displayName ?? "Account"}</span><ChevronDown aria-hidden="true" className="hidden size-3.5 shrink-0 sm:block" /></ActionButton>
+                            {accountOpen && user && <div ref={accountPanel} id="account-details" role="region" aria-label="Account details" className="absolute right-0 top-full mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-lg border bg-popover p-2 text-popover-foreground shadow-md">
+                                <div className="border-b px-3 py-2"><p className="truncate text-sm font-medium">{user.displayName}</p><p className="mt-1 truncate text-xs text-muted-foreground">{user.email}</p><p className="mt-1 text-xs text-muted-foreground">{roleLabel(user.roles)}</p></div>
+                                <ActionButton variant="danger" type="button" className="mt-1 w-full justify-start px-3" onClick={() => void handleSignOut()}><LogOut aria-hidden="true" className="size-4" />Sign out</ActionButton>
+                            </div>}
+                        </div>
                     </div>
                 </header>
                 {drawerOpen && <dialog ref={drawerPanel} id="app-drawer" aria-modal="true" aria-label="Navigation menu" onCancel={(event) =>

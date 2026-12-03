@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
+import { AlertTriangle } from "lucide-react";
 import type { AdminApprovalTaskSummary, DelegationCandidate } from "@workflow/contracts";
 import { ActionButton } from "~/components/actions/ActionButton";
 import { RequestCollection } from "~/components/collections/RequestCollection";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { useSession } from "~/modules/auth/sessionContext";
 import { ReviewerPicker } from "~/modules/delegations/ReviewerPicker";
-import { formatReviewerTime, reviewerFailure, searchAdminTasks } from "~/services/reviewerManagementService";
+import { formatInstant } from "~/modules/reviews/formatDue";
+import { reviewerFailure, searchAdminTasks } from "~/services/reviewerManagementService";
 import { buildAdminTaskQuery } from "./adminTaskQuery";
 import { ReassignDialog } from "./ReassignDialog";
 export function EscalationsPage()
@@ -51,7 +53,16 @@ export function EscalationsPage()
     {
         setSelected(null); setRefresh((value) => value + 1);
     }
+    const highlightedTaskId = params.get("taskId")?.toLowerCase() ?? null;
     const action = (task: AdminApprovalTaskSummary) => <ActionButton type="button" onClick={() => setSelected(task)}>Reassign reviewer</ActionButton>;
+    function dueLabel(task: AdminApprovalTaskSummary): string
+    {
+        return task.status === "WAITING" || !task.dueAt ? "—" : formatInstant(task.dueAt);
+    }
+    function isOverdue(task: AdminApprovalTaskSummary): boolean
+    {
+        return task.status === "ACTIONABLE" && task.overdue;
+    }
     return <div className="space-y-6"><PageHeader title="Escalations and reviewer routing" /><p className="max-w-3xl text-sm text-muted-foreground">Routing metadata only. Default view shows overdue actionable slots. Filter Waiting to correct future-stage assignments before activation.</p>
         {!admin ? <p role="alert">Administrator access required.</p> : <><form className="flex flex-wrap items-end gap-3" onSubmit={(event) =>
 {
@@ -67,7 +78,7 @@ export function EscalationsPage()
             <RequestCollection items={current?.data?.items ?? []} pagination={current?.data?.pagination ?? null} loading={!current || !current.data && !current.error} error={current?.error ?? ""} columns={["Request", "Stage / status", "Assigned reviewer", "Deadline", "Actions"]} onRetry={() => setRefresh((value) => value + 1)} onPageChange={(page) => setParams((previous) =>
 {
  const next = new URLSearchParams(previous); next.set("page", String(page)); return next;
-})} emptyMessage="No approval slots match this routing search." renderDesktopRow={(task) => <><td className="p-3 font-medium">{task.requestNumber}</td><td className="p-3">Stage {task.stageNumber} · {task.status} · Task version {task.version}</td><td className="p-3">{task.assignedReviewer.displayName}</td><td className="p-3">{formatReviewerTime(task.dueAt)}{task.overdue && <p className="font-medium text-destructive">Overdue</p>}</td><td className="p-3">{action(task)}</td></>} renderMobileCard={(task) => <div className="space-y-2"><p className="font-medium">{task.requestNumber} · Stage {task.stageNumber}</p><p>Task version {task.version} · {task.status} · {task.assignedReviewer.displayName}</p><p>{formatReviewerTime(task.dueAt)}{task.overdue ? " · Overdue" : ""}</p>{action(task)}</div>} />
+})} emptyMessage="No approval slots match this routing search." renderDesktopRow={(task) => <><td className="p-3 font-medium">{task.requestNumber}{highlightedTaskId === task.id.toLowerCase() && <span className="ml-2 inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-foreground">Escalated task</span>}</td><td className="p-3">Stage {task.stageNumber} · {task.status} · Task version {task.version}</td><td className="p-3">{task.assignedReviewer.displayName}</td><td className="p-3"><span>{dueLabel(task)}</span>{isOverdue(task) && <p className="mt-1 inline-flex items-center gap-1 font-medium text-destructive"><AlertTriangle aria-hidden="true" className="size-3.5" />Overdue</p>}</td><td className="p-3">{action(task)}</td></>} renderMobileCard={(task) => <div className="space-y-2"><p className="font-medium">{task.requestNumber} · Stage {task.stageNumber}{highlightedTaskId === task.id.toLowerCase() && <span className="ml-2 inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-foreground">Escalated task</span>}</p><p>Task version {task.version} · {task.status} · {task.assignedReviewer.displayName}</p><div className="flex flex-wrap items-center gap-2"><span>{dueLabel(task)}</span>{isOverdue(task) && <span className="inline-flex items-center gap-1 font-medium text-destructive"><AlertTriangle aria-hidden="true" className="size-3.5" />Overdue</span>}</div>{action(task)}</div>} />
         </>}{admin && selected && <ReassignDialog task={selected} onClose={closeAndRefresh} onSaved={closeAndRefresh} />}
     </div>;
 }

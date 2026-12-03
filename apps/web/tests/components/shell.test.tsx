@@ -62,10 +62,10 @@ function renderShell(): void
 
 test("navigation items are filtered by the current role union", () =>
 {
-    expect(visibleNavigation(navigationItems, ["REQUESTER"]).map((item) => item.to)).toEqual(["/dashboard", "/requests", "/reports", "/settings"]);
-    expect(visibleNavigation(navigationItems, ["REQUESTER", "REVIEWER"]).map((item) => item.to)).toEqual(["/dashboard", "/requests", "/reviews", "/delegations", "/reports", "/settings"]);
-    expect(visibleNavigation(navigationItems, ["REVIEWER"]).map((item) => item.to)).toEqual(["/dashboard", "/reviews", "/delegations", "/reports", "/settings"]);
-    expect(visibleNavigation(navigationItems, ["ADMINISTRATOR"]).map((item) => item.to)).toEqual(["/dashboard", "/reports", "/admin/request-types", "/admin/approval-policies", "/admin/reviewer-assignments", "/admin/budget-policies", "/admin/escalations", "/settings"]);
+    expect(visibleNavigation(navigationItems, ["REQUESTER"]).map((item) => item.to)).toEqual(["/dashboard", "/requests", "/notifications", "/reports", "/settings"]);
+    expect(visibleNavigation(navigationItems, ["REQUESTER", "REVIEWER"]).map((item) => item.to)).toEqual(["/dashboard", "/requests", "/reviews", "/delegations", "/notifications", "/reports", "/settings"]);
+    expect(visibleNavigation(navigationItems, ["REVIEWER"]).map((item) => item.to)).toEqual(["/dashboard", "/reviews", "/delegations", "/notifications", "/reports", "/settings"]);
+    expect(visibleNavigation(navigationItems, ["ADMINISTRATOR"]).map((item) => item.to)).toEqual(["/dashboard", "/notifications", "/reports", "/admin/request-types", "/admin/approval-policies", "/admin/reviewer-assignments", "/admin/budget-policies", "/admin/escalations", "/settings"]);
     expect(visibleNavigation([], ["ADMINISTRATOR"])).toEqual([]);
 });
 

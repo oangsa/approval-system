@@ -18,5 +18,6 @@ test("Bangkok input converts to UTC and routing query rejects unknown/invalid pe
 {
     expect(bangkokInputToUtc("2026-12-01T09:30")).toBe("2026-12-01T02:30:00.000Z");
     expect(buildAdminTaskQuery(new URLSearchParams("status=WAITING&stage=2&dueFrom=2026-12-01T09:30"))).toMatchObject({ search: [{ name: "status", condition: "EQUAL", value: "WAITING" }, { name: "stageNumber", condition: "EQUAL", value: 2 }, { name: "dueAt", condition: "GREATEROREQUAL", value: "2026-12-01T02:30:00.000Z" }] });
-    for (const query of ["title=secret", "status=APPROVED", "stage=1&stage=2", "overdue=yes", "reviewer=not-a-uuid", "dueFrom=broken"]) expect(() => buildAdminTaskQuery(new URLSearchParams(query))).toThrow();
+    expect(buildAdminTaskQuery(new URLSearchParams(`taskId=${id}`))).toMatchObject({ pageNumber: 1, search: [], orderBy: "dueAt asc" });
+    for (const query of ["title=secret", "status=APPROVED", "stage=1&stage=2", "overdue=yes", "reviewer=not-a-uuid", "taskId=not-a-uuid", "dueFrom=broken"]) expect(() => buildAdminTaskQuery(new URLSearchParams(query))).toThrow();
 });

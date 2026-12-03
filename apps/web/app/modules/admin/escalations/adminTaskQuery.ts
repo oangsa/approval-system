@@ -1,9 +1,11 @@
+import { z } from "zod";
 import { adminApprovalTaskSearchSchema } from "@workflow/contracts";
 import { bangkokInputToUtc } from "~/services/reviewerManagementService";
 export function buildAdminTaskQuery(params: URLSearchParams)
 {
-    const allowed = new Set(["page", "status", "stage", "reviewer", "dueFrom", "dueTo", "search", "sort", "overdue"]);
+    const allowed = new Set(["page", "status", "stage", "reviewer", "dueFrom", "dueTo", "search", "sort", "overdue", "taskId"]);
     for (const key of params.keys()) if (!allowed.has(key) || params.getAll(key).length !== 1) throw new Error("Invalid routing filters");
+    if (params.has("taskId")) z.uuid().parse(params.get("taskId"));
     if (params.get("dueFrom") && params.get("dueTo") && bangkokInputToUtc(params.get("dueFrom")!) > bangkokInputToUtc(params.get("dueTo")!)) throw new Error("Due range start must be on or before its end");
     const search = [
         ...(params.get("status") ? [{ name: "status", condition: "EQUAL", value: params.get("status") }] : []),

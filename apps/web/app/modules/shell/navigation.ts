@@ -15,6 +15,7 @@ export const navigationItems: readonly INavigationItem[] = [
     { to: "/requests", label: "My Requests", roles: ["REQUESTER"], section: "workspace" },
     { to: "/reviews", label: "My Reviews", roles: ["REVIEWER"], section: "workspace" },
     { to: "/delegations", label: "Delegations", roles: ["REVIEWER"], section: "workspace" },
+    { to: "/notifications", label: "Notifications", roles: [], section: "workspace" },
     { to: "/reports", label: "Reports", roles: [], section: "workspace" },
     { to: "/admin/request-types", label: "Request Types", roles: ["ADMINISTRATOR"], section: "administration" },
     { to: "/admin/approval-policies", label: "Approval Policies", roles: ["ADMINISTRATOR"], section: "administration" },
