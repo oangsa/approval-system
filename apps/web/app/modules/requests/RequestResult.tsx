@@ -1,8 +1,9 @@
+import { useLanguagePreference } from "~/modules/preferences/languagePreference";
 import type { Ref } from "react";
 import { resolveLocalizedText, type PublishedRequestType, type RequestDetail } from "@workflow/contracts";
 import { LineItemsSummary } from "~/components/forms/LineItemsEditor";
 import { PriorityBadge } from "~/components/status/PriorityBadge";
-import { preferredBrowserLocale, requestStatusLabel, requestTypeLabel } from "./requestPresentation";
+import { requestStatusLabel, requestTypeLabel } from "./requestPresentation";
 
 export interface IRequestResultProps { detail: RequestDetail; definition?: PublishedRequestType | null; showSummary?: boolean; }
 interface IRequestStatusProps { status: RequestDetail["status"]; ref?: Ref<HTMLSpanElement>; tabIndex?: number; }
@@ -16,7 +17,7 @@ export function RequestResult({ detail, definition, showSummary = true }: IReque
     const revision = detail.status === "RETURNED" ? detail.workingRevision : detail.submittedRevision ?? detail.workingRevision;
     const SectionHeading = showSummary ? "h3" : "h2";
     const fields = Object.entries(revision?.fields ?? {});
-    const locale = preferredBrowserLocale();
+    const locale = useLanguagePreference();
     return <section aria-label="Request result" className="divide-y rounded-xl border bg-card px-5 wrap-anywhere sm:px-8">
         {showSummary && <div className="space-y-4 py-5 sm:py-6">
             <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">

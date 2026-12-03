@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration, useRouteError } from "react-router";
 import { SessionProvider } from "~/modules/auth/sessionContext";
+import { useLanguagePreference } from "~/modules/preferences/languagePreference";
 import "./app.css";
 
 interface ILayoutProps
@@ -10,8 +11,9 @@ interface ILayoutProps
 
 export function Layout({ children }: ILayoutProps)
 {
+    const locale = useLanguagePreference();
     return (
-        <html lang="en">
+        <html lang={locale}>
             <head>
                 <meta charSet="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1" />

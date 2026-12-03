@@ -1,4 +1,5 @@
-import { notificationCopy as t } from "./notificationCopy";
+import { useLanguagePreference } from "~/modules/preferences/languagePreference";
+import { notificationCopy } from "./notificationCopy";
 import { useEffect } from "react";
 import { useSearchParams } from "react-router";
 import { CheckCheck, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
@@ -24,6 +25,8 @@ function parseFilter(value: string | null): NotificationInboxFilter
 /** Full notification inbox page consuming the shared NotificationProvider state. */
 export function NotificationsPage()
 {
+    const locale = useLanguagePreference();
+    const t = (text: string) => notificationCopy(text, locale);
     const {
         unreadCount,
         pendingIds,

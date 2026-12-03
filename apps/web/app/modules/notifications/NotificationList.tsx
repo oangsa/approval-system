@@ -1,4 +1,5 @@
-import { notificationCopy as t } from "./notificationCopy";
+import { useLanguagePreference } from "~/modules/preferences/languagePreference";
+import { notificationCopy } from "./notificationCopy";
 import { Inbox } from "lucide-react";
 import type { Notification } from "@workflow/contracts";
 import { ActionButton } from "~/components/actions/ActionButton";
@@ -30,6 +31,8 @@ export function NotificationList({
     onMarkRead,
 }: INotificationListProps)
 {
+    const locale = useLanguagePreference();
+    const t = (text: string) => notificationCopy(text, locale);
     if (error && items.length === 0)
     {
         return (

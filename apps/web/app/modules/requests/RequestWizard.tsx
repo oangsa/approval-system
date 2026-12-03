@@ -1,3 +1,4 @@
+import { useLanguagePreference } from "~/modules/preferences/languagePreference";
 import { ZodError } from "zod";
 import { useEffect, useRef, useState } from "react";
 import { Link, useBeforeUnload, useBlocker, useLocation, useNavigate } from "react-router";
@@ -14,7 +15,7 @@ import { FieldRenderer, fieldClassName } from "~/components/forms/FieldRenderer"
 import { PriorityBadge } from "~/components/status/PriorityBadge";
 import { useSession } from "~/modules/auth/sessionContext";
 import { readAttachments, RequestEditingSession } from "~/services/requestService";
-import { formatFileSize, preferredBrowserLocale, presentFailure, requestPriorityLabel } from "./requestPresentation";
+import { formatFileSize, presentFailure, requestPriorityLabel } from "./requestPresentation";
 import { RequestResult } from "./RequestResult";
 import { WorkingAttachmentsUploader, type IWorkingAttachmentOperationState } from "./WorkingAttachmentsUploader";
 
@@ -96,7 +97,7 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
     const sessionScopeRef = useRef(sessionScope);
     sessionScopeRef.current = sessionScope;
     const visible = type ? applicableFields(type.fields, content.fields ?? {}) : [];
-    const locale = preferredBrowserLocale();
+    const locale = useLanguagePreference();
     const blocker = useBlocker(dirty && !result);
     useEffect(() =>
     {

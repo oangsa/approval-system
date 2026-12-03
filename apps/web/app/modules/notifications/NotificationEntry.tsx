@@ -1,5 +1,5 @@
-import { preferredBrowserLocale } from "~/modules/requests/requestPresentation";
-import { notificationCopy as t } from "./notificationCopy";
+import { useLanguagePreference } from "~/modules/preferences/languagePreference";
+import { formatNotificationContent, notificationCopy } from "./notificationCopy";
 import { Link } from "react-router";
 import { ArrowUpRight, Check, CircleDot } from "lucide-react";
 import type { Notification } from "@workflow/contracts";
@@ -28,6 +28,9 @@ export function NotificationEntry({
     onNavigate,
 }: INotificationEntryProps)
 {
+    const locale = useLanguagePreference();
+    const t = (text: string) => notificationCopy(text, locale);
+    const content = formatNotificationContent(notification, locale);
     const unread = notification.readAt === null;
     const destination = notificationDestination(notification);
     const busy = pending || disabled;
@@ -64,14 +67,14 @@ export function NotificationEntry({
                             </span>
                         )}
                         <time dateTime={notification.createdAt} className="text-xs text-muted-foreground">
-                            {preferredBrowserLocale() === "th" ? `${new Date(notification.createdAt).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", dateStyle: "medium", timeStyle: "short" })} (กรุงเทพฯ)` : formatInstant(notification.createdAt)}
+                            {locale === "th" ? `${new Date(notification.createdAt).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", dateStyle: "medium", timeStyle: "short" })} (กรุงเทพฯ)` : formatInstant(notification.createdAt)}
                         </time>
                     </div>
                     <h3 className={cn("wrap-anywhere text-sm leading-snug", unread ? "font-semibold" : "font-medium")}>
-                        {notification.title}
+                        {content.title}
                     </h3>
                     <p className="wrap-anywhere text-sm text-muted-foreground">
-                        {notification.message}
+                        {content.message}
                     </p>
                 </div>
             </div>

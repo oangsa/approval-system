@@ -1,24 +1,26 @@
-import { notificationCopy as t } from "./notificationCopy";
+import { useLanguagePreference } from "~/modules/preferences/languagePreference";
+import { notificationCopy } from "./notificationCopy";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Bell, CheckCheck } from "lucide-react";
 import { ActionButton } from "~/components/actions/ActionButton";
-import { preferredBrowserLocale } from "~/modules/requests/requestPresentation";
 import { NotificationEntry } from "./NotificationEntry";
 import { useOptionalNotifications } from "./NotificationProvider";
 
-function bellAriaLabel(unreadCount: number): string
+function bellAriaLabel(unreadCount: number, locale: "en" | "th"): string
 {
-    if (preferredBrowserLocale() === "th")
+    if (locale === "th")
     {
         return unreadCount > 0 ? `การแจ้งเตือน ยังไม่อ่าน ${unreadCount} รายการ` : "การแจ้งเตือน";
     }
-    return unreadCount > 0 ? `Notifications, ${unreadCount} unread` : t("Notifications");
+    return unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications";
 }
 
 /** Header notification bell with accessible unread count badge and quick-access popover. */
 export function NotificationBell()
 {
+    const locale = useLanguagePreference();
+    const t = (text: string) => notificationCopy(text, locale);
     const notifications = useOptionalNotifications();
     const [open, setOpen] = useState(false);
     const triggerRef = useRef<HTMLButtonElement>(null);
@@ -76,7 +78,7 @@ export function NotificationBell()
                 size="icon"
                 type="button"
                 className="relative"
-                aria-label={bellAriaLabel(unreadCount)}
+                aria-label={bellAriaLabel(unreadCount, locale)}
                 aria-expanded={open}
                 aria-controls="notifications-popover"
                 onClick={() => setOpen((previous) => !previous)}
@@ -103,7 +105,7 @@ export function NotificationBell()
                         <div>
                             <p className="text-sm font-semibold">{t("Notifications")}</p>
                             <p className="text-xs text-muted-foreground">
-                                {unreadCount > 0 ? preferredBrowserLocale() === "th" ? `ยังไม่อ่าน ${unreadCount} รายการ` : `${unreadCount} unread` : t("All caught up")}
+                                {unreadCount > 0 ? locale === "th" ? `ยังไม่อ่าน ${unreadCount} รายการ` : `${unreadCount} unread` : t("All caught up")}
                             </p>
                         </div>
                         {notifications && (

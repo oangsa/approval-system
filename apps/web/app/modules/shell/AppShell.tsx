@@ -5,6 +5,7 @@ import type { UserRole } from "@workflow/contracts";
 import { ActionButton } from "~/components/actions/ActionButton";
 import { ProductIdentity } from "~/components/layout/ProductIdentity";
 import { useSession } from "~/modules/auth/sessionContext";
+import { setLanguagePreference, useLanguagePreference } from "~/modules/preferences/languagePreference";
 import { NotificationBell } from "~/modules/notifications/NotificationBell";
 import { navigationItems, visibleNavigation } from "~/modules/shell/navigation";
 import { cn } from "~/lib/utils";
@@ -30,6 +31,7 @@ interface IAppShellProps
 }
 export function AppShell({ children }: IAppShellProps)
 {
+    const locale = useLanguagePreference();
     const { user, signOut } = useSession();
     const navigate = useNavigate();
     const { pathname } = useLocation();
@@ -155,11 +157,15 @@ export function AppShell({ children }: IAppShellProps)
             <div className="flex min-w-0 flex-1 flex-col">
                 <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 border-b bg-background px-4 sm:px-6 lg:px-8">
                     <ActionButton ref={drawerTrigger} variant="ghost" size="icon" type="button" className="-ml-2 md:hidden" aria-label="Open navigation menu" aria-expanded={drawerOpen} aria-controls="app-drawer" onClick={() => setDrawerOpen(true)}><Menu aria-hidden="true" className="size-5" /></ActionButton>
-                    <div className="min-w-0"><p className="text-xs text-muted-foreground">{pathname.startsWith("/admin/") ? "Administration" : "Workspace"}</p><p className="truncate text-sm font-medium">{pageTitle}</p></div>
+                    <div className="sr-only sm:not-sr-only sm:min-w-0"><p className="text-xs text-muted-foreground">{pathname.startsWith("/admin/") ? "Administration" : "Workspace"}</p><p className="truncate text-sm font-medium">{pageTitle}</p></div>
                     <div className="ml-auto flex min-w-0 items-center gap-2">
+                        <select aria-label={locale === "th" ? "ภาษา" : "Language"} value={locale} onChange={(event) => setLanguagePreference(event.target.value as "en" | "th")} className="min-h-11 shrink-0 rounded-md border bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                            <option value="en">English</option>
+                            <option value="th">ไทย</option>
+                        </select>
                         <NotificationBell />
                         <div className="relative min-w-0">
-                            <ActionButton ref={accountTrigger} variant="ghost" type="button" aria-label={user?.displayName ?? "Account"} className="max-w-36 gap-2 px-2 sm:max-w-64 sm:px-3" aria-expanded={accountOpen} aria-controls="account-details" onClick={() => setAccountOpen((open) => !open)}><UserRound aria-hidden="true" className="size-4 shrink-0" /><span className="truncate">{user?.displayName ?? "Account"}</span><ChevronDown aria-hidden="true" className="hidden size-3.5 shrink-0 sm:block" /></ActionButton>
+                            <ActionButton ref={accountTrigger} variant="ghost" type="button" aria-label={user?.displayName ?? "Account"} className="size-11 max-w-36 gap-2 px-2 sm:w-auto sm:max-w-64 sm:px-3" aria-expanded={accountOpen} aria-controls="account-details" onClick={() => setAccountOpen((open) => !open)}><UserRound aria-hidden="true" className="size-4 shrink-0" /><span className="hidden truncate sm:inline">{user?.displayName ?? "Account"}</span><ChevronDown aria-hidden="true" className="hidden size-3.5 shrink-0 sm:block" /></ActionButton>
                             {accountOpen && user && <div ref={accountPanel} id="account-details" role="region" aria-label="Account details" className="absolute right-0 top-full mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-lg border bg-popover p-2 text-popover-foreground shadow-md">
                                 <div className="border-b px-3 py-2"><p className="truncate text-sm font-medium">{user.displayName}</p><p className="mt-1 truncate text-xs text-muted-foreground">{user.email}</p><p className="mt-1 text-xs text-muted-foreground">{roleLabel(user.roles)}</p></div>
                                 <ActionButton variant="danger" type="button" className="mt-1 w-full justify-start px-3" onClick={() => void handleSignOut()}><LogOut aria-hidden="true" className="size-4" />Sign out</ActionButton>

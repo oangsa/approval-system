@@ -1,3 +1,4 @@
+import { useLanguagePreference } from "~/modules/preferences/languagePreference";
 import { RevisionHistory } from "./RevisionHistory";
 import { RequestOwnerActions } from "./RequestOwnerActions";
 import { ArrowLeft } from "lucide-react";
@@ -9,7 +10,7 @@ import type { PublishedRequestType, RequestDetail } from "@workflow/contracts";
 import { resolveLocalizedText } from "@workflow/contracts";
 import { PriorityBadge } from "~/components/status/PriorityBadge";
 import { RequestResult, RequestStatus } from "./RequestResult";
-import { preferredBrowserLocale, requestTypeLabel } from "./requestPresentation";
+import { requestTypeLabel } from "./requestPresentation";
 import { ApprovalTab } from "./ApprovalTab";
 import { DiscussionFilesPanel } from "./DiscussionFilesPanel";
 
@@ -34,7 +35,7 @@ export function RequestDetailTabs({ detail, definition, onChanged, onUnavailable
     }
     const refs = useRef<(HTMLButtonElement | null)[]>([]);
     const statusRef = useRef<HTMLSpanElement>(null);
-    const locale = preferredBrowserLocale();
+    const locale = useLanguagePreference();
     function navigate(event: KeyboardEvent<HTMLButtonElement>, index: number)
     {
         let next = index;
