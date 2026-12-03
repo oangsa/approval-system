@@ -37,12 +37,17 @@ export function RequestTypePreview({ code, definition }: IRequestTypePreviewProp
     {
         setValues((current) =>
         {
+            let changed = false;
             const next = createFieldRecord(current);
             for (const field of definition.fields)
             {
-                if (!hasOwnField(next, field.key) && field.defaultValue !== undefined) next[field.key] = field.defaultValue;
+                if (!hasOwnField(next, field.key) && field.defaultValue !== undefined)
+                {
+                    next[field.key] = field.defaultValue;
+                    changed = true;
+                }
             }
-            return next;
+            return changed ? next : current;
         });
     }, [definition.fields]);
 

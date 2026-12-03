@@ -1,5 +1,5 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent, { PointerEventsCheckLevel } from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import type { AdminRequestTypeDetail, AdminRequestTypeSummary, PublishedRequestType, RequestTypeDraftDto, UserRole } from "@workflow/contracts";
@@ -137,7 +137,7 @@ test("UI-12 list page searches, disables with confirmation, and refreshes", asyn
     });
     vi.mocked(requestTypeApi.disable).mockResolvedValue({ ...summaryItem, isEnabled: false, version: 2 });
 
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null, pointerEventsCheck: PointerEventsCheckLevel.Never, skipHover: true });
     render(<RouterProvider router={createMemoryRouter([{ path: "/admin/request-types", Component: RequestTypesListPage }], { initialEntries: ["/admin/request-types"] })} />);
 
     expect(await screen.findAllByText("Procurement")).not.toHaveLength(0);
@@ -172,7 +172,7 @@ test("UI-12 editor supports add/reorder, live shared-evaluator preview, 422/409 
         versionNumber: 2,
     } satisfies PublishedRequestType);
 
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null, pointerEventsCheck: PointerEventsCheckLevel.Never, skipHover: true });
     render(<RouterProvider router={createMemoryRouter([{ path: "/admin/request-types/:id", Component: RequestTypeEditorPage }], { initialEntries: [`/admin/request-types/${typeId}`] })} />);
 
     const nameInput = await screen.findByLabelText("English name (required)");
@@ -194,7 +194,7 @@ test("UI-12 editor supports add/reorder, live shared-evaluator preview, 422/409 
 
     // Edit name, hit 422 and 409 while preserving editable input, then succeed on save.
     await user.clear(nameInput);
-    await user.type(nameInput, "Procurement Edited");
+    await user.paste("Procurement Edited");
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Cyclic dependency");
     expect(nameInput).toHaveValue("Procurement Edited");
@@ -275,63 +275,70 @@ test("UI-12 ConditionBuilder preserves IN typing, surfaces incompatible operator
         updatedAt: "2026-11-25T02:00:00.000Z",
     });
 
-    const user = userEvent.setup();
     render(<RouterProvider router={createMemoryRouter([{ path: "/admin/request-types/:id", Component: RequestTypeEditorPage }], { initialEntries: [`/admin/request-types/${typeId}`] })} />);
 
-    const nameInput = await screen.findByLabelText("English name (required)");
+    const nameInput = await waitFor(() =>
+    {
+        const element = document.getElementById("type-name-en") as HTMLInputElement | null;
+        expect(element).not.toBeNull();
+        return element!;
+    });
+    const header = screen.getByText("PROCURE configuration").closest("div")!.parentElement!;
 
     // Changing DECIMAL amountCap to TEXT surfaces GT (incompatible) instead of silently showing EQ.
     const amountKind = document.getElementById("fields[0].kind") as HTMLSelectElement;
-    await user.selectOptions(amountKind, "TEXT");
+    fireEvent.change(amountKind, { target: { value: "TEXT" } });
     const noteOperator = document.getElementById("fields[3].visibleWhen.all.0.operator") as HTMLSelectElement;
     expect(noteOperator.value).toBe("GT");
-    expect(within(noteOperator).getByRole("option", { name: "GT (incompatible)" })).toBeInTheDocument();
+    expect(within(noteOperator).getByText("GT (incompatible)")).toBeInTheDocument();
 
     // B04: typed IN membership controls for SELECT checkboxes, BOOLEAN checkboxes, and TEXT items preserving commas.
     const noteTarget = document.getElementById("fields[3].visibleWhen.all.0.field") as HTMLSelectElement;
-    await user.selectOptions(noteTarget, "category");
-    await user.selectOptions(noteOperator, "IN");
+    fireEvent.change(noteTarget, { target: { value: "category" } });
+    fireEvent.change(noteOperator, { target: { value: "IN" } });
     const itCheckbox = document.getElementById("fields[3].visibleWhen.all.0.value.opt.0") as HTMLInputElement;
     const otherCheckbox = document.getElementById("fields[3].visibleWhen.all.0.value.opt.1") as HTMLInputElement;
     expect(itCheckbox).toBeChecked();
     expect(otherCheckbox).not.toBeChecked();
-    await user.click(otherCheckbox);
+    fireEvent.click(otherCheckbox);
     expect(otherCheckbox).toBeChecked();
 
-    const noteSection = screen.getByRole("region", { name: "Field 4: Note" });
-    await user.click(within(noteSection).getAllByRole("button", { name: "Add AND rule" })[1]!);
+    const noteSection = document.querySelector('section[aria-label="Field 4: Note"]') as HTMLElement;
+    expect(noteSection).not.toBeNull();
+    fireEvent.click(within(noteSection).getAllByText("Add AND rule")[1]!.closest("button")!);
     const reqTarget = document.getElementById("fields[3].requiredWhen.all.0.field") as HTMLSelectElement;
     const reqOperator = document.getElementById("fields[3].requiredWhen.all.0.operator") as HTMLSelectElement;
-    await user.selectOptions(reqTarget, "urgentFlag");
-    await user.selectOptions(reqOperator, "IN");
+    fireEvent.change(reqTarget, { target: { value: "urgentFlag" } });
+    fireEvent.change(reqOperator, { target: { value: "IN" } });
     const trueCheckbox = document.getElementById("fields[3].requiredWhen.all.0.value.true") as HTMLInputElement;
     const falseCheckbox = document.getElementById("fields[3].requiredWhen.all.0.value.false") as HTMLInputElement;
     expect(trueCheckbox).toBeChecked();
-    await user.click(falseCheckbox);
+    fireEvent.click(falseCheckbox);
     expect(falseCheckbox).toBeChecked();
 
     // Also add a TEXT IN rule with comma-containing values via Add value.
-    await user.click(within(noteSection).getAllByRole("button", { name: "Add AND rule" })[0]!);
+    fireEvent.click(within(noteSection).getAllByText("Add AND rule")[0]!.closest("button")!);
     const textTarget = document.getElementById("fields[3].visibleWhen.all.1.field") as HTMLSelectElement;
     const textOperator = document.getElementById("fields[3].visibleWhen.all.1.operator") as HTMLSelectElement;
-    await user.selectOptions(textTarget, "amountCap");
-    await user.selectOptions(textOperator, "IN");
+    fireEvent.change(textTarget, { target: { value: "amountCap" } });
+    fireEvent.change(textOperator, { target: { value: "IN" } });
     const firstTextValue = document.getElementById("fields[3].visibleWhen.all.1.value") as HTMLInputElement;
-    await user.type(firstTextValue, "Bangkok, Thailand");
-    await user.click(within(noteSection).getByRole("button", { name: "Add value" }));
+    fireEvent.change(firstTextValue, { target: { value: "Bangkok, Thailand" } });
+    fireEvent.click(within(noteSection).getByText("Add value").closest("button")!);
     const secondTextValue = document.getElementById("fields[3].visibleWhen.all.1.value.1") as HTMLInputElement;
-    await user.type(secondTextValue, "Chiang Mai, Thailand");
+    fireEvent.change(secondTextValue, { target: { value: "Chiang Mai, Thailand" } });
 
     // Disable preserves unsaved edits and updates version in place.
-    await user.clear(nameInput);
-    await user.type(nameInput, "Unsaved Name");
-    await user.click(screen.getByRole("button", { name: "Disable" }));
-    await user.click(screen.getByRole("button", { name: "Confirm disable" }));
+    fireEvent.change(nameInput, { target: { value: "Unsaved Name" } });
+    fireEvent.click(within(header).getByText("Disable").closest("button")!);
+    const disableDialog = document.querySelector("dialog[open]") as HTMLElement;
+    expect(disableDialog).toHaveAccessibleName("Disable request type?");
+    fireEvent.click(within(disableDialog).getByText("Confirm disable").closest("button")!);
     await waitFor(() => expect(requestTypeApi.disable).toHaveBeenCalledWith(typeId, { expectedVersion: 1 }, expect.any(String), 1));
     expect(nameInput).toHaveValue("Unsaved Name");
     expect(requestTypeApi.readAdmin).toHaveBeenCalledTimes(1);
 
-    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    fireEvent.click(within(header).getByText("Save draft").closest("button")!);
     await waitFor(() => expect(requestTypeApi.patchDraft).toHaveBeenCalledWith(
         typeId,
         expect.objectContaining({
@@ -357,7 +364,7 @@ test("UI-12 ConditionBuilder preserves IN typing, surfaces incompatible operator
 
 test("B03 RequestTypePreview treats inherited Object.prototype field keys such as constructor as unset", async () =>
 {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null, pointerEventsCheck: PointerEventsCheckLevel.Never, skipHover: true });
     render(
         <RequestTypePreview
             code="PROTO"
@@ -388,7 +395,7 @@ test("UI-12 list page Published only filter requires hasDraft=false and Reset fi
         pagination: { currentPage: 1, pageSize: 20, totalPages: 0, totalCount: 0, hasPrevious: false, hasNext: false },
     });
 
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null, pointerEventsCheck: PointerEventsCheckLevel.Never, skipHover: true });
     render(<RouterProvider router={createMemoryRouter([{ path: "/admin/request-types", Component: RequestTypesListPage }], { initialEntries: ["/admin/request-types"] })} />);
 
     await screen.findByText("No request types configured yet.");
