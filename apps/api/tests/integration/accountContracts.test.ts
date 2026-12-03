@@ -21,3 +21,12 @@ test("UM-CT-01 OpenAPI identifies one-time issuance and authenticated mutations"
     expect(Object.keys(document.paths["/api/v1/users/{id}"]!).sort()).toEqual(["get", "patch"]);
     expect(document.paths["/api/v1/users/{id}"]!.get).toMatchObject({ responses: { 200: { headers: { ETag: { schema: { type: "string" } } } } } });
 });
+
+test("B05 creation OpenAPI retains ETag and documents resource Location", () =>
+{
+    const document = createAccountOpenApi();
+    for (const path of ["/api/v1/users", "/api/v1/departments"])
+    {
+        expect(document.paths[path]!.post).toMatchObject({ responses: { 201: { headers: { ETag: { schema: { type: "string" } }, Location: { schema: { type: "string", format: "uri-reference" } } } } } });
+    }
+});

@@ -47,14 +47,14 @@ export function registerAdminAccountRoutes(app: IAccountRouter, identity: IIdent
                 const result = method === "GET" ? await service.ReadDepartment(actor, id) : method === "POST" ? await service.CreateDepartment(actor, parseAccountBody(createDepartmentSchema, body)) : await service.ChangeDepartment(actor, id, parseAccountBody(patchDepartmentSchema, body));
                 if (!result) throw new HttpError("NOT_FOUND");
                 const { version, ...summary } = result;
-                return Response.json(departmentSummarySchema.parse(summary), { status, headers: { ETag: `"${version}"` } });
+                return Response.json(departmentSummarySchema.parse(summary), { status, headers: { ETag: `"${version}"`, ...(method === "POST" ? { Location: `/api/v1/departments/${result.id}` } : {}) } });
             }
             const result = method === "GET" ? await service.ReadUser(actor, id)
                 : path === "/api/v1/users" ? await service.CreateUser(actor, parseAccountBody(createUserSchema, body))
                 : path.endsWith("/roles") ? await service.ChangeUser(actor, id, "roles", parseAccountBody(replaceRolesSchema, body))
                 : path.endsWith("/department") ? await service.ChangeUser(actor, id, "department", parseAccountBody(replaceDepartmentSchema, body))
                 : await service.ChangeUser(actor, id, "profile", parseAccountBody(patchUserSchema, body));
-            return Response.json(userSummarySchema.parse(result.summary), { status, headers: { ETag: `"${result.account.version}"` } });
+            return Response.json(userSummarySchema.parse(result.summary), { status, headers: { ETag: `"${result.account.version}"`, ...(path === "/api/v1/users" ? { Location: `/api/v1/users/${result.summary.id}` } : {}) } });
         }, { parse: "none" });
     }
 }

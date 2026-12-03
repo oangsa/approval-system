@@ -366,6 +366,21 @@ test("B03 user resource reads require Admin while auth/me and current-department
     expect((await resource(`/departments/${department!.id}`, assigned)).status).toBe(200);
     expect((await resource(`/users/${item.user.id}`, assigned)).status).toBe(403);
 });
+test("B05 admin creation returns resource Location with unchanged DTOs and ETags", async () =>
+{
+    const user = await adminResource("POST", "/users", { email: `location-${randomUUID()}@example.test`, displayName: "Synthetic Location user", initialPassword: password });
+    expect(user.status).toBe(201); expect(user.headers.get("ETag")).toBe('"0"');
+    const dto = await user.json() as { id: string };
+    expect(Object.keys(dto).sort()).toEqual(["department", "displayName", "email", "id", "isActive", "roles"]);
+    expect(user.headers.get("Location")).toBe(`/api/v1/users/${dto.id}`);
+    expect(await (await adminResource("GET", `/users/${dto.id}`)).json()).toEqual(dto);
+    const created = await adminResource("POST", "/departments", { code: randomUUID(), name: `Synthetic Location department ${randomUUID()}` });
+    expect(created.status).toBe(201); expect(created.headers.get("ETag")).toBe('"0"');
+    const department = await created.json() as { id: string };
+    expect(Object.keys(department).sort()).toEqual(["code", "id", "isActive", "name"]);
+    expect(created.headers.get("Location")).toBe(`/api/v1/departments/${department.id}`);
+    expect(await (await adminResource("GET", `/departments/${department.id}`)).json()).toEqual(department);
+});
 test("UM-CX-01 concurrent self-demotions preserve one active administrator", async () =>
 {
     const outcomes = await Promise.allSettled([

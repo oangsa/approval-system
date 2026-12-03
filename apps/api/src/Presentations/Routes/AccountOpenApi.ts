@@ -19,7 +19,7 @@ export function createAccountOpenApi()
             ...(parameters.length ? { parameters } : {}),
             ...(request ? { requestBody: { required: true, content: { "application/json": { schema: z.toJSONSchema(request, { io: "input" }) } } } } : {}),
             responses: {
-                [status]: { description: "Success; one-time secrets are never replayed", ...(resource ? { headers: { ETag: { description: "Quoted numeric resource version for expectedVersion", schema: { type: "string", pattern: '^"[0-9]+"$' } } } } : {}), content: { "application/json": { schema: z.toJSONSchema(response, { io: "input" }) } } },
+                [status]: { description: "Success; one-time secrets are never replayed", ...(resource ? { headers: { ETag: { description: "Quoted numeric resource version for expectedVersion", schema: { type: "string", pattern: '^"[0-9]+"$' } }, ...(method === "POST" && (path === "/api/v1/users" || path === "/api/v1/departments") ? { Location: { description: "Created resource URI", schema: { type: "string", format: "uri-reference" } } } : {}) } } : {}), content: { "application/json": { schema: z.toJSONSchema(response, { io: "input" }) } } },
                 default: { description: "Safe error", content: { "application/json": { schema: z.toJSONSchema(errorResponseSchema) } } },
             },
         };
