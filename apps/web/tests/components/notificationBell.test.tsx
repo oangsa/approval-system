@@ -452,3 +452,17 @@ test("overlapping single and mark-all mutations defer polling until both settle"
     await waitFor(() => expect(search.mock.calls.length).toBeGreaterThan(calls));
     expect(await screen.findByRole("button", { name: "Notifications" })).toBeInTheDocument();
 });
+
+test("withdrawal in the bell remains readable and markable without a request link", async () =>
+{
+    const withdrawal = makeNotification(1, { kind: "REQUEST_WITHDRAWN", title: "Request withdrawn" });
+    vi.spyOn(notificationsApi, "search").mockResolvedValue({ items: [withdrawal], pagination: makePagination(1) });
+    const markRead = vi.spyOn(notificationsApi, "markRead").mockResolvedValue({ ...withdrawal, readAt: "2026-12-01T05:00:00.000Z" });
+    render(<MemoryRouter><NotificationProvider><NotificationBell /></NotificationProvider></MemoryRouter>);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Notifications, 1 unread" }));
+    const entry = screen.getByText("Request withdrawn").closest("article")!;
+    expect(within(entry).queryByRole("link")).not.toBeInTheDocument();
+    fireEvent.click(within(entry).getByRole("button", { name: "Mark read" }));
+    await waitFor(() => expect(markRead).toHaveBeenCalledWith(withdrawal.id, expect.anything()));
+});

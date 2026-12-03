@@ -230,6 +230,19 @@ test("filter tabs switch between All and Unread, format Bangkok times, and rende
     expect(screen.getByText("Overdue review escalated")).toBeVisible();
 });
 
+test("withdrawal in the inbox remains readable and markable without a request link", async () =>
+{
+    const withdrawal: Notification = { ...taskAssignedNotification, kind: "REQUEST_WITHDRAWN", title: "Request withdrawn" };
+    vi.spyOn(notificationsApi, "search").mockResolvedValue({ items: [withdrawal], pagination: makePagination(1) });
+    const markRead = vi.spyOn(notificationsApi, "markRead").mockResolvedValue({ ...withdrawal, readAt: "2026-12-01T05:00:00.000Z" });
+    render(<MemoryRouter><NotificationProvider><NotificationsPage /></NotificationProvider></MemoryRouter>);
+
+    const entry = (await screen.findByText("Request withdrawn")).closest("article")!;
+    expect(within(entry).queryByRole("link")).not.toBeInTheDocument();
+    fireEvent.click(within(entry).getByRole("button", { name: "Mark read" }));
+    await waitFor(() => expect(markRead).toHaveBeenCalledWith(withdrawal.id, expect.anything()));
+});
+
 test("distinct empty and error retry states on NotificationsPage", async () =>
 {
     let shouldFail = true;

@@ -71,6 +71,11 @@ export function notificationDestination(notification: Notification): INotificati
         return null;
     }
 
+    if (notification.kind === "REQUEST_WITHDRAWN")
+    {
+        return null;
+    }
+
     if (notification.requestId)
     {
         return { to: `/requests/${encodeURIComponent(notification.requestId)}`, label: "View request" };
