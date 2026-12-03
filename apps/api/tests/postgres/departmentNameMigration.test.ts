@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
@@ -17,7 +18,7 @@ test("B02 populated legacy names block migration safely until explicit synthetic
     const client = postgres(target.toString(), { max: 1, onnotice: () =>
 {} });
     const folder = await mkdtemp(join(tmpdir(), "department-name-migration-"));
-    const source = new URL("../../src/Infrastructures/Database/migrations/", import.meta.url).pathname;
+    const source = fileURLToPath(new URL("../../src/Infrastructures/Database/migrations/", import.meta.url));
     const journal = JSON.parse(await readFile(join(source, "meta/_journal.json"), "utf8")) as { entries: { idx: number }[] };
     try
     {
@@ -37,7 +38,7 @@ test("B02 populated legacy names block migration safely until explicit synthetic
         await migrate(drizzle(client), { migrationsFolder: source });
         expect((await client`SELECT id FROM departments ORDER BY id`).map((row) => row.id)).toEqual([...ids].sort());
         expect((await client`SELECT count(*)::int AS count FROM pg_constraint WHERE conname='departments_name_unique'`)[0]!.count).toBe(1);
-        expect((await client`SELECT count(*)::int AS count FROM drizzle.__drizzle_migrations`)[0]!.count).toBe(22);
+        expect((await client`SELECT count(*)::int AS count FROM drizzle.__drizzle_migrations`)[0]!.count).toBe(journal.entries.length);
     }
     finally
     {
