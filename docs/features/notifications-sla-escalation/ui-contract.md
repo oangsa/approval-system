@@ -8,7 +8,7 @@
 ## 1. Shared `NotificationProvider` & Session Isolation (`UI-AC-18`)
 
 - Mount `NotificationProvider` inside `ProtectedLayout` (`apps/web/app/modules/shell/ProtectedLayout.tsx`) under `<AppShell key={generation}>`.
-- **Single Shared State:** Both `NotificationBell` (header) and `/notifications` (inbox page) consume `NotificationProvider` so unread counts, mark-read updates, and mark-all-read mutations stay synchronized without split state.
+- **Single Shared State:** Both `NotificationBell` (header) and `/notifications` (inbox page) consume `NotificationProvider` so unread counts, mark-read updates, mark-all-read mutations, and visibility/interval revalidations stay synchronized without split state or duplicate timers. While `/notifications` is mounted, its active query (`filter`, `pageNumber`, `pageSize`) is registered with `NotificationProvider` so 45-second visible polls and visibility-return checks revalidate both the header bell and the open inbox; unmounting `/notifications` deactivates the inbox query so header polling continues without unnecessary inbox requests.
 - **Session Generation & Mutation-vs-Poll Race Protection:**
   - `NotificationProvider` tracks the active session `generation` (from `useSession()`) and a monotonic `mutationEpoch` counter.
   - Every poll or inbox search captures `{ capturedGeneration, capturedMutationEpoch }` and passes an `AbortSignal`.

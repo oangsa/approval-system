@@ -1654,3 +1654,976 @@ reflection/output: Explained why dropping commit 50d65b5 outright would delete 2
 @kittipichcha
 prompt: okay you can do that
 reflection/output: With explicit owner authorization, folded the verified E2E-15 capture and randomUUID() fixture correction into feat(notifications): add shared inbox and escalation routing and the synchronized manifest/verification/assistance records into docs(sla): record contracts and verification evidence via interactive rebase from 884f5bc, verified tree/manifest identity and absence of the flagged expression across sprint-3-staging..HEAD, and pushed feature/15-sprint-3-full-stack-notifications-sla-admin-escalation with --force-with-lease.
+
+## Issue #15 assistance
+
+@kittipichcha
+prompt: Fix this for me PR #100 — Notifications, SLA & Admin Escalation
+1. Verdict
+Changes Requested
+Partial independent review
+Blocking findings / gates3
+Non-blocking findings4
+Needs discussion1
+Files changed100
+The core implementation is substantially aligned with Issue #15. However, inbox synchronization, scheduler recovery verification, and final CI evidence remain unresolved.
+PR metadata
+Value
+Repository
+oangsa/approval-system
+Pull request
+[PR #100](https://github.com/oangsa/approval-system/pull/100?utm_source=chatgpt.com)
+Linked issue
+[#15 — Notifications, SLA & Admin Escalation](https://github.com/oangsa/approval-system/issues/15?utm_source=chatgpt.com)
+Dependency
+[Issue #10](https://github.com/oangsa/approval-system/issues/10?utm_source=chatgpt.com)
+Integration dependency
+[PR #98](https://github.com/oangsa/approval-system/pull/98?utm_source=chatgpt.com)
+Reviewed HEAD
+684e5aa50b7ed667db081ae65abe3cdfc33ec1dd
+Base commit
+b4ceadbc65f78298cefd43fa2087075f84c5123b
+Target branch
+sprint-3-staging
+PR status
+Open, Draft, Mergeable
+Commits
+8
+Lines changed
++16,707 / −113
+Independent teammate review
+Pending
+Review limitation: I retrieved the repository through GitHub, inspected the changed-file inventory, relevant source code, specifications, tests, verification records and CI status. However, I could not clone the repository or execute its tests independently. The four additional mandatory skill files were also unavailable in this environment. Consequently, this is not a complete certification of all 100 changed files.
+2. Executive Summary
+The implementation has several important strengths:
+Persistent notifications are scoped to authenticated recipients on the server.
+Notification creation participates in workflow transactions.
+SLA calculation is centralized rather than independently implemented for submission and stage activation.
+Scheduler processing uses persistent event keys, database transactions and consistent locking.
+Administrator escalation does not introduce automatic reassignment or decision-making authority.
+Session generation and abort controllers protect against stale notification responses after account switching.
+The previously reported GitGuardian check is now passing.
+Verification documents disclose failed tests rather than incorrectly claiming that everything passed.
+I would not recommend a large architectural refactor. The remaining confirmed implementation and verification findings are narrower than the overall PR.
+3. Ground-Truth Requirement Verification
+I used the frozen product, API and UI specifications as the authority over the PR description, implementation and test documentation.
+Requirement
+Required behavior
+Assessment
+FR-043
+Persistent in-app notifications
+Implemented
+FR-047
+Bangkok business-time deadlines
+Implemented
+FR-048
+Retry-safe scheduled reminders and escalation
+Recovery evidence incomplete
+BR-054
+No universal admin access to confidential content
+Inspected implementation aligns
+BR-062
+Mon–Fri, 09:00–17:00 Bangkok
+Implemented
+BR-063
+Deadline starts at stage activation; remains unchanged on reassignment
+Implemented
+BR-064
+Terminal tasks stop receiving reminders
+Implemented
+BR-065
+Independent scheduler
+Implementation present; production verification pending
+BR-066
+Notify administrators without automatic reassignment
+Implemented
+BR-067
+Recipient ownership and notification deduplication
+Contract clarification needed
+BR-068
+Backend resource-scoped search
+Implemented
+BR-069
+Bounded, allowlisted, deterministic search
+Implemented
+UI-AC-18
+Synchronized bell/inbox and session isolation
+Partial — B01
+UI-AC-19
+Safe administrator routing and reassignment
+Implemented in inspected paths
+Authoritative sources: [Product specifications](https://github.com/oangsa/approval-system/blob/684e5aa50b7ed667db081ae65abe3cdfc33ec1dd/docs/specs/specifications.md?utm_source=chatgpt.com), [API specifications](https://github.com/oangsa/approval-system/blob/684e5aa50b7ed667db081ae65abe3cdfc33ec1dd/docs/specs/api-specs.md?utm_source=chatgpt.com), [UI specifications](https://github.com/oangsa/approval-system/blob/684e5aa50b7ed667db081ae65abe3cdfc33ec1dd/docs/specs/ui-specs.md?utm_source=chatgpt.com).
+Approved decisions preserved
+Decision
+Assessment
+Eight canonical notification kinds
+Preserved
+Legacy deadline backfill without historical flooding
+Preserved
+Google OIDC scheduler authentication
+Preserved
+Integration with reassignment/delegation
+Preserved
+Notification filter and pagination allowlist
+Preserved
+Withdrawal notifies both ACTIONABLE and WAITING reviewers
+Implementation and regression evidence present
+WAITING reassignment notification deferred until activation
+Preserved
+I have treated the withdrawal audience decision recorded on December 3 as the intended behavior. I did not independently find that approval in the retrieved Issue #15 comments, although it is recorded in the feature documentation and PR description.
+4. PR Description Mapping
+PR claim
+Implementation evidence
+Assessment
+Persisted recipient notifications
+NotificationRepository, NotificationEventWriter
+Supported
+Bangkok SLA deadlines
+BusinessClock, RequestRepository, DecisionRepository
+Supported
+Deduplicated scheduler processing
+SlaService, SlaRepository
+Supported, with D01
+Both withdrawal recipient groups
+RequestRepository.Withdraw, PostgreSQL tests
+Supported
+Poll/mutation race correction
+NotificationProvider
+Implemented, but polling coverage remains incomplete
+Original-grantor eligibility
+SlaRepository.LockSlot and candidate query
+Supported
+Strict mark-read bodies
+NotificationRoutes
+Supported
+Shared SQL snapshot
+NotificationRepository.Search
+Supported
+OIDC authentication
+SchedulerIdentityVerifier
+Supported
+SSR privacy
+Playwright assertions
+Tests inspected; passing execution reported
+Full verification
+Latest CI
+In progress
+The PR description correctly acknowledges outstanding verification and release gates.
+5. Requirement → AC → Implementation → Test → Evidence Matrix
+The following matrix uses the existing feature acceptance criteria rather than introducing unrelated requirements.
+Implementation coverage is assessed statically. Reported test passes are distinguished from independently verified CI steps.
+AC
+Implementation
+Tests
+Review status
+N-01: Assignment notices
+Request/Decision repositories
+FT-043, DB-14
+Covered
+N-02: Outcome, withdrawal, reassignment
+Request/Decision/Assignment repositories
+FT-043, DB-11
+Covered
+N-03: Own inbox search
+NotificationRepository.Search
+EP-070, API-04, SEC-10
+Covered
+N-04: Idempotent mark-read
+NotificationRepository.MarkRead
+EP-071, SEC-10
+Covered
+N-05: Own mark-all
+NotificationRepository.MarkAllRead
+EP-072
+Covered
+N-06: Dashboard unread count
+ReportingRepository
+FT-043
+Reported covered
+N-07: Immutability
+Migration 0021, runtime grants
+MIG-02, DB-11
+Covered
+N-08: Shared UI state
+NotificationProvider
+UI-17, E2E-15
+B01
+S-01: Business clock
+BusinessClock
+UT-09, OPS-01
+Covered
+S-02: Activation deadlines
+Request/Decision repositories
+OPS-02, OPS-03
+Covered
+S-03: Terminal exclusions/backfill
+SlaRules, migration 0021
+MIG-01/02, FT-048
+Covered
+S-04: Durable scheduler processing
+SlaService, SlaRepository
+DB-14, OPS-04
+B02
+S-05: Event deduplication
+SlaRules, scheduled_job_events
+CX-13, DB-14
+D01
+S-06: Machine authentication
+SchedulerIdentityVerifier
+SEC-15
+Covered
+E-01: Notification-only escalation
+SlaService
+FT-048, E2E-11
+Covered
+E-02: Safe navigation
+notificationService
+UI-17, SEC-12
+Covered in inspected paths
+E-03: Admin search scope
+AssignmentRepository.AdminSearch
+EP-044, API-11
+Partially independently inspected
+E-04: Minimal projection
+AssignmentRepository.AdminSearch
+SEC-12
+Covered
+E-05: Routing/reassignment UI
+EscalationsPage
+UI-15, E2E-11
+Covered
+E-06: Stale reassignment
+ReassignDialog integration
+CX-06, UI-15
+Reported covered
+E-07: UI accessibility/localization
+NotificationEntry, NotificationsPage
+UI-17
+Partially verified
+E-08: Scheduler routing
+deploy/proxy.ts, runbook
+OPS-04
+Release gate pending
+Source: [Feature acceptance criteria](https://github.com/oangsa/approval-system/blob/684e5aa50b7ed667db081ae65abe3cdfc33ec1dd/docs/features/notifications-sla-escalation/acceptance-criteria.md?utm_source=chatgpt.com).
+6. Blocking Findings
+B01 — Notification polling refreshes the bell but leaves the open inbox stale
+Blocking
+Implementation defect · Frontend
+Violated requirements: UI-08, UI-AC-18, N-08, UI-17.
+Evidence:
+[NotificationProvider.tsx:350–380](https://github.com/oangsa/approval-system/blob/684e5aa50b7ed667db081ae65abe3cdfc33ec1dd/apps/web/app/modules/notifications/NotificationProvider.tsx?utm_source=chatgpt.com#L350-L380)
+The periodic polling callback only executes:
+void runPoll(false);
+The visibility-return handler also only executes runPoll(false).
+However, runPoll() updates only the following fields:
+unreadCount: result.pagination.totalCount, previewItems: result.items,
+It does not update inboxItems or inboxPagination.
+Reproduction scenario
+Initially0 unread
+Notifications
+You have no notifications.
+After notification arrives and polling completes1 unread
+Notifications
+You have no notifications.
+The bell reflects the server update, but the inbox can remain stale until the user manually refreshes or changes the page/filter.
+This directly affects the normal usage scenario where a reviewer keeps the notification page open while waiting for an assignment.
+Required fix
+File
+Required change
+apps/web/app/modules/notifications/NotificationProvider.tsx
+Introduce a shared revalidation function for the bell and active inbox query. Invoke it on polling and visibility return.
+apps/web/app/modules/notifications/NotificationsPage.tsx
+Register the active inbox query while the page is mounted and deactivate it on unmount.
+apps/web/tests/components/notifications.test.tsx
+Add combined bell/inbox polling regression tests.
+Feature sts.md
+Extend UI-17 assertions to cover automatic inbox synchronization.
+Feature verification.md
+Record executed regression results.
+Preserve the current session-generation checks, mutation deferral, abort controllers and pagination recovery. Do not start additional independent polling timers.
+Required test cases:
+Test
+Expected result
+New notification arrives while inbox is open
+Bell and inbox update after 45 seconds
+Notification marked read in another session
+Unread inbox and bell both reflect the new state
+Hidden tab becomes visible
+Both views revalidate
+Pending mark-read mutation
+Poll does not overwrite mutation state
+User leaves /notifications
+Header polling continues without unnecessary inbox requests
+Active unread page becomes empty
+Pagination recovers to a valid page
+B02 — Scheduler failure recovery and restart guarantees are insufficiently verified
+Blocking
+Required verification coverage · Backend / PostgreSQL
+Violated requirements: FR-048, BR-065, BR-067, DB-14, OPS-04, Issue #15's explicit failure/restart acceptance criterion.
+The scheduler has a sound transaction design:
+Select overdue candidates
+Single PostgreSQL transaction per slotLock request, cycle, stage and slot
+Claim scheduled_job_events key
+Insert notification
+Insert outbox event
+Commit on success
+Rollback on failure
+Evidence: [SlaRepository.ts:128–175](https://github.com/oangsa/approval-system/blob/684e5aa50b7ed667db081ae65abe3cdfc33ec1dd/apps/api/src/Infrastructures/Database/Repositories/SlaRepository.ts?utm_source=chatgpt.com#L128-L175) and SlaUnitOfWork.Run().
+Existing tests cover concurrent runners, ordinary retries, eligibility changes and successful deduplication.
+However, I could not identify an executable test specifically demonstrating that an interrupted scheduler transaction rolls back its claim and notification, then successfully recovers using a restarted runner.
+The inspected DB-11 rollback test injects a failure into RequestRepository.Complete(). That proves workflow mutation rollback, not scheduler recovery.
+Scenario
+Evidence located
+Initial scheduler success
+Yes
+Immediate repeated invocation
+Yes
+Concurrent scheduler invocation
+Yes
+Decision-versus-scheduler race
+Yes
+Failure after claiming a scheduler event
+Not located
+Recovery after a partially attempted scheduler write
+Not located
+New runner/database connection after failure
+Not located
+This is a missing mandatory verification finding, not a demonstrated transaction implementation failure.
+Required fix
+Modify:
+apps/api/tests/postgres/slaProcessing.test.ts
+docs/features/notifications-sla-escalation/sts.md
+docs/features/notifications-sla-escalation/verification.md
+Add a real PostgreSQL regression test with these exact behaviors:
+Create a pending request with an overdue actionable slot.
+Record the initial state of notification, outbox and scheduled-event rows for that slot.
+Inject a deterministic failure during notification or outbox insertion, after the scheduled event has been claimed.
+Assert that processing fails and the failed transaction leaves no partial scheduled-event, notification or outbox effect.
+Remove the injected failure.
+Close the original runner connection and initialize a new runner using a fresh database connection.
+Execute processing again.
+Assert exactly one logical event, notification and outbox record per eligible recipient.
+Repeat the job and assert no additional effects.
+Assert that assignee, task version, deadline and request status remain unchanged.
+Use the existing disposable PostgreSQL infrastructure. Do not add production fault-injection mechanisms.
+No production schema migration is required for this fix unless the new regression test demonstrates an actual persistence defect.
+B03 — Final verification has not completed
+Merge gate
+Execution evidence · Not a confirmed implementation defect
+Violated completion constraints: Issue #15, root AGENTS.md, feature Definition of Done.
+The PR's own verification records disclose the following results:
+Verification
+Reported result
+Full unit/API/contract/component suite
+745/747
+Earlier PostgreSQL suite
+293/293
+Latest post-withdrawal PostgreSQL rerun
+292/293
+Feature component suites
+19/19
+Feature browser suite
+2/2
+Repeated account-switch E2E
+5/5
+Release tests
+14/14
+Initialization
+1/1
+Current HEAD — GitHub Actions
+Dependency installation
+Passed
+TypeScript typecheck
+Passed
+ESLint
+Passed
+Web tests
+Passed
+API tests
+Passed
+Contract tests
+Passed
+Workspace build
+Passed
+Release tests
+Passed
+Production image builds
+Passed
+Migration and initialization
+Passed
+PostgreSQL integration
+Pending
+Browser E2E
+Pending
+GitGuardian
+Passed
+Latest retrieved workflow: Verification #375[Open GitHub Actions run](https://github.com/oangsa/approval-system/actions/runs/47047028794?utm_source=chatgpt.com)
+The existing local failures are:
+File
+Failure
+adminRequestTypes.test.tsx:217
+5,000 ms timeout
+requestTypeFilter.test.tsx
+Timing/mock failure; isolated rerun passed
+decisions.test.ts:637
+Built API startup-readiness assertion; isolated rerun passed
+Important: The current GitHub web test step has passed. Therefore, do not immediately change unrelated component tests simply because earlier local runs failed.
+Required action:
+Obtain successful completion of the latest full verification workflow.
+After B01 and B02 are fixed, verify CI against the new HEAD.
+Preserve previous failed runs in verification.md.
+Investigate only failures that remain reproducible or prevent the required CI gate from passing.
+Do not weaken assertions, extend timeouts arbitrarily or skip tests.
+If the latest full CI succeeds, the earlier disclosed local failures do not independently require unrelated code changes.
+7. Non-Blocking Findings
+N01 — Acceptance criteria contradict exact proxy routing
+Files:
+[acceptance-criteria.md:71](https://github.com/oangsa/approval-system/blob/684e5aa50b7ed667db081ae65abe3cdfc33ec1dd/docs/features/notifications-sla-escalation/acceptance-criteria.md?utm_source=chatgpt.com#L71)
+scheduler-runbook.md
+dod.md
+deploy/proxy.ts
+E-08 says that /internal/* is forwarded to the internal API.
+The approved implementation and runbook intentionally forward only:
+/internal/jobs/sla-process
+The implementation is the safer, narrower behavior.
+Fix: Update E-08 to specify exact-path forwarding. Do not broaden proxy access.
+N02 — Data contract does not fully describe scheduled-event immutability
+The data contract documents the notification immutability trigger in detail, but does not equally document the scheduled-event trigger.
+[Migration 0021:18–23](https://github.com/oangsa/approval-system/blob/684e5aa50b7ed667db081ae65abe3cdfc33ec1dd/apps/api/src/Infrastructures/Database/migrations/0021_notifications-immutability-and-sla-backfill.sql?utm_source=chatgpt.com#L18-L23) implements:
+protect_scheduled_job_event_immutability()
+This prohibits updates and deletes of scheduled job events.
+Fix: Update data-contract.md to document the trigger, SQLSTATE 23514, migrator ownership and prohibition against modifying recorded events. Also document ownership of bangkok_business_due_at().
+No SQL changes are required.
+N03 — PR description references a superseded commit
+The PR description links its detailed verification and acceptance criteria to commit 985d9fd.
+The reviewed HEAD is now:
+684e5aa50b7ed667db081ae65abe3cdfc33ec1dd
+The referenced older documents do not necessarily contain the latest GitGuardian remediation and E2E evidence.
+Fix: Update the PR description to reference the final reviewed revision and summarize the latest CI results.
+N04 — Scheduler configuration is not mapped directly from Issue #15
+Issue #15 requires trusted scheduler configuration to be documented within the issue.
+A detailed [scheduler runbook](https://github.com/oangsa/approval-system/blob/684e5aa50b7ed667db081ae65abe3cdfc33ec1dd/docs/features/notifications-sla-escalation/scheduler-runbook.md?utm_source=chatgpt.com) already exists, but the retrieved issue has no corresponding implementation/evidence update.
+Fix: Add a link to the runbook and record scheduler configuration, verification status and deployment prerequisites in the issue. Do not claim production invocation has occurred.
+D01 — Needs discussion: Reminder identity after reassignment
+Needs Discussion
+Contract consistency
+The acceptance criterion S-05 defines reminder identity as:
+(slot, assignee, dueAt)
+However, the data contract and implementation include the slot version:
+[SlaRules.ts:36–44](https://github.com/oangsa/approval-system/blob/684e5aa50b7ed667db081ae65abe3cdfc33ec1dd/apps/api/src/Domains/Sla/SlaRules.ts?utm_source=chatgpt.com#L36-L44)
+return `sla-reminder:${slotId}:${dueAt.toISOString()}:v${slotVersion}:${recipientId}`;
+Both policies handle ordinary reassignment from reviewer A to reviewer B. They differ when the task returns to reviewer A.
+Example: Same overdue task reassigned twice
+The existing implementation generates another reminder for reviewer A because the assignment version changed.
+Policy
+Reminder when task returns to A
+Once per recipient/deadline
+No
+Once per assignment version/recipient/deadline
+Yes
+Recommendation: Preserve the existing version-based implementation. Returning responsibility to reviewer A represents a new assignment, so another reminder is reasonable. Administrator escalation should remain deduplicated without the slot version.
+Because the two documents currently disagree, record explicit owner approval before changing S-05. Then add a PostgreSQL A → B → A regression test.
+Do not silently remove slotVersion from the event key.
+8. Real-World Edge-Case Review
+Edge case
+Protection
+Assessment
+Duplicate scheduler invocation
+Unique persistent event key
+Covered
+Concurrent scheduler runners
+Transaction locks + unique constraints
+Covered
+Decision occurs during SLA processing
+Locked eligibility recheck
+Covered
+Expired/revoked delegation
+Interval and revocation predicates
+Covered
+Original reviewer inactive or role removed
+Grantor eligibility check
+Covered
+Reviewer is also an administrator
+Separate reminder/escalation kinds
+Covered
+Waiting slot with legacy deadline
+Status-aware overdue calculation
+Covered
+Request withdrawn before scheduler runs
+PENDING/current-cycle eligibility
+Covered
+Reassignment preserves established deadline
+Existing slot retained
+Covered
+Notification marked read twice
+COALESCE and immutability trigger
+Covered
+New notification during mark-all
+Mutation invalidation and revalidation
+Covered in inspected tests
+Logout during pending request
+Session generation + abort protection
+Covered
+Notification arrives while inbox remains open
+Only bell automatically refreshes
+B01
+Scheduler fails halfway through persistence
+Transaction present, recovery test missing
+B02
+Reviewer reassigned A → B → A
+Version-specific reminder identity
+D01
+9. Security / Authorization Review
+Notification ownership
+Authenticated user JWT
+Resolve current actor
+Use server-derived recipient ID
+Apply recipient predicate in PostgreSQL
+Return restricted Notification DTO
+NotificationService derives the recipient from the authenticated current actor, rather than accepting a recipient ID supplied by the client.
+NotificationRepository applies ownership filtering to both search and mutations.
+Security check
+Assessment
+Unauthenticated notification search
+Denied
+Reading foreign notification ID
+Recipient predicate enforced
+Marking another user's notification read
+Denied
+Cross-user unread count leakage
+Recipient predicate applied
+Invalid notification filter fields
+Shared Zod allowlist
+Unexpected mutation body
+Rejected
+Admin access to confidential request contents
+Not introduced by inspected projection
+User JWT invoking SLA scheduler
+Rejected by machine verifier
+Forged scheduler header
+Not accepted as authentication
+Incorrect OIDC audience
+Rejected
+Incorrect service-account email
+Rejected
+Missing OIDC configuration
+Fails closed
+Notification data in SSR HTML
+Relevant E2E assertions present
+Previous secret-scanning finding
+GitGuardian previously detected browser fixture password expressions. The verification record explains that these were runtime-generated UUID expressions rather than committed production credentials.
+The latest GitGuardian check passes, and the earlier flagged expressions were removed from the unmerged commit history.
+I found no basis to classify this as an outstanding confirmed credential exposure. However, I did not independently scan the complete Git history.
+10. Test and tests.md Review
+This repository uses docs/specs/test.md and feature-level sts.md, rather than the TokTickIT tests.md convention. I have applied the actual repository structure.
+Test group
+Assessment
+Action
+UT-09 / FT-047
+Bangkok business-time calculation
+Verify only
+FT-043
+Notification event persistence
+Verify only
+EP-070–072
+Notification HTTP contracts
+Verify only
+API-04
+Search, paging and validation
+Verify only
+SEC-10
+Recipient isolation
+Verify only
+SEC-12
+Admin projection privacy
+Verify only
+SEC-15
+Machine authentication
+Verify only
+CX-13
+Concurrent scheduler execution
+Verify only
+UI-15
+Admin routing/reassignment
+Verify only
+UI-17
+Bell and inbox behavior
+Extend for B01
+DB-11
+Restart and persisted notification behavior
+Confirm explicit restart evidence
+DB-14
+Scheduler transaction recovery
+Extend for B02
+OPS-04
+Retry and restart behavior
+Extend for B02
+E2E-11
+SLA-to-escalation workflow
+Verify only
+E2E-15
+Session/account isolation
+Verify only
+Full CI
+Latest HEAD not complete
+B03
+The existing test suite demonstrates substantial meaningful coverage. I would not require redundant test suites or broad changes to tests that already prove the necessary behavior.
+11. Regression Review
+Previous feature or boundary
+Regression consideration
+Assessment
+Request submission
+Notification and deadline created transactionally
+Inspected
+Resubmission
+New cycle and distinct notification identity
+Inspected
+Two-stage approval
+Stage 2 remains WAITING until activation
+Inspected
+Parallel ALL approval
+Deadline starts after stage completion
+Relevant test evidence present
+Request rejection/return/withdrawal
+Terminal cycles excluded from SLA
+Inspected
+Reviewer reassignment
+Slot identity and deadline preserved
+Inspected
+Reviewer delegation
+Eligibility, revocation and expiry
+Inspected
+Dashboard reporting
+Unread count extension
+Test evidence present
+Attachment migration compatibility
+Existing migrations preserved
+Reported and CI migration step passed
+Authentication/session isolation
+No previous-account notification data
+Relevant E2E coverage present
+Full existing browser suite
+Latest workflow pending
+Unverified
+I have not identified a confirmed regression requiring redesign of Issue #10 or Issue #14 functionality.
+12. Scope / Future-Lab Review
+The changed files are broadly consistent with the linked issue.
+Change group
+Scope justification
+Notification Domain/Application/Infrastructure
+O03
+SLA Domain/Application/Infrastructure
+O11, O12
+Request and decision repositories
+Workflow event integration
+AssignmentRepository
+Reassignment notifications and clock-aware search
+ReportingRepository
+Unread count
+Shared contracts
+Notification/search/dashboard DTOs
+Database migrations and grants
+Persistence and SLA activation
+Scheduler authentication and proxy
+Independent trusted invocation
+Notification provider and UI
+Bell/inbox integration
+Escalation UI
+Administrator routing handoff
+Existing PostgreSQL fixture changes
+Migration compatibility
+Documentation and verification
+Required traceability and delivery
+I would keep the remediation bounded to Issue #15. In particular, do not introduce email notifications, WebSockets, holiday calendars, additional job infrastructure or automatic task reassignment.
+The feature branch name differs from the original issue's literal required branch name, but the feature documentation records authorization to use the existing branch. I would not block the PR solely on that naming difference.
+13. Documentation Review
+Document
+Assessment
+Required action
+docs/specs/specifications.md
+Core frozen requirements preserved
+No change
+docs/specs/api-specs.md
+Endpoint contracts aligned in inspected sections
+No change
+docs/specs/ui-specs.md
+Correct authority
+Fix implementation, not specification
+docs/specs/test.md
+Feature traceability present
+Synchronize if new test IDs are introduced
+Feature acceptance-criteria.md
+Proxy and reminder identity inconsistencies
+N01, D01
+Feature data-contract.md
+Missing immutability details
+N02
+Feature ui-contract.md
+Shared synchronization specified
+Preserve; clarify active-inbox polling
+Feature api-contract.md
+Not fully independently inspected
+Final cross-check
+Feature sds.md
+Not fully independently inspected
+Final cross-check
+Feature sts.md
+Recovery and polling coverage gaps
+B01, B02
+Feature dod.md
+Verification/delivery correctly unchecked
+Close only after evidence
+Feature verification.md
+Transparent about failures
+Record final results
+scheduler-runbook.md
+Detailed provisioning instructions
+Verify before release
+source-manifest.sha256
+Latest document reports 86/86
+Regenerate affected entries
+Issue #15
+Missing direct scheduler evidence mapping
+N04
+PR #100
+Superseded evidence links
+N03
+14. Evidence / Release Verification
+The production scheduler is a separate delivery concern from the local scheduler implementation.
+Google Cloud Scheduler
+Independent one-minute trigger
+Google OIDC token
+Cloud Run / Production proxy
+Exact internal scheduler endpoint
+SchedulerIdentityVerifier
+Signature, issuer, audience, expiry, service identity
+SlaService.ProcessDue
+PostgreSQL
+Scheduled events, notifications, outbox
+Release gate
+Status
+Exact-path routing implementation
+Present
+OIDC verifier implementation
+Present
+CLI scheduler
+Reported passed
+Local deduplication
+Reported passed
+Production scheduler provisioning
+Pending
+Production trusted identity invocation
+Pending
+Production retry verification
+Pending
+Independent teammate approval
+Pending
+Promotion to sprint-3-staging
+Pending
+Reviewed promotion to dev
+Pending
+Release-reviewed promotion to main
+Pending
+I am treating live Cloud Scheduler provisioning as a release gate before main, consistent with E-08 and the existing runbook. It does not require you to deploy unreviewed feature code into production merely to merge into the staging branch.
+15. Verification Performed
+Sequential skill review
+The uploaded review-pr skill requires distinct sequential passes and prohibits approval when mandatory coverage remains incomplete. skill.md
+Skill
+Review performed
+Status
+Scrutinize
+Intent, architecture, simpler alternatives, end-to-end flows
+Equivalent manual checks; original skill unavailable
+Review-agent
+Inspected relevant source paths and identified concrete defects
+Partial
+Code-review — Standards
+Stack, repository instructions, architecture boundaries
+Partial
+Code-review — Spec
+Frozen requirements, API/UI, feature AC mapping
+Partial
+Thermo-nuclear
+Transaction structure, duplicated rules, shared state and maintainability
+Equivalent manual checks; original skill unavailable
+Review-pr
+Requirements, implementation, tests, docs, CI and release
+Partial
+Plan-to-fix
+Bounded remediation and verification sequence
+Applied
+Thermo-nuclear code-quality assessment
+Area
+Assessment
+Business clock
+Good centralized, constant-time implementation
+Notification event creation
+Good reusable transactional writer
+SLA processing
+Appropriate separation between application orchestration and infrastructure
+Scheduler identity
+Appropriate dedicated verifier
+NotificationProvider
+Complex state synchronization; B01 should be fixed without adding independent state stores
+Database search
+Shared SQL snapshot avoids separate count/page inconsistency
+Admin search
+Existing implementation reused
+New dependencies
+No lockfile change listed
+Architectural rewrite required
+No
+Review limitations
+I could not independently execute npm tests, perform clean-checkout verification, scan all Git history, or inspect every changed file line-by-line. The four referenced local skill files were unavailable, and the local runtime could not resolve GitHub for cloning.
+Consequently, the findings below constitute the remediation for the confirmed issues discovered in this review, but I cannot guarantee that they exhaust all defects in the 100-file PR.
+16. Required Next Steps — Detailed Plan to Fix
+The plan follows the uploaded plan-to-fix skill's bounded task and verification approach. SKILL.md
+16.1 Implementation order
+1
+Fix notification revalidation
+B01 — Provider, active inbox lifecycle and component tests
+2
+Verify scheduler recovery
+B02 — Real PostgreSQL failure/restart regression
+3
+Resolve reminder identity
+D01 — Owner decision and reassignment regression
+4
+Synchronize documentation
+N01–N04 — Contracts, issue, manifest and PR evidence
+5
+Run final verification
+B03 — Full test suite and CI against final HEAD
+6
+Obtain independent review
+Teammate review and authorized merge to staging
+16.2 Agent handoff packet
+The following is the implementation plan to provide to your coding agent. Execution is not authorized by this review itself.
+plan_id: PR100-remediation revision: 1 authorization: plan-only repository: oangsa/approval-system workspace: existing Issue 15 feature worktree baseline: head: 684e5aa50b7ed667db081ae65abe3cdfc33ec1dd base: b4ceadbc65f78298cefd43fa2087075f84c5123b target: sprint-3-staging instructions: - AGENTS.md tasks: - id: FIX-01 status: READY finding: B01 allowed_paths: - apps/web/app/modules/notifications/NotificationProvider.tsx - apps/web/app/modules/notifications/NotificationsPage.tsx - apps/web/tests/components/notifications.test.tsx steps: - Add a shared revalidation callback to refresh the bell and currently mounted inbox. - Reuse existing runPoll and runInboxSearch functions. - Preserve the current filter, page number and page size. - Register and unregister active inbox lifecycle. - Stop inbox-specific revalidation after page unmount. - Invoke shared revalidation from the existing timer and visibility-return handler. - Preserve session isolation, abort checks and pending-mutation deferral. - Preserve out-of-range page recovery. - Add combined bell/inbox polling regressions. acceptance: - Bell and inbox update after visible 45-second poll. - Visibility return refreshes both active views. - Hidden tabs do not initiate periodic requests. - Pending mutations are not overwritten. - Leaving inbox does not stop header polling. - Previous-account data never reappears. - id: FIX-02 status: READY finding: B02 allowed_paths: - apps/api/tests/postgres/slaProcessing.test.ts steps: - Create an isolated overdue actionable task. - Inject a test-only persistence failure after scheduled-event claim. - Assert rejection and transaction rollback. - Assert zero partial event, notification and outbox rows. - Remove fault injection and close the original connection. - Create a new connection and SLA service instance. - Retry and assert exactly-once effects. - Repeat and assert no duplicate effects. - Assert task status, version, dueAt and reviewer unchanged. acceptance: - Recovery test passes against real PostgreSQL. - No production fault-injection mechanism. - No change to production schema or business behavior. - id: FIX-03 status: BLOCKED finding: D01 decision_owner: project owner proposed_decision: - Reminder identity includes assignment version. - Escalation identity excludes assignment version. - Reassignment A to B to A creates one new reminder for each assignment version. allowed_paths_after_approval: - docs/features/notifications-sla-escalation/acceptance-criteria.md - apps/api/tests/postgres/slaProcessing.test.ts steps_after_approval: - Align S-05 with approved version-based identity. - Add A-to-B-to-A reassignment regression. - Assert original dueAt remains unchanged. - Assert no repeated administrator escalation. - id: FIX-04 status: READY findings: [N01, N02] steps: - Correct E-08 to exact scheduler-path forwarding. - Document scheduled-event immutability and SQLSTATE. - Document migration function ownership. - Do not change proxy or migration behavior. - id: VERIFY-01 depends_on: [FIX-01, FIX-02, FIX-03, FIX-04] steps: - Update feature STS assertions. - Update actual verification records. - Regenerate source-manifest hashes. - Preserve previous failed verification evidence. - Cross-check SDS, API, UI, data and test contracts. - Run focused tests and full workspace verification. - Run isolated PostgreSQL migration and integration tests. - Run feature and full browser tests. - Require final HEAD CI success. - id: DELIVERY-01 depends_on: [VERIFY-01] authorization: separate approval required findings: [B03, N03, N04] steps: - Update PR evidence links to final reviewed HEAD. - Record scheduler runbook and results in Issue 15. - Request independent teammate review. - Merge only after required approval and CI success. out_of_scope: - Editing historical migrations 0000-0019 - Notification push infrastructure - Email delivery - Automatic reassignment or approval - Unrelated component refactoring - Production provisioning before release authorization mandatory_stops: - Unexpected baseline revision - Conflicting existing worktree edits - New unrelated implementation defect - Material contract ambiguity - Unexpected verification failure - Unauthorized schema or security changes
+16.3 Verification commands
+Run from the repository root in the existing Issue #15 worktree.
+Step 1 — Establish baseline
+git status --short git rev-parse HEAD git diff --check
+Confirm that the revision and working-tree state match the remediation plan before editing.
+Step 2 — Frontend regression
+npm run test:web -- \ apps/web/tests/components/notifications.test.tsx \ apps/web/tests/components/notificationBell.test.tsx
+Expected: all existing and newly added component tests pass.
+Step 3 — PostgreSQL recovery
+Using the existing guarded disposable PostgreSQL environment:
+npm run db:test:migrate npm run db:test:seed npm run test:integration
+Expected: all applicable PostgreSQL tests pass, including the new scheduler failure/recovery test.
+Step 4 — Complete workspace verification
+npm run typecheck npm run lint npm test npm run build npm run test:release
+Step 5 — Browser verification
+npm run test:e2e -- \ e2e/notifications-sla-escalation.spec.ts npm run test:e2e
+Run using the existing test database and browser environment setup, never production data.
+16.4 Migration plan
+Migration task
+Required action
+New schema migration
+Not required for confirmed findings
+Historical migrations
+Preserve unchanged
+Migration 0020
+Verify clean installation
+Migration 0021
+Verify legacy upgrade and backfill
+Runtime grants
+Verify least privilege
+Scheduler recovery
+Verify transaction rollback and retry
+Migration journal
+Preserve consistency
+Production deployment
+Apply normal reviewed release procedure
+Do not create migration 0022 merely to address documentation or test findings.
+16.5 Debugging guide
+Failure
+Where to inspect
+Required approach
+Bell updates but inbox does not
+NotificationProvider callbacks
+Trace active-query registration and timer invocation
+Unread count returns to old value
+Mutation epoch, aborted requests
+Check response ordering and captured session
+Extra inbox requests outside page
+Inbox lifecycle
+Verify active-query cleanup
+Failed scheduler leaves partial rows
+SlaUnitOfWork transaction
+Inspect claim/notification/outbox persistence boundaries
+Duplicate notification after retry
+Logical event keys and constraints
+Compare exact keys and persisted rows
+PostgreSQL startup timeout
+Existing built HTTP readiness test
+Inspect process logs, connection and port readiness
+Component timeout
+Mock lifecycle and pending operations
+Reproduce before changing test limits
+Scheduler returns 401/403
+OIDC identity configuration
+Compare issuer, audience and verified service email
+Scheduler returns 503
+OIDC configuration/JWKS availability
+Check fail-closed configuration and retry
+GitGuardian failure
+Exact flagged commit and expression
+Distinguish fixture false positive from real exposed credential
+16.6 Suggested commit sequence
+Order
+Commit message
+1
+fix(notifications): synchronize active inbox polling
+2
+test(sla): verify transaction failure and restart recovery
+3
+test(sla): cover repeated reviewer reassignment
+4
+docs(sla): align contracts and verification evidence
+Commit 3 depends on approval of D01. Commit, push, GitHub issue edits and PR publication changes require the appropriate authorization.
+Remediation completion checklist
+Fix and re-review tracker
+0/9
+B01
+— Synchronize automatic bell and inbox revalidation
+B02
+— Add PostgreSQL scheduler failure/restart regression
+D01
+— Approve and verify reminder identity policy
+N01
+— Correct exact-path scheduler routing documentation
+N02
+— Complete scheduled-event immutability documentation
+N03
+— Update PR evidence to final revision
+N04
+— Record scheduler configuration in Issue #15
+B03
+— Complete full CI against final HEAD
+REV
+— Complete independent teammate review
+Copy checklist
+Overall assessment: You do not need to redesign the notification or SLA architecture. Fix B01, provide the missing recovery evidence in B02, resolve D01, synchronize the documentation and complete CI. Then arrange the remaining independent review against the final revision.
+No repository files, issues, PR comments, approvals or merge states were modified during this review.
+reflection/output: Validated the PR #100 review packet against HEAD 684e5aa and prepared execution of all READY remediation packets (FIX-01/B01, FIX-02/B02, FIX-04/N01-N02) while holding BLOCKED owner-decision packet FIX-03/D01 and external publication packet DELIVERY-01 for explicit confirmation.
+
+## Issue #15 assistance
+
+@kittipichcha
+prompt: continue
+reflection/output: Completed READY packets FIX-01 (shared bell + mounted-inbox polling/visibility revalidation and unmount deactivation in NotificationProvider.tsx, NotificationsPage.tsx, and notifications.test.tsx), FIX-02 (real PostgreSQL scheduler mid-transaction outbox failure rollback and fresh-connection recovery regression in slaProcessing.test.ts), and FIX-04 (exact /internal/jobs/sla-process proxy wording in acceptance-criteria.md and sds.md, scheduled_job_events immutability trigger and function ownership in data-contract.md, active-inbox polling in ui-contract.md, and updated test matrix in sts.md). Verified 21/21 notification component tests, 9/9 PostgreSQL SLA processing/recovery tests, full lint, full typecheck, workspace build, and 86/86 source-manifest hashes; paused at BLOCKED owner decision D01 and publication authorization.
+
+## Issue #15 assistance
+
+@kittipichcha
+prompt: A1: (Recommended) Keep slotVersion in reminder key — align S-05 and add A -> B -> A test
+A2: (Recommended) Commit & push, update PR #100 description (N03), and post scheduler mapping on Issue #15 (N04)
+reflection/output: Recorded the owner's approval of assignment-versioned reminder identity (D01) and external delivery actions (commit/push, PR #100 description update, Issue #15 scheduler mapping). Updated S-05 in acceptance-criteria.md and OPS-03 in sts.md, added the PostgreSQL A -> B -> A reassignment regression in slaProcessing.test.ts (10/10 passed), and verified lint, typecheck, release tests (14/14), and Playwright E2E (2/2).
+
+## Issue #15 assistance
+
+@kittipichcha
+prompt: also resolve the conflict and pull to update the sprint3-staging because there're changed happen in sprint3-staging while we're working  this branch 
+reflection/output: Fetched origin/sprint-3-staging (03d5eab, PR #99 merge), committed the verified pre-merge review fixes as scoped atomic commits, and began merging origin/sprint-3-staging with coordinated migration renumbering (0022/0023 after staging 0020/0021), unique department fixture names, and conflict resolution before rerunning database/integration/browser verification and publishing.

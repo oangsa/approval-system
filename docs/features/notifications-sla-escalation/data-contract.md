@@ -49,6 +49,9 @@
 - **Indexes:**
   - `scheduled_job_events_task_type_idx` on `(task_id, event_type)`.
   - `scheduled_job_events_processed_idx` on `(processed_at)`.
+- **Immutability Trigger (`protect_scheduled_job_event_immutability` / `immutable_scheduled_job_event`):**
+  - Attached `BEFORE UPDATE OR DELETE ON public.scheduled_job_events FOR EACH ROW` (`0021_notifications-immutability-and-sla-backfill.sql`).
+  - Unconditionally rejects any `UPDATE` or `DELETE` by raising `'Scheduled job events are immutable'` with `ERRCODE = '23514'` (`check_violation`), prohibiting modification or deletion of recorded scheduler events.
 
 ---
 
@@ -104,3 +107,5 @@ Transfer ownership to `approval_migrator` for:
 - `TABLE public.notifications`
 - `TABLE public.scheduled_job_events`
 - `FUNCTION public.protect_notification_immutability()`
+- `FUNCTION public.protect_scheduled_job_event_immutability()`
+- `FUNCTION public.bangkok_business_due_at(timestamptz, integer)`
