@@ -2709,3 +2709,29 @@ reflection/output: Fetched origin/sprint-3-staging (03d5eab, PR #99 merge), comm
 @kittipichcha
 prompt: continue
 reflection/output: Completed the merge of origin/sprint-3-staging (03d5eab, PR #99) into feature/15-sprint-3-full-stack-notifications-sla-admin-escalation, renumbered Issue #15 migrations to 0022/0023 after staging 0020/0021, updated unique department fixture names and ownership/migration assertions, re-verified workspace, PostgreSQL, and browser suites, pushed the merged branch, and updated PR #100 and Issue #15.
+
+## Issue #15 assistance
+
+@kittipichcha
+prompt: `U are an orchestrator agent please spawn an agent to fix this `
+reflection/output: Read the attached PR #100 merge-readiness review at baseline 6e9165a, commissioned a planning agent to validate B01–B03 and N01–N04, and delegated bounded implementation packets. Preserve frozen API, authorization and database contracts; record actual verification and outstanding delivery gates after implementation.
+
+## Issue #15 assistance
+
+@kittipichcha
+prompt: Add the shared preference and selector (Recommended)
+reflection/output: Authorized the shared Thai/English preference and persistent selector needed for B02 explicit-language precedence. The implementation will use one reusable reactive application preference rather than a notification-specific system.
+
+Verification follow-up: Delegated and completed B01–B03 and N01–N04, added the owner-approved shared EN/TH preference and responsive selector, preserved API/authorization/schema contracts, and corrected the existing Windows account-test migration path without weakening assertions. Final typecheck, lint and build passed; API 323/323, contracts 70/70, release 14/14, initialization 1/1, PostgreSQL 314/314 with built HTTP smoke and no skips, and full Playwright 62/62 passed. Full web reported 403/405; the same two failures reproduced on an untouched 6e9165a snapshot. Preserved intermediate failures, updated contracts/STS/DoD/traceability and the verified 100-path source manifest, retained pending hosted CI/teammate/release gates, and made no commits, pushes or external posts.
+
+## Issue #15 assistance
+
+@kittipichcha
+prompt: `what fail and why `
+reflection/output: Inspected the isolated failure log and both existing tests. The admin ConditionBuilder test exceeds the unchanged 5000 ms timeout; its precise slow or stalled interaction has not been isolated. The request-type filter test fails because selection does not call the expected callback, followed by a mocked search returning undefined and a .then TypeError; the triggering race or mock lifecycle cause is not yet established. Both failures also reproduce on the untouched 6e9165a baseline. No application or test behavior changed in this explanation turn.
+
+## Issue #15 assistance
+
+@kittipichcha
+prompt: `commit but don't push `
+reflection/output: Authorized local commits only. Reviewed the remediation diff and organized scoped atomic commits for scheduler identity errors, Windows account-test paths, withdrawal navigation, authoritative notification read-state recovery, shared bilingual presentation, escalation pagination, and documentation/verification evidence. Retained the known two baseline web failures and the completed verification record. No push or other publication is authorized or performed.

@@ -125,3 +125,73 @@ Merged `origin/sprint-3-staging` (`03d5eab`) into `feature/15-sprint-3-full-stac
 | `source-manifest.sha256` | Verified, `86/86` | Recomputed LF-normalized SHA-256 across all 86 tracked Issue #15 paths (`0022`/`0023`) |
 
 On initial post-merge CI runs (`47116081378` push, `47116091331` PR at `74fd212`), `313/314` PostgreSQL integration tests passed and `departmentNameMigration.test.ts:40` failed because it hardcoded `22` journal entries instead of `journal.entries.length` (`24` after `0022`/`0023`). Updated `departmentNameMigration.test.ts` to use `fileURLToPath` and `journal.entries.length`; verified `1/1` locally against PostgreSQL and pushed for final CI confirmation.
+
+## PR #100 merge-readiness remediation — 2026-12-03 (`6e9165a` baseline)
+
+This section is the current local verification record and supersedes earlier pending final-baseline statements. The implementation is recorded in scoped local commits after `6e9165a`, which identifies the reviewed baseline. The owner subsequently authorized local commits with no push. The supplied independent review reports successful baseline CI runs [47118251741](https://github.com/oangsa/approval-system/actions/runs/47118251741) and [47118240136](https://github.com/oangsa/approval-system/actions/runs/47118240136). Those historical results do not certify the edited tree, and were not independently fetched during this remediation.
+
+| Finding | Current implementation |
+| --- | --- |
+| B01 | Withdrawal notices remain readable and markable without a request-detail link in either inbox or bell. Request access policy remains unchanged. |
+| B02 | Owner authorized one shared persistent Thai/English preference and shell selector. Effective language drives controls, all eight canonical notification title/message pairs, accessibility labels and Bangkok timestamps; explicit choice overrides browser detection. Stable English SSR/hydration and historical custom-copy fallback are covered. |
+| B03 / D01 | Existing authorized admin search pages locate and highlight the notification task. Invalid UUID/non-admin access performs no search; missing targets show unavailable/resolved feedback; stale scans are cancelled. No API amendment. Real browser fixture places the task after 20 earlier-due slots and preserves reassignment. |
+| N01 | Traceability references migrations 0022/0023; no schema or migration changes. |
+| N02 | Mark-all never synthesizes readAt or zero unread totals. Busy state covers authoritative bell/inbox reconciliation. Cached bell rows retain visible error/Retry after failed refresh. Late logout success/failure and superseding-refresh regressions pass. |
+| N03 | Current evidence, historical failures, provider placement and separate governance/release gates are synchronized here and in STS/DoD. |
+| N04 | Infrastructure raises Domain SchedulerIdentityError; Presentation preserves existing 401/403/503 mapping and DTOs. |
+
+| Local check | Actual result | Evidence |
+| --- | --- | --- |
+| Toolchain/dependencies | Node 24.22.1, npm 11.19.1; existing installed dependencies used; no dependency changes or npm ci rerun | Tool output in remediation session |
+| npm run typecheck | Passed, exit 0 | artifacts/issue15-review-stable-typecheck.log |
+| npm run lint | Passed, exit 0 after correcting new test brace formatting | artifacts/issue15-review-stable-lint.log |
+| npm run build | Passed, exit 0 | artifacts/issue15-review-stable-build.log |
+| npm run test:api | Passed, 323/323 across 41 files | artifacts/issue15-review-api.log |
+| npm run test:contracts | Passed, 70/70 across 13 files | artifacts/issue15-review-contracts.log |
+| npm run test:release | Passed, 14/14 using Git Bash | artifacts/issue15-review-release-gitbash.log |
+| Guarded connection / migrations / seed | Passed against task-created loopback workflow_test cluster at port 55434; migrations 0000–0023 unchanged | artifacts/issue15-review-final-migrate.log; issue15-review-final-seed.log |
+| npm run test:initialization | Passed, 1/1 on a fresh unseeded database | artifacts/issue15-review-fresh-initialization.log |
+| npm run test:integration with RUN_BUILT_HTTP_SMOKE=1 | Passed, 314/314 across 30 files, zero skips | artifacts/issue15-review-final-integration.log |
+| npm run test:web -- --maxWorkers=2 | Failed, 403 passed / 2 failed / 405 total across 43 files | artifacts/issue15-review-final-web-bounded.log |
+| Unchanged baseline comparison | Same two failures reproduce on an untouched archived 6e9165a web tree: 6 passed / 2 failed | artifacts/issue15-review-baseline-web-rerun.log |
+| Focused N02 recovery and notification suites | Passed, 33/33; includes real Bell error/Retry, late logout success/failure and superseding reconciliation | Implementation agent executed notificationBell, notifications and languageNotification suites |
+| Focused real-page E2E-11 | Passed, 1/1 with real database pagination and reassignment | Escalation implementation agent execution |
+| Full Playwright on fresh browser database | Passed, 62/62, zero skips, exit 0 (4.9 minutes) | artifacts/issue15-review-stable-e2e.log |
+| LF-normalized source manifest | Updated and checked for 100 source/config/test paths, including new shared preference and Domain error | source-manifest.sha256 |
+
+The two remaining web failures are adminRequestTypes.test.tsx:217 (existing 5000 ms UI-12 timeout) and requestTypeFilter.test.tsx:24 (selection assertion and undefined mocked promise). They reproduce independently on the unchanged baseline and remain outside these notification fixes. No assertions, skips or timeout thresholds were weakened; full-suite acceptance remains incomplete.
+
+### Recovery and experiment record
+
+- Sandboxed Vitest startup could not traverse parent configuration directories; tool-approved reruns with the needed filesystem access executed tests. Initial startup failures are not test passes.
+- Docker was absent. Existing local PostgreSQL binaries were used; a new cluster was created solely for this task. An initial initialization run against previously seeded data failed its empty-database prerequisite; a fresh unseeded run passed. No existing reused database was erased.
+- Initial full integration on the new cluster reported the pre-existing Windows accounts migration-path bug and a missing workflow_test fixture role. A two-line fileURLToPath test setup correction preserved all 18 account assertions, which then passed. The expected disposable role was added. A repeated run without database reset hit existing fixed department-name fixtures; resetting only this task-created database, migrating and seeding produced the final 314/314 pass.
+- Default WSL bash did not inherit release-test environment values (9/14 passed); selecting installed Git Bash produced 14/14 without code changes.
+- The first full web run under parallel workspace load reported 396 passed / 9 failed, mainly timeouts. A two-worker full rerun retained the original timeouts and reduced this to the same two failures reproduced on the baseline. The isolated current-tree comparison also reported 6 passed / 2 failed.
+- Early real-page browser work exposed pagination fixtures accidentally included in a later scheduler assertion; fixture deadlines were corrected without weakening that assertion. A concurrent build then replaced hashed assets during a browser run; subsequent builds and browser runs were serialized. Focused E2E-11 then passed.
+- The first full browser run used the older reused database, encountered fixture-dependent failures, and was interrupted. The final full browser run uses the task-created database reset and seeded after integration, matching CI isolation. The interrupted run is not represented as passing.
+- The first clean full browser run passed 53/61; all eight failures were existing narrow-screen overflow assertions exposed by the newly added selector. An authenticated geometry differential measured scroll widths 389 at a 320px viewport and 406 at 390px; compact title/account rendering restored exact viewport width. The responsive correction retains the accessible title, visible native selector, icon account access and desktop name, with a new EN/TH browser regression at both widths. Its initial desktop expected title was corrected from Requests to the authoritative My Requests label; desktop account height remains at least 44px. Targeted header/drawer checks passed 3/3, then the complete browser suite passed 62/62. Existing overflow assertions remain unchanged.
+- A bounded independent agent review found no B01/B02/B03/N04 defects. N02 review found the cached-bell error gap, which was corrected with a red/green real-Bell regression. This internal review is not teammate signoff or a claim of exhaustive PR #100 review coverage.
+
+### Outstanding gates
+
+| Gate | State |
+| --- | --- |
+| Local implementation verification | Required feature regressions and PostgreSQL checks pass; full browser 62/62 and PostgreSQL 314/314 pass; full web acceptance blocked by two baseline failures |
+| CI on an updated committed revision | Pending; local commits created at the owner's request; not pushed |
+| Independent teammate review | Pending |
+| Production Cloud Scheduler provisioning and live identity invocation | Pending release gate |
+| Reviewed promotions to sprint-3-staging, dev and main | Pending |
+
+## Local commit packaging
+
+On 2026-12-03 the owner requested “commit but don't push”. Implementation was split into the following scoped commits, with documentation and assistance records in a final separate commit:
+
+- `7d2f8d2` — refactor(sla): isolate scheduler identity failures
+- `85bd38f` — test(database): resolve account migrations on Windows
+- `5fbc2d2` — fix(notifications): prevent unauthorized withdrawal links
+- `97ef1ef` — fix(notifications): reconcile authoritative read state
+- `e91d406` — fix(ui): apply shared bilingual notification preferences
+- `5d62126` — fix(escalations): locate notification tasks across pages
+
+Commit packaging normalized trailing whitespace in the two new language test files and refreshed their source-manifest hashes. No test semantics or application behavior changed after the recorded verification. Staged whitespace checks pass; no push, merge or deployment was performed. Hosted CI and independent teammate review remain pending.

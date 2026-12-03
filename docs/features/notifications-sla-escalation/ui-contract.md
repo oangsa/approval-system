@@ -7,7 +7,7 @@
 
 ## 1. Shared `NotificationProvider` & Session Isolation (`UI-AC-18`)
 
-- Mount `NotificationProvider` inside `ProtectedLayout` (`apps/web/app/modules/shell/ProtectedLayout.tsx`) under `<AppShell key={generation}>`.
+- Mount `NotificationProvider` inside `ProtectedLayout` (`apps/web/app/modules/shell/ProtectedLayout.tsx`) as `<NotificationProvider key={generation}>` wrapping `<AppShell>`.
 - **Single Shared State:** Both `NotificationBell` (header) and `/notifications` (inbox page) consume `NotificationProvider` so unread counts, mark-read updates, mark-all-read mutations, and visibility/interval revalidations stay synchronized without split state or duplicate timers. While `/notifications` is mounted, its active query (`filter`, `pageNumber`, `pageSize`) is registered with `NotificationProvider` so 45-second visible polls and visibility-return checks revalidate both the header bell and the open inbox; unmounting `/notifications` deactivates the inbox query so header polling continues without unnecessary inbox requests.
 - **Session Generation & Mutation-vs-Poll Race Protection:**
   - `NotificationProvider` tracks the active session `generation` (from `useSession()`) and a monotonic `mutationEpoch` counter.
@@ -22,7 +22,7 @@
 ## 2. `NotificationBell` (Authenticated Header)
 
 - Rendered in `AppShell` top bar using Lucide `Bell` (`lucide-react`).
-- **Unread Count Source:** Calls `POST /api/v1/notifications/search` with `{ pageNumber: 1, pageSize: 5, search: [{ name: "readAt", condition: "ISNULL" }], orderBy: "createdAt desc" }` and reads `X-Pagination.totalCount` (also updated optimistically/authoritatively after `markRead` and `markAllRead`, followed by server re-sync).
+- **Unread Count Source:** Calls `POST /api/v1/notifications/search` with `{ pageNumber: 1, pageSize: 5, search: [{ name: "readAt", condition: "ISNULL" }], orderBy: "createdAt desc" }` and reads `X-Pagination.totalCount` (single-read updates use the returned server row; mark-all keeps cached values until authoritative searches return).
 - **Visibility-Aware Polling (`UI-08`):**
   - Polls every **45 seconds** (`45_000 ms`) while `document.visibilityState === "visible"`.
   - Pauses polling while `document.visibilityState === "hidden"`.
@@ -47,7 +47,8 @@
   - Timestamps formatted in `Asia/Bangkok` (`UTC+07:00`) localized to active EN/TH UI language, with unread/read status never communicated by color alone (explicit text badge + icon/indicator, `BR-071`).
   - Safe target links by `kind`:
     - `TASK_ASSIGNED`, `TASK_REASSIGNED`, `TASK_OVERDUE_REMINDER` -> `/reviews/${taskId}` (when `taskId` present).
-    - `REQUEST_APPROVED`, `REQUEST_REJECTED`, `REQUEST_RETURNED`, `REQUEST_WITHDRAWN` -> `/requests/${requestId}` (when `requestId` present).
+    - `REQUEST_APPROVED`, `REQUEST_REJECTED`, `REQUEST_RETURNED` -> `/requests/${requestId}` (when `requestId` present).
+    - `REQUEST_WITHDRAWN` -> no destination link; recipients can still read and mark the notification read.
     - `TASK_ESCALATED` -> **`/admin/escalations?taskId=${taskId}`** (safe task UUID query parameter only; **never** links directly to `/requests/${requestId}` per `UI-specs §11.6`).
 - **Required States:** Skeleton loading, distinct empty state for All vs. Unread, error banner with retry button (never clearing prior safe inputs or crashing), keyboard accessible, responsive desktop/mobile layout, light/dark semantic tokens, Tailwind-only styling, and `prefers-reduced-motion` compliance.
 
@@ -57,7 +58,7 @@
 
 Integrated with PR #98 (`b4ceadb`):
 
-- **Route & Navigation:** Administrator-only navigation item and route `/admin/escalations`, consuming `POST /api/v1/admin/approval-tasks/search` (`AdminApprovalTaskSummary[]`), with `?taskId=...` badge highlighting (`Escalated task`) in `EscalationsPage.tsx` when navigated from `TASK_ESCALATED` notifications.
+- **Route & Navigation:** Administrator-only navigation item and route `/admin/escalations`, consuming `POST /api/v1/admin/approval-tasks/search` (`AdminApprovalTaskSummary[]`), with `?taskId=...` locating the task by sequentially scanning the existing authorized 20-row search pages using the current filters and order. The matching page displays the `Escalated task` badge; an invalid UUID is rejected before search, and an exhausted search reports the task as unavailable or resolved. Navigation and session changes cancel the scan.
 - **Default & Filtered Queue:**
   - Default view queries overdue `ACTIONABLE` slots in active `PENDING` cycles (`status = ACTIONABLE`, `overdue = true`), ordered by `dueAt asc`.
   - Supports filters for `status` (`ACTIONABLE` / `WAITING`), `overdue`, `stageNumber` (`1` / `2`), `assignedReviewerId`, `dueAt` range, and `requestNumber` search. `WAITING` slots display `dueAt` as unset (`—`) and never show an overdue indicator.
@@ -65,3 +66,9 @@ Integrated with PR #98 (`b4ceadb`):
   - Displays `requestNumber` (no title/description/body/attachments/comments), `stageNumber`, `assignedReviewer.displayName`, `status`, `dueAt` (`Asia/Bangkok`), overdue indicator, and `version`.
   - **Reassign** opens confirmation dialog with eligible reviewer lookup, required trimmed `reason`, preserved `dueAt` notice, `expectedVersion`, and `Idempotency-Key`, submitting to `POST /api/v1/approval-tasks/:id/reassign` and refreshing the admin search list on success (`UI-15`, `E2E-11`).
   - Handles `409 APPROVAL_TASK_STALE` by disabling stale confirmation and offering authoritative refresh (`UI §13`).
+
+## PR #100 remediation behavior
+
+- The shared `modules/preferences/languagePreference.ts` store supplies Thai/English across the shell and notification surfaces. The explicit header language selection persists and overrides the first supported browser language; English is the fallback and stable SSR/hydration snapshot. Browser storage failures keep the current-tab selection usable. This shared preference was explicitly authorized on 2026-12-03.
+- Controls, accessibility labels, Bangkok timestamps and all eight canonical event title/message pairs use the same effective language. Request labels, stage numbers and enum values remain intact; unrecognized historical/custom content keeps its original text. No notification record or wire contract changes.
+- Mark-all does not infer `readAt` or zero unread counts from `updatedCount`. Its pending state covers authoritative bell and active inbox reconciliation. Failed refresh retains cached rows with a visible error and retry; retry repeats the search, not the mutation.
