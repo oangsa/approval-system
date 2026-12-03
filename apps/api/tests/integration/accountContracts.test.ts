@@ -30,3 +30,14 @@ test("B05 creation OpenAPI retains ETag and documents resource Location", () =>
         expect(document.paths[path]!.post).toMatchObject({ responses: { 201: { headers: { ETag: { schema: { type: "string" } }, Location: { schema: { type: "string", format: "uri-reference" } } } } } });
     }
 });
+test("B06 account text search validates single or distinct email/displayName fields", () =>
+{
+    for (const name of ["email", "displayName", "email,displayName", "displayName,email"])
+    {
+        expect(accountSearchSchema.parse({ searchTerm: { name, value: " synthetic " } }).searchTerm).toEqual({ name, value: "synthetic" });
+    }
+    for (const name of ["", "email,email", "displayName,unknown", "email,displayName,role", "password", "email,"])
+    {
+        expect(accountSearchSchema.safeParse({ searchTerm: { name, value: "synthetic" } }).success).toBe(false);
+    }
+});

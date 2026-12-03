@@ -381,6 +381,34 @@ test("B05 admin creation returns resource Location with unchanged DTOs and ETags
     expect(created.headers.get("Location")).toBe(`/api/v1/departments/${department.id}`);
     expect(await (await adminResource("GET", `/departments/${department.id}`)).json()).toEqual(department);
 });
+test("B06 account text fields combine with OR, filters with AND, and pagination counts distinct users", async () =>
+{
+    const marker = `text-${randomUUID()}`;
+    const department = await accounts.CreateDepartment(firstAdmin.actor, { code: randomUUID(), name: `Synthetic text department ${randomUUID()}` });
+    const otherDepartment = await accounts.CreateDepartment(firstAdmin.actor, { code: randomUUID(), name: `Synthetic other text department ${randomUUID()}` });
+    const create = (emailMatches: boolean, nameMatches: boolean, role: "REQUESTER" | "REVIEWER" = "REQUESTER", departmentId = department!.id) => accounts.CreateUser(firstAdmin.actor, { email: `${emailMatches ? marker : "unmatched"}-${randomUUID()}@example.test`, displayName: `${nameMatches ? marker : "unmatched"} ${randomUUID()}`, initialPassword: password, roles: [role], departmentId });
+    const emailOnly = await create(true, false), nameOnly = await create(false, true), both = await create(true, true);
+    const inactive = await create(true, true), reviewer = await create(true, true, "REVIEWER"), other = await create(true, true, "REQUESTER", otherDepartment!.id);
+    await accounts.ChangeUser(firstAdmin.actor, inactive.summary.id, "profile", { isActive: false, expectedVersion: 0 });
+    const filters = [{ name: "isActive", condition: "EQUAL", value: true }, { name: "role", condition: "EQUAL", value: "REQUESTER" }, { name: "departmentId", condition: "EQUAL", value: department!.id }];
+    async function search(name: string, pageNumber = 1, pageSize = 100)
+    {
+        const response = await adminResource("POST", "/users/search", { search: filters, searchTerm: { name, value: marker }, pageNumber, pageSize, orderBy: "email asc" });
+        expect(response.status).toBe(200);
+        return { items: await response.json() as { id: string }[], pagination: JSON.parse(response.headers.get("X-Pagination")!) as { totalCount: number; totalPages: number; currentPage: number } };
+    }
+    expect((await search("email")).items.map((item) => item.id).sort()).toEqual([emailOnly.summary.id, both.summary.id].sort());
+    expect((await search("displayName")).items.map((item) => item.id).sort()).toEqual([nameOnly.summary.id, both.summary.id].sort());
+    const combined = await search("email,displayName");
+    expect(combined.items.map((item) => item.id).sort()).toEqual([emailOnly.summary.id, nameOnly.summary.id, both.summary.id].sort());
+    expect(combined.pagination.totalCount).toBe(3);
+    expect((await search("displayName,email")).items).toEqual(combined.items);
+    const pages = await Promise.all([search("email,displayName", 1, 1), search("email,displayName", 2, 1), search("email,displayName", 3, 1)]);
+    expect(pages.flatMap((page) => page.items)).toEqual(combined.items);
+    for (const page of pages) expect(page.pagination).toMatchObject({ totalCount: 3, totalPages: 3 });
+    expect(new Set(pages.flatMap((page) => page.items.map((item) => item.id))).size).toBe(3);
+    expect([inactive.summary.id, reviewer.summary.id, other.summary.id].some((id) => combined.items.some((item) => item.id === id))).toBe(false);
+});
 test("UM-CX-01 concurrent self-demotions preserve one active administrator", async () =>
 {
     const outcomes = await Promise.allSettled([

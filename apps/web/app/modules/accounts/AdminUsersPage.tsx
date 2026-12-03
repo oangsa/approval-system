@@ -54,7 +54,7 @@ export function AdminUsersPage()
         {!admin ? <p role="alert">Administrator access required.</p> : <><form className="flex flex-wrap items-end gap-3" onSubmit={(event) =>
         {
             event.preventDefault(); update("search", search.trim());
-        }}><label className="grid gap-1 text-sm">Search users<Input value={search} onChange={(event) => setSearch(event.target.value)} /></label><label className="grid gap-1 text-sm">Search field<select className="min-h-11 rounded-md border bg-background p-2" value={params.get("field") ?? "displayName"} onChange={(event) => update("field", event.target.value)}><option value="displayName">Display name</option><option value="email">Email</option></select></label><ActionButton type="submit">Search</ActionButton><ActionButton type="button" onClick={() =>
+        }}><label className="grid gap-1 text-sm">Search users<Input value={search} onChange={(event) => setSearch(event.target.value)} /></label><label className="grid gap-1 text-sm">Search field<select className="min-h-11 rounded-md border bg-background p-2" value={params.get("field") ?? "displayName"} onChange={(event) => update("field", event.target.value)}><option value="displayName">Display name</option><option value="email">Email</option><option value="email,displayName">Email or display name</option></select></label><ActionButton type="submit">Search</ActionButton><ActionButton type="button" onClick={() =>
         {
             setSearch(""); setParams({});
         }}>Reset filters</ActionButton><ActionButton type="button" onClick={() => setRefresh((value) => value + 1)}>Refresh</ActionButton></form>

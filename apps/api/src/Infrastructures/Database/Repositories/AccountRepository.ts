@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, isNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { AccountSearch, CreateDepartment, UserRole } from "@workflow/contracts";
 import type { IAccountRepository, IAccountUnitOfWork, IManagedUser, IRecoveryVerificationEvidence } from "../../../Domains/Accounts/Ports";
 import { AccountError } from "../../../Domains/Accounts/AccountRules";
@@ -116,7 +116,11 @@ export class AccountRepository implements IAccountRepository
             else if (filter.name === "departmentId" && typeof filter.value === "string") conditions.push(sql`exists(select 1 from department_memberships m where m.user_id=${users.id} and m.department_id=${filter.value}::uuid and m.is_primary and m.is_active)`);
             else throw new AccountError("VALIDATION_ERROR");
         }
-        if (query.searchTerm) conditions.push(sql`${query.searchTerm.name === "email" ? users.email : users.displayName} ilike ${`%${escapeLike(query.searchTerm.value)}%`}`);
+        if (query.searchTerm)
+        {
+            const value = `%${escapeLike(query.searchTerm.value)}%`;
+            conditions.push(or(...query.searchTerm.name.split(",").map((field) => sql`${field === "email" ? users.email : users.displayName} ilike ${value}`))!);
+        }
         const predicate = and(...conditions);
         const [count] = await this.db.select({ count: sql<number>`count(*)::int` }).from(users).where(predicate);
         const field = query.orderBy.startsWith("email") ? users.email : query.orderBy.startsWith("createdAt") ? users.createdAt : users.displayName;

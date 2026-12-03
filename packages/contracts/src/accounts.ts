@@ -29,7 +29,7 @@ export const accountSearchSchema = z.strictObject({
         z.strictObject({ name: z.literal("role"), condition: z.literal("EQUAL"), value: userRoleSchema }),
         z.strictObject({ name: z.literal("departmentId"), condition: z.literal("EQUAL"), value: id }),
     ])).max(3).default([]),
-    searchTerm: z.strictObject({ name: z.enum(["email", "displayName"]), value: z.string().trim().min(1).max(100) }).optional(),
+    searchTerm: z.strictObject({ name: z.enum(["email", "displayName", "email,displayName", "displayName,email"]), value: z.string().trim().min(1).max(100) }).optional(),
     orderBy: z.enum(["displayName asc", "displayName desc", "email asc", "email desc", "createdAt asc", "createdAt desc"]).default("displayName asc"),
 });
 export type RegisterRequest = z.infer<typeof registerRequestSchema>;

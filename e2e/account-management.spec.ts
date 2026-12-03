@@ -99,7 +99,7 @@ test("E2E-10 signup, trusted assignment, account administration and one-time rec
 
         phase = "trusted assignment";
         await admin.goto("/admin/users");
-        await admin.getByLabel("Search field").selectOption("email");
+        await admin.getByLabel("Search field").selectOption("email,displayName");
         await admin.getByLabel("Search users").fill(email);
         await admin.getByRole("button", { name: "Search", exact: true }).click();
         await admin.getByRole("link", { name: displayName, exact: true }).click();
