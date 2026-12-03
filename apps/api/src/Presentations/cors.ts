@@ -27,7 +27,14 @@ export function preflight(request: Request, allowed: readonly string[]): Respons
     const adminRequestTypeResource = /^\/api\/v1\/admin\/request-types(?:\/|$)/.test(pathname);
     const adminConfigurationResource = /^\/api\/v1\/admin\/(?:approval-policies|reviewer-assignments|budget-policies)(?:\/|$)/.test(pathname);
 
-    const methods = attachmentDownloadResource
+    const notificationRead = /^\/api\/v1\/notifications\/[^/]+\/read$/.test(pathname);
+    const notificationCollection = /^\/api\/v1\/notifications\/(?:search|mark-all-read)$/.test(pathname);
+
+    const methods = notificationRead
+        ? ["PATCH"]
+        : notificationCollection
+            ? ["POST"]
+            : attachmentDownloadResource
         ? ["GET"]
         : attachmentRequestResource
             ? ["GET", "POST", "DELETE"]

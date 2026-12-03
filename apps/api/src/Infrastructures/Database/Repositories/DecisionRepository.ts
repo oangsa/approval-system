@@ -9,8 +9,11 @@ import type { IActor } from "../../../Domains/Identity/Identity";
 import { ApprovalTaskError } from "../../../Domains/Approvals/ApprovalTaskRules";
 import type { IDecisionRepository, IDecisionUnitOfWork } from "../../../Domains/Approvals/DecisionPorts";
 import type { IDecisionState, IDecisionTransition } from "../../../Domains/Approvals/DecisionRules";
+import { businessDueAt } from "../../../Domains/Sla/BusinessClock";
+import { buildRequestTerminalNotification, buildTaskAssignedNotification, type INotificationIntent } from "../../../Domains/Notifications/NotificationRules";
 import type { Database } from "../Database";
 import { approvalCycles, approvalDecisions, approvalSlots, approvalStages, decisionIdempotencyRecords, assignmentEvents, bulkDecisionBatches, requestAuditEvents, requestOutboxEvents, requestItems, requestRevisions, requests, users } from "../schema";
+import { insertWorkflowNotifications } from "./NotificationEventWriter";
 import { RequestRepository } from "./RequestRepository";
 
 type Connection = Database["connection"];
@@ -18,12 +21,12 @@ type Transaction = Parameters<Parameters<Connection["transaction"]>[0]>[0];
 const planSchema = z.object({ policy: z.object({ stages: z.array(z.object({ stageNumber: z.union([z.literal(1), z.literal(2)]), reviewerAssignmentKeys: z.array(z.string()).min(1) })).min(1).max(2) }), assignments: z.array(z.object({ assignmentKey: z.string(), reviewerId: z.string() })) });
 export class DecisionRepository implements IDecisionRepository
 {
-    constructor(private readonly db: Transaction)
-{}
+    constructor(private readonly db: Transaction, private readonly now: () => Date = () => new Date())
+    {}
     public CurrentActor(actor: IActor)
-{
- return new RequestRepository(this.db).CurrentActor(actor);
-}
+    {
+        return new RequestRepository(this.db).CurrentActor(actor);
+    }
     public async Replay(actorId: string, scope: string, key: string, hash: string)
     {
         await this.db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`${actorId}:${scope}:${key}`}, 0))`);
@@ -67,15 +70,19 @@ export class DecisionRepository implements IDecisionRepository
     }
     public async Save(actorId: string, taskId: string, body: DecisionRequest, state: IDecisionState, transition: IDecisionTransition)
     {
-        const decisionId = randomUUID(), now = new Date();
+        const decisionId = randomUUID(), now = this.now();
         await this.db.insert(approvalDecisions).values({ id: decisionId, slotId: taskId, actorId, actingForId: state.delegationId ? state.context.assignedReviewerId : null, delegationId: state.delegationId ?? null, decision: body.decision, reason: body.reason ?? null, decidedAt: now });
         await this.db.update(approvalSlots).set({ updatedAt: now, status: body.decision === "APPROVE" ? "APPROVED" : body.decision === "RETURN" ? "RETURNED" : "REJECTED", version: body.expectedVersion + 1 }).where(eq(approvalSlots.id, taskId));
         if (transition.stageComplete) await this.db.update(approvalStages).set({ status: body.decision === "REJECT" ? "REJECTED" : body.decision === "RETURN" ? "CANCELLED" : "COMPLETED" }).where(eq(approvalStages.id, transition.stageId));
+        let activatedStage2: { stageNumber: 1 | 2; slots: { id: string; reviewerId: string }[] } | null = null;
         if (body.decision === "APPROVE" && transition.stageComplete && transition.requestStatus === "PENDING")
         {
             const next = state.stages.find((item) => item.stageNumber === transition.currentStageNumber)!;
-            await this.db.update(approvalStages).set({ status: "ACTIVE", activatedAt: now }).where(and(eq(approvalStages.id, next.id), eq(approvalStages.status, "WAITING")));
-            await this.db.update(approvalSlots).set({ updatedAt: now, status: "ACTIONABLE", version: sql`${approvalSlots.version} + 1` }).where(and(eq(approvalSlots.stageId, next.id), eq(approvalSlots.status, "WAITING")));
+            const activatedAt = now;
+            const dueAt = businessDueAt(activatedAt, next.slaBusinessMinutes);
+            await this.db.update(approvalStages).set({ status: "ACTIVE", activatedAt }).where(and(eq(approvalStages.id, next.id), eq(approvalStages.status, "WAITING")));
+            const activatedSlots = await this.db.update(approvalSlots).set({ updatedAt: now, status: "ACTIONABLE", dueAt, version: sql`${approvalSlots.version} + 1` }).where(and(eq(approvalSlots.stageId, next.id), eq(approvalSlots.status, "WAITING"))).returning({ id: approvalSlots.id, reviewerId: approvalSlots.reviewerId });
+            activatedStage2 = { stageNumber: next.stageNumber, slots: activatedSlots };
             await this.db.insert(requestOutboxEvents).values({ id: randomUUID(), eventKey: `stage-activated:${next.id}`, eventType: "APPROVAL_STAGE_ACTIVATED", payload: { requestId: state.requestId, cycleId: state.cycleId } });
         }
         if (transition.requestStatus !== "PENDING")
@@ -101,6 +108,41 @@ export class DecisionRepository implements IDecisionRepository
             await this.db.insert(requestAuditEvents).values({ id: randomUUID(), requestId: state.requestId, actorId, eventType: `REQUEST_${transition.requestStatus}`, revisionId: state.revisionId, cycleId: state.cycleId, occurredAt: now });
         }
         await this.db.insert(requestOutboxEvents).values({ id: randomUUID(), eventKey: `decision:${decisionId}`, eventType: `DECISION_${body.decision}`, payload: { requestId: state.requestId, cycleId: state.cycleId } });
+        if (activatedStage2 || transition.requestStatus === "APPROVED" || transition.requestStatus === "REJECTED" || transition.requestStatus === "RETURNED")
+        {
+            const [requestRow] = await this.db.select({ requestNumber: requests.requestNumber, requesterId: requests.requesterId }).from(requests).where(eq(requests.id, state.requestId));
+            const requestNumber = requestRow?.requestNumber ?? null;
+            const requesterId = requestRow?.requesterId ?? state.context.requesterId;
+            const notificationIntents: INotificationIntent[] = [];
+            if (activatedStage2)
+            {
+                for (const slot of activatedStage2.slots)
+                {
+                    if (slot.reviewerId !== requesterId)
+                    {
+                        notificationIntents.push(buildTaskAssignedNotification({
+                            recipientId: slot.reviewerId,
+                            requestId: state.requestId,
+                            requestNumber,
+                            taskId: slot.id,
+                            stageNumber: activatedStage2.stageNumber,
+                            cycleId: state.cycleId,
+                        }));
+                    }
+                }
+            }
+            if (transition.requestStatus === "APPROVED" || transition.requestStatus === "REJECTED" || transition.requestStatus === "RETURNED")
+            {
+                notificationIntents.push(buildRequestTerminalNotification({
+                    recipientId: requesterId,
+                    requestId: state.requestId,
+                    requestNumber,
+                    cycleId: state.cycleId,
+                    status: transition.requestStatus,
+                }));
+            }
+            await insertWorkflowNotifications(this.db, notificationIntents, now);
+        }
         return decisionResultSchema.parse({ taskId, slotId: taskId, decisionId, decision: body.decision, decidedBy: actorId, decidedAt: now.toISOString(), requestStatus: transition.requestStatus,
             currentStageNumber: transition.currentStageNumber, requestVersion: state.requestVersion + 1, taskVersion: body.expectedVersion + 1 });
     }
@@ -145,10 +187,10 @@ export class DecisionRepository implements IDecisionRepository
 }
 export class DecisionUnitOfWork implements IDecisionUnitOfWork
 {
-    constructor(private readonly db: Connection)
-{}
+    constructor(private readonly db: Connection, private readonly now: () => Date = () => new Date())
+    {}
     public Run<T>(operation: (repository: IDecisionRepository) => Promise<T>): Promise<T>
     {
-        return this.db.transaction((tx) => operation(new DecisionRepository(tx)));
+        return this.db.transaction((tx) => operation(new DecisionRepository(tx, this.now)));
     }
 }
