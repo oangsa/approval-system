@@ -19,7 +19,7 @@ const administration = { administration: z.strictObject({
     escalation: z.strictObject({ actionableTasks: count, overdueTasks: count }),
 }) };
 const roles = (...expected: z.infer<typeof userRoleSchema>[]) => z.array(userRoleSchema).length(expected.length).refine((value) => new Set(value).size === expected.length && expected.every((role) => value.includes(role)));
-const base = { generatedAt: z.iso.datetime() };
+const base = { generatedAt: z.iso.datetime(), unreadNotifications: count };
 export const dashboardSchema = z.union([
     z.strictObject({ ...base, roleContext: roles("REQUESTER"), summary: z.strictObject(requesterSummary), ...requester }),
     z.strictObject({ ...base, roleContext: roles("REVIEWER"), summary: z.strictObject(reviewerSummary), ...reviewer }),
