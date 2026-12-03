@@ -8,7 +8,8 @@ import { SlaService } from "../../src/Applications/Sla/SlaService";
 import { AssignmentUnitOfWork } from "../../src/Infrastructures/Database/Repositories/AssignmentRepository";
 import { DecisionUnitOfWork } from "../../src/Infrastructures/Database/Repositories/DecisionRepository";
 import { NotificationUnitOfWork } from "../../src/Infrastructures/Database/Repositories/NotificationRepository";
-import { SlaUnitOfWork } from "../../src/Infrastructures/Database/Repositories/SlaRepository";
+import { SlaRepository, SlaUnitOfWork } from "../../src/Infrastructures/Database/Repositories/SlaRepository";
+import type { ISlaUnitOfWork } from "../../src/Domains/Sla/Ports";
 import {
     approvalSlots,
     notifications,
@@ -332,4 +333,228 @@ test.each(["inactive", "role removed", "requester", "eligible"])("%s grantor del
     expect(events.some((event) => event.eventType === "TASK_ESCALATED" && event.recipientId === item.admin.id)).toBe(true);
     expect((await unit.SelectOverdueCandidates(now, 100)).some((candidate) => candidate.slotId === slotId)).toBe(false);
     await item.service.Mutate(item.owner.actor, "withdraw", submitted.id, { expectedVersion: submitted.version }, randomUUID());
+});
+
+test("DB-14 / OPS-04: interrupted scheduler transaction after event claim rolls back completely and recovers on a fresh runner connection", async () =>
+{
+    const now = new Date("2026-05-04T06:00:00.000Z");
+    const pastDueAt = new Date("2018-01-01T09:00:00.000Z");
+    const item = await managementFixture(db);
+    const submitted = await item.submit();
+    const slotId = submitted.currentApprovers[0]!.slotId;
+
+    await drainBacklog(new SlaService(new SlaUnitOfWork(db), () => now));
+
+    const runner1 = createTestDatabase();
+    let runner1Closed = false;
+    let runner2: ReturnType<typeof createTestDatabase> | null = null;
+
+    try
+    {
+        await db.update(approvalSlots).set({ dueAt: pastDueAt }).where(eq(approvalSlots.id, slotId));
+
+        const [slotBefore] = await db.select().from(approvalSlots).where(eq(approvalSlots.id, slotId));
+        const [requestBefore] = await db.select().from(requests).where(eq(requests.id, submitted.id));
+        const initialEvents = await db.select().from(scheduledJobEvents).where(eq(scheduledJobEvents.taskId, slotId));
+        const initialNotifications = await db.select().from(notifications).where(eq(notifications.taskId, slotId));
+        const readSlotOutbox = async () =>
+            (await db.select().from(requestOutboxEvents)).filter((row) => row.eventKey.includes(`:${slotId}:`));
+        const initialOutbox = await readSlotOutbox();
+
+        expect(initialEvents).toHaveLength(0);
+        expect(initialNotifications.map((row) => row.kind)).toEqual(["TASK_ASSIGNED"]);
+        expect(initialOutbox).toHaveLength(0);
+
+        let injectFailure = true;
+        let failedAfterClaim = false;
+        const baseUnit1 = new SlaUnitOfWork(runner1.connection);
+        const faultUnit: ISlaUnitOfWork = {
+            SelectOverdueCandidates: (runAt, limit) => baseUnit1.SelectOverdueCandidates(runAt, limit),
+            Run: (operation) =>
+                runner1.connection.transaction((tx) =>
+                {
+                    const wrappedTx = new Proxy(tx, {
+                        get(target, prop, receiver)
+                        {
+                            if (prop === "insert")
+                            {
+                                return ((table: Parameters<typeof tx.insert>[0]) =>
+                                {
+                                    if (injectFailure && table === requestOutboxEvents)
+                                    {
+                                        failedAfterClaim = true;
+                                        throw new Error("simulated-sla-outbox-failure");
+                                    }
+                                    return target.insert(table);
+                                }) as typeof tx.insert;
+                            }
+                            return Reflect.get(target, prop, receiver);
+                        },
+                    });
+                    return operation(new SlaRepository(wrappedTx));
+                }),
+        };
+
+        const failingRunner = new SlaService(faultUnit, () => now);
+        await expect(failingRunner.ProcessDue(100)).rejects.toThrow("simulated-sla-outbox-failure");
+        expect(failedAfterClaim).toBe(true);
+
+        // Failed transaction rolled back claim, notification, and outbox writes completely
+        expect(await db.select().from(scheduledJobEvents).where(eq(scheduledJobEvents.taskId, slotId))).toEqual(initialEvents);
+        expect(await db.select().from(notifications).where(eq(notifications.taskId, slotId))).toEqual(initialNotifications);
+        expect(await readSlotOutbox()).toEqual(initialOutbox);
+
+        // Remove injected failure, close original runner connection, and recover on a fresh runner connection
+        injectFailure = false;
+        await runner1.Close();
+        runner1Closed = true;
+
+        runner2 = createTestDatabase();
+        const recoveredRunner = new SlaService(new SlaUnitOfWork(runner2.connection), () => now);
+        const recoveryResult = await recoveredRunner.ProcessDue(100);
+        expect(recoveryResult.processedCount).toBe(1);
+        expect(recoveryResult.reminderCount).toBe(1);
+        expect(recoveryResult.escalationCount).toBeGreaterThanOrEqual(1);
+
+        const recoveredEvents = await runner2.connection
+            .select()
+            .from(scheduledJobEvents)
+            .where(eq(scheduledJobEvents.taskId, slotId));
+        const recoveredReminders = recoveredEvents.filter((event) => event.eventType === "TASK_OVERDUE_REMINDER");
+        const recoveredEscalations = recoveredEvents.filter((event) => event.eventType === "TASK_ESCALATED");
+        expect(recoveredReminders.map((event) => event.recipientId)).toEqual([item.original.id]);
+        expect(recoveredEscalations.some((event) => event.recipientId === item.admin.id)).toBe(true);
+        expect(new Set(recoveredEscalations.map((event) => event.recipientId)).size).toBe(recoveredEscalations.length);
+
+        const recoveredSlaNotifications = (await runner2.connection
+            .select()
+            .from(notifications)
+            .where(eq(notifications.taskId, slotId)))
+            .filter((row) => row.kind === "TASK_OVERDUE_REMINDER" || row.kind === "TASK_ESCALATED");
+        expect(recoveredSlaNotifications).toHaveLength(recoveredEvents.length);
+        expect(recoveredSlaNotifications.map((row) => row.logicalEventKey).sort()).toEqual(
+            recoveredEvents.map((event) => event.logicalEventKey).sort(),
+        );
+
+        const recoveredOutbox = await readSlotOutbox();
+        expect(recoveredOutbox).toHaveLength(recoveredEvents.length);
+        expect(recoveredOutbox.map((row) => row.eventKey).sort()).toEqual(
+            recoveredEvents.map((event) => event.logicalEventKey).sort(),
+        );
+
+        // Immediate repeat produces zero additional effects
+        const repeatResult = await recoveredRunner.ProcessDue(100);
+        expect(repeatResult).toEqual({ processedCount: 0, reminderCount: 0, escalationCount: 0 });
+        expect(await runner2.connection.select().from(scheduledJobEvents).where(eq(scheduledJobEvents.taskId, slotId))).toHaveLength(
+            recoveredEvents.length,
+        );
+        expect(await readSlotOutbox()).toHaveLength(recoveredOutbox.length);
+
+        // Assignee, task version, deadline, slot status, and request status remain unchanged
+        const [slotAfter] = await runner2.connection.select().from(approvalSlots).where(eq(approvalSlots.id, slotId));
+        const [requestAfter] = await runner2.connection.select().from(requests).where(eq(requests.id, submitted.id));
+        expect(slotAfter?.reviewerId).toBe(slotBefore!.reviewerId);
+        expect(slotAfter?.version).toBe(slotBefore!.version);
+        expect(slotAfter?.dueAt?.toISOString()).toBe(pastDueAt.toISOString());
+        expect(slotAfter?.status).toBe("ACTIONABLE");
+        expect(requestAfter?.status).toBe(requestBefore!.status);
+    }
+    finally
+    {
+        if (!runner1Closed) await runner1.Close();
+        if (runner2) await runner2.Close();
+        const [current] = await db.select().from(requests).where(eq(requests.id, submitted.id));
+        if (current?.status === "PENDING")
+        {
+            await item.service.Mutate(item.owner.actor, "withdraw", submitted.id, { expectedVersion: current.version }, randomUUID());
+        }
+    }
+});
+
+test("S-05 / OPS-03: reassigning an overdue slot A -> B -> A emits one reminder per assignment version while preserving dueAt and deduplicating admin escalation", async () =>
+{
+    const now = new Date("2026-05-04T06:00:00.000Z");
+    const pastDueAt = new Date("2018-02-01T09:00:00.000Z");
+    const item = await managementFixture(db);
+    const submitted = await item.submit();
+    const slotId = submitted.currentApprovers[0]!.slotId;
+    const sla = new SlaService(new SlaUnitOfWork(db), () => now);
+
+    await drainBacklog(sla);
+
+    try
+    {
+        await db.update(approvalSlots).set({ dueAt: pastDueAt }).where(eq(approvalSlots.id, slotId));
+
+        // Version 0 (Reviewer A): 1 reminder for A (:v0:) + 1 escalation per active admin
+        const firstRun = await sla.ProcessDue(100);
+        expect(firstRun.processedCount).toBe(1);
+        expect(firstRun.reminderCount).toBe(1);
+        expect(firstRun.escalationCount).toBeGreaterThanOrEqual(1);
+
+        // Reassign A -> B (Version 1): dueAt unchanged, 1 reminder for B (:v1:), 0 new escalations
+        const toB = await assignments.Reassign(
+            item.admin.actor,
+            slotId,
+            { reviewerId: item.replacement.id, expectedVersion: 0, reason: "Temporary handoff to B" },
+            randomUUID(),
+        );
+        expect(toB.version).toBe(1);
+        expect(toB.dueAt).toBe(pastDueAt.toISOString());
+
+        const secondRun = await sla.ProcessDue(100);
+        expect(secondRun).toEqual({ processedCount: 1, reminderCount: 1, escalationCount: 0 });
+
+        // Reassign B -> A (Version 2): dueAt unchanged, 1 new reminder for A (:v2:), 0 new escalations
+        const backToA = await assignments.Reassign(
+            item.admin.actor,
+            slotId,
+            { reviewerId: item.original.id, expectedVersion: 1, reason: "Return responsibility to A" },
+            randomUUID(),
+        );
+        expect(backToA.version).toBe(2);
+        expect(backToA.dueAt).toBe(pastDueAt.toISOString());
+
+        const thirdRun = await sla.ProcessDue(100);
+        expect(thirdRun).toEqual({ processedCount: 1, reminderCount: 1, escalationCount: 0 });
+
+        // Repeat run on Version 2 produces zero duplicates
+        const repeatRun = await sla.ProcessDue(100);
+        expect(repeatRun).toEqual({ processedCount: 0, reminderCount: 0, escalationCount: 0 });
+
+        const slotEvents = await db.select().from(scheduledJobEvents).where(eq(scheduledJobEvents.taskId, slotId));
+        const aReminders = slotEvents.filter(
+            (event) => event.eventType === "TASK_OVERDUE_REMINDER" && event.recipientId === item.original.id,
+        );
+        const bReminders = slotEvents.filter(
+            (event) => event.eventType === "TASK_OVERDUE_REMINDER" && event.recipientId === item.replacement.id,
+        );
+        const adminEscalations = slotEvents.filter(
+            (event) => event.eventType === "TASK_ESCALATED" && event.recipientId === item.admin.id,
+        );
+
+        expect(aReminders.map((event) => event.logicalEventKey).sort()).toEqual([
+            `sla-reminder:${slotId}:${pastDueAt.toISOString()}:v0:${item.original.id}`,
+            `sla-reminder:${slotId}:${pastDueAt.toISOString()}:v2:${item.original.id}`,
+        ]);
+        expect(bReminders.map((event) => event.logicalEventKey)).toEqual([
+            `sla-reminder:${slotId}:${pastDueAt.toISOString()}:v1:${item.replacement.id}`,
+        ]);
+        expect(adminEscalations).toHaveLength(1);
+
+        const aReminderNotifications = (await db
+            .select()
+            .from(notifications)
+            .where(and(eq(notifications.taskId, slotId), eq(notifications.recipientId, item.original.id))))
+            .filter((row) => row.kind === "TASK_OVERDUE_REMINDER");
+        expect(aReminderNotifications).toHaveLength(2);
+    }
+    finally
+    {
+        const [current] = await db.select().from(requests).where(eq(requests.id, submitted.id));
+        if (current?.status === "PENDING")
+        {
+            await item.service.Mutate(item.owner.actor, "withdraw", submitted.id, { expectedVersion: current.version }, randomUUID());
+        }
+    }
 });
