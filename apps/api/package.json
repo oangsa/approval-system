@@ -17,7 +17,8 @@
     "db:test:migrate": "drizzle-kit migrate --config drizzle.test.config.ts",
     "db:test:seed": "node --import tsx scripts/seed-test.ts",
     "db:seed": "node --env-file-if-exists=.env --import tsx scripts/seed-development.ts",
-    "attachments:cleanup": "node --env-file-if-exists=.env --import tsx scripts/cleanup-attachments.ts"
+    "attachments:cleanup": "node --env-file-if-exists=.env --import tsx scripts/cleanup-attachments.ts",
+    "sla:process": "node --env-file-if-exists=.env --import tsx scripts/process-sla.ts"
   },
   "dependencies": {
     "@elysia/node": "1.4.6",

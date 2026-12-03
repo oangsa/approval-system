@@ -36,7 +36,8 @@
     "db:test:migrate": "npm run db:test:migrate --workspace @workflow/api",
     "db:test:seed": "npm run db:test:seed --workspace @workflow/api",
     "db:seed": "npm run db:seed --workspace @workflow/api",
-    "attachments:cleanup": "npm run attachments:cleanup --workspace @workflow/api"
+    "attachments:cleanup": "npm run attachments:cleanup --workspace @workflow/api",
+    "sla:process": "npm run sla:process --workspace @workflow/api"
   },
   "devDependencies": {
     "typescript": "^5.9.3",
