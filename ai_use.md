@@ -1633,3 +1633,10 @@ No other implementation blockers were confirmed within this review's scope.
 
 Change
 reflection/output: Addressed only PR #99 findings B01–B03. Added durable allowlisted assisted-verification audit evidence with atomic rollback/replay and secret-exclusion assertions, department-name database uniqueness with safe migration failure/retry and duplicate/concurrent create/rename tests, and Administrator-only user resource reads while retaining auth/me and current-department access. Updated only necessary synthetic department fixture names and finding-related documentation. Exact tested source commit and actual checks are recorded in the feature verification follow-up. No merge, self-approval, PR target change, deployment, production access or unrelated feature change.
+
+
+## Issue #16 assistance
+
+@oangsa
+prompt: เอาดิ
+reflection/output: Continued the owner's explicit approval of teammate review B04–B06 on PR #99. Coordinated the three recovery/password-change cookie-mutating endpoints with the existing cookie queue while releasing each turn before authenticated refresh/retry; added owned mocked transition, stale-generation, settlement and liveness assertions. Restored creation Location headers/OpenAPI without changing DTOs or ETags, and restored validated multi-field email/displayName OR search with AND account filters, pagination and counts. Updated the real account UI search entry and regression coverage. B01–B03 remain preserved. Exact tested source, executed checks and publication result are recorded in the feature verification follow-up. No additional migration, dependency, endpoint, merge, approval, review request, PR/issue metadata edit, comment or deployment.

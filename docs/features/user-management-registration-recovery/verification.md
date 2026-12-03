@@ -84,3 +84,37 @@ Earlier development checks caught a test timestamp-property typo and lint whites
 **Migration owner-resolution caveat:** 0021 fails transactionally if pre-existing department rows have duplicate stored names. It never resolves them by renaming, deleting or merging rows. The migration test verifies refusal with unchanged rows/journal, explicit correction of synthetic fixture names and successful retry/reapplication with the same department IDs. Before production rollout, the owner must privately review and resolve any actual duplicate names explicitly. No production database was inspected or modified in this task.
 
 The full browser suite was not rerun for this bounded follow-up; the account-management journey was rerun with the actual release proxy and restricted runtime role. No hosted CI pass or independent approval is claimed for these fixes. PR #99 must retain sprint-3-staging as its base. Publication is limited to a normal fast-forward of feature/16-admin-users-registration-recovery while its old head remains 4ee957cb0b3f97592058887db1091de76c0d4e1c. No merge, self-approval, review request, PR edit or deployment is included.
+
+## PR #99 B04–B06 — 2026-12-03
+
+This bounded follow-up starts at bae7c87a7ad15c47b102fbeb16e6f3e0ee101535 and preserves B01–B03. Exact rechecked source commit: **33a8c1d72d9e58fbbde5ddd081429c64121ebadb**. Source tree: **247dc1116603903d78b4b53aa36427aa1927a5bb**. The final evidence commit changes documentation/assistance records only.
+
+| Finding | Prepared fix commit | Verified tree |
+| --- | --- | --- |
+| B04 session-cookie coordination | 3bae69e8ccd870e07916df0f3a3102dc429d3db8 | e916c9c01db416f997b4503159fdff92f8b856ae |
+| B05 creation Location/OpenAPI | 587c88c592523f3cc286910e5e056a6e49800cf1 | 23ce82f14b88d9a2c50a275139adc636fe1c0f92 |
+| B06 multi-field account search | 33a8c1d72d9e58fbbde5ddd081429c64121ebadb | 247dc1116603903d78b4b53aa36427aa1927a5bb |
+
+B04 coordinates password change, recovery-code reset and administrator-grant redemption with the existing cookie queue. The queued network/body turn ends before refresh/retry can enqueue another turn, preserving authenticated retry without nested-queue deadlock. Token lookup and owner checks occur at dispatch; response ownership checks remain intact. Existing login/refresh/logout behavior is retained. Fifteen owned mocked tests verify expected refresh-to-account and account-to-login transitions, stale queued work, one refresh/retry, terminal failures, malformed/body/transport/HTTP error settlement and later-operation liveness. These are defensive positive state/error/liveness tests; no exploit or vulnerability reproduction is used.
+
+B05 adds relative resource Location on admin user/department creation 201 responses and in their OpenAPI headers. DTO fields, quoted ETags, status codes and permissions remain unchanged. Real HTTP/PostgreSQL cases follow each Location's resource and compare the same DTO, while contract cases check both documented headers.
+
+B06 accepts the frozen single/comma-separated email/displayName field selections. OR text predicates remain grouped under AND account filters. Real PostgreSQL cases cover both single fields, both field orders, combined role/active/department filters, a record matching both fields counted once, stable pagination and consistent totals. Shared schema cases reject unknown/repeated fields. The actual admin UI adds Email or display name as a search-field option; E2E-10 selects it before continuing the full account journey.
+
+| Executed local check | Actual result |
+| --- | --- |
+| Typecheck, lint, all-workspace build | Passed |
+| Ordinary suite including API/contracts/web | 87 files / 714 tests passed |
+| Release checks | 14 passed |
+| Complete real PostgreSQL suite, RUN_BUILT_HTTP_SMOKE=1 | 26 files / 294 tests passed |
+| Account PostgreSQL cases | 1 file / 18 passed |
+| Targeted cookie/HTTP/auth-service/account UI web cases | 4 files / 46 passed |
+| API recheck on exact source 33a8c1d | 36 files / 288 passed |
+| Contracts recheck on exact source 33a8c1d | 12 files / 67 passed |
+| Targeted web recheck on exact source 33a8c1d | 4 files / 46 passed |
+| Account PostgreSQL recheck on exact source 33a8c1d | 1 file / 18 passed |
+| Account-management E2E-10 through release proxy and restricted runtime role | 1 passed; exact-source confirmation 1 passed on 33a8c1d (17.5 seconds including local builds/startup) |
+
+All three prepared GitHub trees match the locally verified trees; GitHub commit metadata differs from local preparation commits. The source commit was fetched and checked out before its explicit rechecks. Environment remains Node 24.22.3, npm 11.19.1, PostgreSQL 17.7, Playwright 1.60.0 and Chromium 148.0.7778.96. All data is synthetic on guarded disposable loopback databases. E2E-10 still disables issued-secret traces/screenshots/video. B04's coordination evidence uses owned mocked fixtures, without claiming a browser reproduction of the review's source finding.
+
+No extra migration, dependency, endpoint, redesign or unrelated edit is included. Migration 0021's owner-resolution caveat for pre-existing duplicate department names remains unchanged. The full browser suite was not rerun for this follow-up; account-management E2E covers the actual affected UI entry. No production, physical-device or hosted-CI/independent-approval result is claimed. Publication is limited to normal fast-forward of feature/16-admin-users-registration-recovery while its old head remains bae7c87a7ad15c47b102fbeb16e6f3e0ee101535. PR #99 retains sprint-3-staging; no merge, approval, review request, comment, PR/issue metadata edit or deployment is included.
