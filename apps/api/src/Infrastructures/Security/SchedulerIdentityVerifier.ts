@@ -9,7 +9,7 @@ import {
     type RemoteJWKSetOptions,
 } from "jose";
 import type { ISchedulerIdentity, ISchedulerIdentityVerifier } from "../../Domains/Sla/Ports";
-import { HttpError } from "../../Presentations/errors";
+import { SchedulerIdentityError } from "../../Domains/Sla/SchedulerIdentityError";
 
 export const GOOGLE_OIDC_JWKS_URL = new URL("https://www.googleapis.com/oauth2/v3/certs");
 const TRUSTED_GOOGLE_ISSUERS = ["https://accounts.google.com", "accounts.google.com"];
@@ -94,13 +94,13 @@ export class SchedulerIdentityVerifier implements ISchedulerIdentityVerifier
     {
         if (!this.audience || !this.serviceAccountEmail)
         {
-            throw new HttpError("SERVICE_UNAVAILABLE");
+            throw new SchedulerIdentityError("IDENTITY_UNAVAILABLE");
         }
 
         const match = /^Bearer ([^\s]+)$/i.exec(authorizationHeader ?? "");
         if (!match)
         {
-            throw new HttpError("UNAUTHENTICATED");
+            throw new SchedulerIdentityError("INVALID_IDENTITY");
         }
 
         let payload: JWTPayload;
@@ -119,13 +119,13 @@ export class SchedulerIdentityVerifier implements ISchedulerIdentityVerifier
         {
             if (isTransientJwksError(error))
             {
-                throw new HttpError("SERVICE_UNAVAILABLE");
+                throw new SchedulerIdentityError("IDENTITY_UNAVAILABLE");
             }
             if (error instanceof errors.JOSEError)
             {
-                throw new HttpError("UNAUTHENTICATED");
+                throw new SchedulerIdentityError("INVALID_IDENTITY");
             }
-            throw new HttpError("UNAUTHENTICATED");
+            throw new SchedulerIdentityError("INVALID_IDENTITY");
         }
 
         const audienceMatches = typeof payload.aud === "string"
@@ -133,7 +133,7 @@ export class SchedulerIdentityVerifier implements ISchedulerIdentityVerifier
             : Array.isArray(payload.aud) && payload.aud.length === 1 && payload.aud[0] === this.audience;
         if (!audienceMatches)
         {
-            throw new HttpError("FORBIDDEN");
+            throw new SchedulerIdentityError("DISALLOWED_IDENTITY");
         }
 
         const email = payload.email;
@@ -144,12 +144,12 @@ export class SchedulerIdentityVerifier implements ISchedulerIdentityVerifier
             || email.toLowerCase() !== this.serviceAccountEmail.toLowerCase()
         )
         {
-            throw new HttpError("FORBIDDEN");
+            throw new SchedulerIdentityError("DISALLOWED_IDENTITY");
         }
 
         if (typeof payload.sub !== "string" || payload.sub.length === 0)
         {
-            throw new HttpError("UNAUTHENTICATED");
+            throw new SchedulerIdentityError("INVALID_IDENTITY");
         }
 
         return { subject: payload.sub, email };

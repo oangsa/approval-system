@@ -4,8 +4,10 @@ import { describe, expect, test, vi } from "vitest";
 import { slaProcessResultSchema } from "@workflow/contracts";
 import { SlaService } from "../../src/Applications/Sla/SlaService";
 import type { ISlaUnitOfWork } from "../../src/Domains/Sla/Ports";
+import { SchedulerIdentityError } from "../../src/Domains/Sla/SchedulerIdentityError";
 import { SchedulerIdentityVerifier } from "../../src/Infrastructures/Security/SchedulerIdentityVerifier";
 import { createApplication } from "../../src/Presentations/createApplication";
+import { errorResponse } from "../../src/Presentations/errors";
 import { expectHttpError, identityHttpFixture } from "../helpers/identityHttp";
 
 const AUDIENCE = "https://approval.example.run.app/internal/jobs/sla-process";
@@ -77,11 +79,37 @@ async function createOidcHarness(now = new Date("2026-05-04T06:00:00.000Z"))
             .sign(options.key ?? privateKey);
     }
 
-    return { app, fixture, slaService, processSpy, selectCandidates, runTx, signOidc, otherPrivateKey: otherPair.privateKey, now };
+    return { app, fixture, slaService, processSpy, selectCandidates, runTx, signOidc, verifier, otherPrivateKey: otherPair.privateKey, now };
 }
 
 describe("SEC-15: POST /internal/jobs/sla-process OIDC machine authentication", () =>
 {
+    test("maps verifier identity failures to the existing HTTP error responses", async () =>
+    {
+        const harness = await createOidcHarness();
+        const wrongAudience = await harness.signOidc({}, { audience: "https://other.example" });
+        const unconfigured = new SchedulerIdentityVerifier({});
+        const cases = [
+            { operation: () => harness.verifier.Verify(null), identityCode: "INVALID_IDENTITY", statusCode: 401, code: "UNAUTHENTICATED", message: "Authentication required", error: "Unauthorized" },
+            { operation: () => harness.verifier.Verify(`Bearer ${wrongAudience}`), identityCode: "DISALLOWED_IDENTITY", statusCode: 403, code: "FORBIDDEN", message: "Forbidden", error: "Forbidden" },
+            { operation: () => unconfigured.Verify(null), identityCode: "IDENTITY_UNAVAILABLE", statusCode: 503, code: "SERVICE_UNAVAILABLE", message: "Service unavailable", error: "Service Unavailable" },
+        ];
+
+        for (const testCase of cases)
+        {
+            const failure = await testCase.operation().catch((error: unknown) => error);
+            expect(failure).toBeInstanceOf(SchedulerIdentityError);
+            expect(failure).toMatchObject({ code: testCase.identityCode });
+            expect(errorResponse(failure, "UNKNOWN", "request-id")).toEqual({
+                statusCode: testCase.statusCode,
+                code: testCase.code,
+                message: testCase.message,
+                error: testCase.error,
+                requestId: "request-id",
+            });
+        }
+    });
+
     test("rejects missing, malformed, cookie, forged header, user JWT, and untrusted OIDC tokens without invoking SlaService", async () =>
     {
         const harness = await createOidcHarness();
