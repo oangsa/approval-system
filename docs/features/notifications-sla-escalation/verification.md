@@ -177,8 +177,8 @@ The two remaining web failures are adminRequestTypes.test.tsx:217 (existing 5000
 
 | Gate | State |
 | --- | --- |
-| Local implementation verification | Required feature regressions and PostgreSQL checks pass; full browser 62/62 and PostgreSQL 314/314 pass; full web acceptance blocked by two baseline failures |
-| CI on an updated committed revision | Pending; local commits created at the owner's request; not pushed |
+| Local implementation verification | Passed: full Vitest 798/798 across 97 files (web 405/405, API 323/323, contracts 70/70), PostgreSQL 314/314, Playwright 62/62, release 14/14, initialization 1/1, typecheck, lint and build |
+| CI on an updated committed revision | Pending hosted run on pushed branch head |
 | Independent teammate review | Pending |
 | Production Cloud Scheduler provisioning and live identity invocation | Pending release gate |
 | Reviewed promotions to sprint-3-staging, dev and main | Pending |
@@ -195,3 +195,11 @@ On 2026-12-03 the owner requested “commit but don't push”. Implementation wa
 - `5d62126` — fix(escalations): locate notification tasks across pages
 
 Commit packaging normalized trailing whitespace in the two new language test files and refreshed their source-manifest hashes. No test semantics or application behavior changed after the recorded verification. Staged whitespace checks pass; no push, merge or deployment was performed. Hosted CI and independent teammate review remain pending.
+
+## Baseline web test resolution and branch push — 2026-12-04
+
+With owner authorization to diagnose, resolve, commit and push:
+
+- **`RequestTypeFilter.tsx` / `requestTypeFilter.test.tsx`:** Traced the failure to the unguarded mount-time 300 ms debounce `useEffect`, which called `setTerm("")` and `setPage(1)` even when `input.trim() === term`, resetting page 2 back to page 1 mid-interaction, unmounting the option button before `fireEvent.click` bubbled to React's root listener, and scheduling a passive search effect that ran after `afterEach(() => vi.resetAllMocks())` returned `undefined`. Guarded the debounce effect when `input.trim() === term` (matching `RequestTypesListPage`), moved `vi.resetAllMocks()` to `beforeEach`, and added a 350 ms regression proving pagination is preserved when search input is unchanged.
+- **`RequestTypeEditorPage.tsx` / `FieldEditorCard.tsx` / `ConditionBuilder.tsx` / `RequestTypePreview.tsx` / `adminRequestTypes.test.tsx`:** Instrumented and CPU-profiled the 5000 ms timeout (~8.87 s baseline). Isolated the cost to full-editor React dev JSX rerenders on each keystroke, unconditional `RequestTypePreview` state cloning, Windows `userEvent` `setTimeout(..., 0)` timer ticks, and repeated full-document `getByRole` label/style walks across ~44 controls. Memoized `FieldEditorCard` and `ConditionBuilder` on target field metadata, skipped no-op default-value state updates in `RequestTypePreview`, and eliminated redundant per-keystroke timer/role-scan overhead in `adminRequestTypes.test.tsx` without relaxing the 5000 ms timeout or weakening assertions (`ConditionBuilder` test now completes in ~1.95 s under full parallel load).
+- **Verification:** `npm run typecheck`, `npm run lint`, full `npm test` (`97/97` files, `798/798` tests including `405/405` web), and `npm run build` all passed with exit code `0`.

@@ -2735,3 +2735,27 @@ reflection/output: Inspected the isolated failure log and both existing tests. T
 @kittipichcha
 prompt: `commit but don't push `
 reflection/output: Authorized local commits only. Reviewed the remediation diff and organized scoped atomic commits for scheduler identity errors, Windows account-test paths, withdrawal navigation, authoritative notification read-state recovery, shared bilingual presentation, escalation pagination, and documentation/verification evidence. Retained the known two baseline web failures and the completed verification record. No push or other publication is authorized or performed.
+
+## Issue #15 assistance
+
+@kittipichcha
+prompt: Could you check and resolve this for me Two web tests fail:
+
+1. **[Admin request-type editor](/C:/Users/kitti/approval-system/artifacts/issue-15-worktree/apps/web/tests/components/adminRequestTypes.test.tsx:217)** — the ConditionBuilder test exceeds its **5-second timeout**. We haven’t isolated which interaction is slow or stalled.
+
+2. **[Request-type filter](/C:/Users/kitti/approval-system/artifacts/issue-15-worktree/apps/web/tests/components/requestTypeFilter.test.tsx:24)** — selecting “Operations” doesn’t call the expected selection callback. A mocked search then returns `undefined`, causing `.then` to crash. The underlying timing/mock issue still needs diagnosis.
+
+then commit and push for me 
+reflection/output: Inspected both failing web component suites and began reproducing and tracing the root causes before applying minimal fixes, verifying workspace checks, committing in scoped atomic commits, and pushing the feature branch.
+
+## Issue #15 assistance
+
+@kittipichcha
+prompt: continue
+reflection/output: Reproduced the ConditionBuilder 5000 ms timeout and inspected the saved isolated failure trace for RequestTypeFilter; instrumented and profiled per-step execution in adminRequestTypes.test.tsx and traced RequestTypeFilter's unguarded 300 ms mount debounce timer and afterEach mock reset ordering.
+
+## Issue #15 assistance
+
+@kittipichcha
+prompt: continue
+reflection/output: Guarded RequestTypeFilter's 300 ms debounce effect when input.trim() === term, moved vi.resetAllMocks() to beforeEach, and added a 350 ms pagination-preservation regression in requestTypeFilter.test.tsx (verified red before fix, green after). Memoized FieldEditorCard and ConditionBuilder against unchanged condition target metadata, skipped no-op default-value state cloning in RequestTypePreview, and removed per-keystroke timer/full-document role-scan overhead in adminRequestTypes.test.tsx while preserving all assertions and the 5000 ms timeout (ConditionBuilder test down from ~8.87 s to ~1.95 s under full parallel load). Verified npm run typecheck, npm run lint, full npm test (97/97 files, 798/798 tests including 405/405 web), and npm run build all pass; committed in scoped atomic commits and pushed feature/15-sprint-3-full-stack-notifications-sla-admin-escalation to origin.
