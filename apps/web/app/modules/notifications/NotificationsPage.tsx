@@ -36,6 +36,7 @@ export function NotificationsPage()
         inboxError,
         refresh,
         loadInbox,
+        deactivateInbox,
         retryInbox,
         markRead,
         markAllRead,
@@ -49,6 +50,14 @@ export function NotificationsPage()
     {
         loadInbox({ filter, pageNumber, pageSize: INBOX_PAGE_SIZE });
     }, [filter, pageNumber, loadInbox]);
+
+    useEffect(() =>
+    {
+        return () =>
+        {
+            deactivateInbox();
+        };
+    }, [deactivateInbox]);
 
     useEffect(() =>
     {

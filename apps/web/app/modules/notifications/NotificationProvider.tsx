@@ -46,6 +46,7 @@ export interface INotificationContext
     inboxQuery: INotificationInboxQuery | null;
     refresh(): Promise<void>;
     loadInbox(query: INotificationInboxQuery): void;
+    deactivateInbox(): void;
     retryInbox(): void;
     markRead(id: string): Promise<Notification | null>;
     markAllRead(): Promise<MarkAllReadResult | null>;
@@ -259,6 +260,7 @@ export function NotificationProvider({
                 controller.signal.aborted
                 || activeScope !== scopeRef.current
                 || requestId !== inboxRequestIdRef.current
+                || capturedEpoch !== mutationEpochRef.current
             )
             {
                 return;
@@ -267,7 +269,7 @@ export function NotificationProvider({
             setState((previous) =>
             {
                 const base = previous.scope === activeScope ? previous : createInitialState(activeScope);
-                const syncUnreadCount = query.filter === "unread" && capturedEpoch === mutationEpochRef.current
+                const syncUnreadCount = query.filter === "unread"
                     ? result.pagination.totalCount
                     : base.unreadCount;
 
@@ -288,6 +290,7 @@ export function NotificationProvider({
                 controller.signal.aborted
                 || activeScope !== scopeRef.current
                 || requestId !== inboxRequestIdRef.current
+                || capturedEpoch !== mutationEpochRef.current
             )
             {
                 return;
@@ -305,6 +308,15 @@ export function NotificationProvider({
             });
         }
     }, []);
+
+    const revalidate = useCallback((preserveError = false): void =>
+    {
+        void runPoll(false, preserveError);
+        if (inboxQueryRef.current)
+        {
+            void runInboxSearch(inboxQueryRef.current, true, preserveError);
+        }
+    }, [runPoll, runInboxSearch]);
 
     useEffect(() =>
     {
@@ -354,7 +366,7 @@ export function NotificationProvider({
             {
                 if (document.visibilityState === "visible")
                 {
-                    void runPoll(false);
+                    revalidate();
                 }
             }, pollIntervalMs);
         }
@@ -369,7 +381,7 @@ export function NotificationProvider({
 
             if (document.visibilityState === "visible")
             {
-                void runPoll(false);
+                revalidate();
                 startTimer();
             }
         }
@@ -388,7 +400,7 @@ export function NotificationProvider({
             document.removeEventListener("visibilitychange", handleVisibilityChange);
             pollControllerRef.current?.abort();
         };
-    }, [scope, pollIntervalMs, runPoll]);
+    }, [scope, pollIntervalMs, runPoll, revalidate]);
 
     const refresh = useCallback(async (): Promise<void> =>
     {
@@ -399,6 +411,13 @@ export function NotificationProvider({
     {
         void runInboxSearch(query, false);
     }, [runInboxSearch]);
+
+    const deactivateInbox = useCallback((): void =>
+    {
+        inboxQueryRef.current = null;
+        inboxControllerRef.current?.abort();
+        inboxRequestIdRef.current += 1;
+    }, []);
 
     const retryInbox = useCallback((): void =>
     {
@@ -496,15 +515,11 @@ export function NotificationProvider({
                 pendingMutationsRef.current -= 1;
                 if (pendingMutationsRef.current === 0)
                 {
-                    void runPoll(false, mutationFailedRef.current);
-                    if (inboxQueryRef.current)
-                    {
-                        void runInboxSearch(inboxQueryRef.current, true, mutationFailedRef.current);
-                    }
+                    revalidate(mutationFailedRef.current);
                 }
             }
         }
-    }, [runPoll, runInboxSearch]);
+    }, [revalidate]);
 
     const markAllRead = useCallback(async (): Promise<MarkAllReadResult | null> =>
     {
@@ -585,15 +600,11 @@ export function NotificationProvider({
                 pendingMutationsRef.current -= 1;
                 if (pendingMutationsRef.current === 0)
                 {
-                    void runPoll(false, mutationFailedRef.current);
-                    if (inboxQueryRef.current)
-                    {
-                        void runInboxSearch(inboxQueryRef.current, true, mutationFailedRef.current);
-                    }
+                    revalidate(mutationFailedRef.current);
                 }
             }
         }
-    }, [runPoll, runInboxSearch]);
+    }, [revalidate]);
 
     const current = state.scope === scope ? state : createInitialState(scope);
 
@@ -614,11 +625,12 @@ export function NotificationProvider({
             inboxQuery: current.inboxQuery,
             refresh,
             loadInbox,
+            deactivateInbox,
             retryInbox,
             markRead,
             markAllRead,
         }),
-        [current, refresh, loadInbox, retryInbox, markRead, markAllRead],
+        [current, refresh, loadInbox, deactivateInbox, retryInbox, markRead, markAllRead],
     );
 
     return (

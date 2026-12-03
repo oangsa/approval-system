@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { Link, MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { z } from "zod";
 import { paginationSchema, type AdminApprovalTaskSummary, type Notification, type UserSummary } from "@workflow/contracts";
@@ -77,6 +77,12 @@ const approvedNotification: Notification = {
 
 const showDialog = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "showModal");
 const closeDialog = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "close");
+const originalVisibility = Object.getOwnPropertyDescriptor(document, "visibilityState");
+
+function setVisibility(value: DocumentVisibilityState): void
+{
+    Object.defineProperty(document, "visibilityState", { configurable: true, value });
+}
 
 beforeEach(() =>
 {
@@ -97,14 +103,18 @@ beforeEach(() =>
         isActive: true,
         department: null,
     };
+    setVisibility("visible");
 });
 
 afterEach(() =>
 {
+    vi.useRealTimers();
     if (showDialog) Object.defineProperty(HTMLDialogElement.prototype, "showModal", showDialog);
     else Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
     if (closeDialog) Object.defineProperty(HTMLDialogElement.prototype, "close", closeDialog);
     else Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
+    if (originalVisibility) Object.defineProperty(document, "visibilityState", originalVisibility);
+    else Reflect.deleteProperty(document, "visibilityState");
     vi.restoreAllMocks();
 });
 
@@ -475,4 +485,206 @@ test("failed mark-all keeps authoritative unread state and error until recovery"
     expect(await screen.findByText("You have no unread notifications.")).toBeVisible();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Notifications" })).toBeInTheDocument();
+});
+
+test("UI-17 periodic 45s poll and visibility return synchronize both bell and open inbox, and unmount stops inbox polling", async () =>
+{
+    vi.useFakeTimers();
+    let items: Notification[] = [];
+
+    const searchSpy = vi.spyOn(notificationsApi, "search").mockImplementation(async (query) =>
+    {
+        const unreadOnly = query.search.some((predicate) => predicate.name === "readAt" && predicate.condition === "ISNULL");
+        const filtered = unreadOnly ? items.filter((item) => item.readAt === null) : items;
+        const start = (query.pageNumber - 1) * query.pageSize;
+        return {
+            items: filtered.slice(start, start + query.pageSize),
+            pagination: makePagination(filtered.length, query.pageNumber, query.pageSize),
+        };
+    });
+
+    render(
+        <MemoryRouter initialEntries={["/notifications?filter=unread"]}>
+            <NotificationProvider>
+                <NotificationBell />
+                <Link to="/dashboard">Leave inbox</Link>
+                <Routes>
+                    <Route path="/notifications" element={<NotificationsPage />} />
+                    <Route path="/dashboard" element={<div>Dashboard view</div>} />
+                </Routes>
+            </NotificationProvider>
+        </MemoryRouter>,
+    );
+
+    await act(async () =>
+    {
+        await Promise.resolve();
+    });
+    expect(screen.getByRole("button", { name: "Notifications" })).toBeInTheDocument();
+    expect(screen.getByText("You have no unread notifications.")).toBeVisible();
+
+    // 1. New notification arrives while inbox is open -> 45s poll updates both bell and inbox
+    items = [taskAssignedNotification];
+    await act(async () =>
+    {
+        await vi.advanceTimersByTimeAsync(45_000);
+    });
+    expect(screen.getByRole("button", { name: "Notifications, 1 unread" })).toBeInTheDocument();
+    expect(screen.getByText("Review assigned")).toBeVisible();
+
+    // 2. Notification marked read in another session -> 45s poll updates both unread inbox and bell
+    items = [{ ...taskAssignedNotification, readAt: "2026-12-01T05:00:00.000Z" }];
+    await act(async () =>
+    {
+        await vi.advanceTimersByTimeAsync(45_000);
+    });
+    expect(screen.getByRole("button", { name: "Notifications" })).toBeInTheDocument();
+    expect(screen.queryByText("Review assigned")).not.toBeInTheDocument();
+    expect(screen.getByText("You have no unread notifications.")).toBeVisible();
+
+    // 3. Hidden tab pauses periodic polling; returning to visible revalidates both bell and inbox immediately
+    setVisibility("hidden");
+    act(() =>
+    {
+        document.dispatchEvent(new Event("visibilitychange"));
+    });
+    items = [escalatedNotification];
+    const callsWhileHidden = searchSpy.mock.calls.length;
+    await act(async () =>
+    {
+        await vi.advanceTimersByTimeAsync(90_000);
+    });
+    expect(searchSpy).toHaveBeenCalledTimes(callsWhileHidden);
+
+    setVisibility("visible");
+    await act(async () =>
+    {
+        document.dispatchEvent(new Event("visibilitychange"));
+        await Promise.resolve();
+    });
+    expect(screen.getByRole("button", { name: "Notifications, 1 unread" })).toBeInTheDocument();
+    expect(screen.getByText("Overdue review escalated")).toBeVisible();
+
+    // 4. Leaving /notifications deactivates inbox query while header bell polling continues
+    await act(async () =>
+    {
+        fireEvent.click(screen.getByRole("link", { name: "Leave inbox" }));
+    });
+    expect(screen.getByText("Dashboard view")).toBeVisible();
+
+    searchSpy.mockClear();
+    items = [taskAssignedNotification, escalatedNotification];
+    await act(async () =>
+    {
+        await vi.advanceTimersByTimeAsync(45_000);
+    });
+    expect(searchSpy).toHaveBeenCalledTimes(1);
+    expect(searchSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ pageSize: 5 }),
+        expect.anything(),
+    );
+    expect(screen.getByRole("button", { name: "Notifications, 2 unread" })).toBeInTheDocument();
+});
+
+test("UI-17 polling defers during pending single markRead and recovers out-of-range unread page when emptied remotely", async () =>
+{
+    vi.useFakeTimers();
+    const bulkUnread: Notification[] = Array.from({ length: 21 }, (_, index) => ({
+        ...taskAssignedNotification,
+        id: `20000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+        title: `Unread item #${index + 1}`,
+    }));
+    let items: Notification[] = [...bulkUnread];
+
+    const searchSpy = vi.spyOn(notificationsApi, "search").mockImplementation(async (query) =>
+    {
+        const unreadOnly = query.search.some((predicate) => predicate.name === "readAt" && predicate.condition === "ISNULL");
+        const filtered = unreadOnly ? items.filter((item) => item.readAt === null) : items;
+        const start = (query.pageNumber - 1) * query.pageSize;
+        return {
+            items: filtered.slice(start, start + query.pageSize),
+            pagination: makePagination(filtered.length, query.pageNumber, query.pageSize),
+        };
+    });
+
+    let finishMarkRead!: () => void;
+    const pendingMarkRead = new Promise<void>((resolve) =>
+    {
+        finishMarkRead = resolve;
+    });
+
+    vi.spyOn(notificationsApi, "markRead").mockImplementation(async (id) =>
+    {
+        await pendingMarkRead;
+        const readAt = "2026-12-01T05:10:00.000Z";
+        items = items.map((item) => (item.id === id ? { ...item, readAt } : item));
+        return items.find((item) => item.id === id)!;
+    });
+
+    render(
+        <MemoryRouter initialEntries={["/notifications?filter=unread&page=2"]}>
+            <NotificationProvider>
+                <NotificationBell />
+                <NotificationsPage />
+            </NotificationProvider>
+        </MemoryRouter>,
+    );
+
+    await act(async () =>
+    {
+        await Promise.resolve();
+    });
+    expect(screen.getByText("Unread item #21")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Notifications, 21 unread" })).toBeInTheDocument();
+
+    // Pending single mark-read defers periodic 45s poll so stale server state cannot overwrite pending state
+    fireEvent.click(screen.getByRole("button", { name: "Mark read" }));
+    const callsDuringMutation = searchSpy.mock.calls.length;
+    await act(async () =>
+    {
+        await vi.advanceTimersByTimeAsync(45_000);
+    });
+    expect(searchSpy).toHaveBeenCalledTimes(callsDuringMutation);
+
+    await act(async () =>
+    {
+        finishMarkRead();
+        await Promise.resolve();
+    });
+    await act(async () =>
+    {
+        await Promise.resolve();
+    });
+    expect(screen.getByRole("button", { name: "Notifications, 20 unread" })).toBeInTheDocument();
+    expect(screen.getByText("Unread item #1")).toBeVisible();
+    expect(screen.getByText(/Page 1 of 1/)).toBeVisible();
+
+    // Navigate to page 2 after 21st item arrives again, then empty page 2 remotely in another session -> poll recovers to page 1
+    items = [...bulkUnread];
+    await act(async () =>
+    {
+        await vi.advanceTimersByTimeAsync(45_000);
+    });
+    expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
+    await act(async () =>
+    {
+        fireEvent.click(screen.getByRole("button", { name: "Next" }));
+        await Promise.resolve();
+    });
+    expect(screen.getByText("Unread item #21")).toBeVisible();
+    expect(screen.getByText(/Page 2 of 2/)).toBeVisible();
+
+    items = bulkUnread.slice(0, 5);
+    await act(async () =>
+    {
+        await vi.advanceTimersByTimeAsync(45_000);
+    });
+    await act(async () =>
+    {
+        await Promise.resolve();
+    });
+    expect(screen.getByRole("button", { name: "Notifications, 5 unread" })).toBeInTheDocument();
+    expect(screen.getByText("Unread item #1")).toBeVisible();
+    expect(screen.getByText(/Page 1 of 1/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
 });
