@@ -45,6 +45,8 @@ ALTER TABLE public.request_comments OWNER TO approval_migrator;
 ALTER TABLE public.attachments OWNER TO approval_migrator;
 ALTER TABLE public.attachment_upload_reservations OWNER TO approval_migrator;
 ALTER TABLE public.attachment_cleanup_jobs OWNER TO approval_migrator;
+ALTER TABLE public.notifications OWNER TO approval_migrator;
+ALTER TABLE public.scheduled_job_events OWNER TO approval_migrator;
 -- PostgreSQL also transfers sequences owned by this table's serial columns.
 ALTER TABLE drizzle.__drizzle_migrations OWNER TO approval_migrator;
 ALTER TYPE public.role_code OWNER TO approval_migrator;
@@ -58,6 +60,9 @@ ALTER FUNCTION public.protect_policy_version() OWNER TO approval_migrator;
 ALTER FUNCTION public.protect_cycle_snapshot() OWNER TO approval_migrator;
 ALTER FUNCTION public.protect_accepted_history() OWNER TO approval_migrator;
 ALTER FUNCTION public.protect_outbox_intent() OWNER TO approval_migrator;
+ALTER FUNCTION public.protect_notification_immutability() OWNER TO approval_migrator;
+ALTER FUNCTION public.protect_scheduled_job_event_immutability() OWNER TO approval_migrator;
+ALTER FUNCTION public.bangkok_business_due_at(timestamptz, integer) OWNER TO approval_migrator;
 
 ALTER FUNCTION public.protect_delegation_grant() OWNER TO approval_migrator;
 ALTER FUNCTION public.protect_bulk_outcomes() OWNER TO approval_migrator;

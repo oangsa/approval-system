@@ -19,7 +19,8 @@ GRANT SELECT ON TABLE
     public.configuration_audit_events, public.policy_idempotency_records,
     public.reviewer_delegations, public.assignment_events, public.assignment_idempotency_records, public.bulk_decision_batches,
     public.request_comments, public.attachments,
-    public.attachment_upload_reservations, public.attachment_cleanup_jobs
+    public.attachment_upload_reservations, public.attachment_cleanup_jobs,
+    public.notifications, public.scheduled_job_events
 TO approval_runtime;
 
 GRANT INSERT ON TABLE
@@ -33,7 +34,8 @@ GRANT INSERT ON TABLE
     public.approval_policy_versions, public.reviewer_assignment_rules, public.budget_policies,
     public.reviewer_delegations, public.assignment_events, public.assignment_idempotency_records, public.bulk_decision_batches,
     public.request_comments, public.attachments,
-    public.attachment_upload_reservations, public.attachment_cleanup_jobs
+    public.attachment_upload_reservations, public.attachment_cleanup_jobs,
+    public.notifications, public.scheduled_job_events
 TO approval_runtime;
 
 GRANT UPDATE (version, is_enabled, draft, published_version_id) ON public.approval_policies TO approval_runtime;
@@ -55,7 +57,9 @@ GRANT UPDATE (
 GRANT DELETE ON public.request_items TO approval_runtime;
 GRANT UPDATE (is_active) ON public.approval_cycles TO approval_runtime;
 GRANT UPDATE (status, activated_at) ON public.approval_stages TO approval_runtime;
-GRANT UPDATE (status, version, reviewer_id, updated_at) ON public.approval_slots TO approval_runtime;
+GRANT UPDATE (status, version, reviewer_id, updated_at, due_at) ON public.approval_slots TO approval_runtime;
+GRANT UPDATE (processed_at) ON public.outbox_events TO approval_runtime;
+GRANT UPDATE (read_at) ON public.notifications TO approval_runtime;
 GRANT DELETE ON public.attachments TO approval_runtime;
 GRANT UPDATE (status, updated_at, finalized_at, abandoned_at) ON public.attachment_upload_reservations TO approval_runtime;
 GRANT UPDATE (
