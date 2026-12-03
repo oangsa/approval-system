@@ -12,7 +12,7 @@ export function corsHeaders(headers: Headers, origin: string | null): void
     if (!origin) return;
     headers.set("Access-Control-Allow-Origin", origin);
     headers.set("Access-Control-Allow-Credentials", "true");
-    headers.set("Access-Control-Expose-Headers", "X-Pagination, X-Request-Id, Location, Content-Disposition");
+    headers.set("Access-Control-Expose-Headers", "X-Pagination, X-Request-Id, Location, Content-Disposition, ETag");
     headers.append("Vary", "Origin");
 }
 
@@ -29,12 +29,18 @@ export function preflight(request: Request, allowed: readonly string[]): Respons
 
     const notificationRead = /^\/api\/v1\/notifications\/[^/]+\/read$/.test(pathname);
     const notificationCollection = /^\/api\/v1\/notifications\/(?:search|mark-all-read)$/.test(pathname);
+    const accountRelation = /^\/api\/v1\/users\/[^/]+\/(?:roles|department)$/.test(pathname);
+    const accountResource = /^\/api\/v1\/(?:users|departments)\/[0-9a-fA-F-]{36}$/.test(pathname);
 
     const methods = notificationRead
         ? ["PATCH"]
         : notificationCollection
             ? ["POST"]
-            : attachmentDownloadResource
+            : accountRelation
+                ? ["PUT"]
+                : accountResource
+                    ? ["GET", "PATCH"]
+                    : attachmentDownloadResource
         ? ["GET"]
         : attachmentRequestResource
             ? ["GET", "POST", "DELETE"]
@@ -53,6 +59,7 @@ export function preflight(request: Request, allowed: readonly string[]): Respons
         || adminRequestTypeResource
         || adminConfigurationResource
         || (pathname === "/api/v1/delegations" && method === "POST")
+        || (method === "POST" && /^\/api\/v1\/admin\/users\/[^/]+\/recovery-grants$/.test(pathname))
         || decisionResource
         || /^\/api\/v1\/approval-tasks\/(?:bulk-decisions|[^/]+\/reassign)$/.test(pathname);
 

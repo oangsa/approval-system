@@ -35,7 +35,7 @@ export class IdentityRepository implements IIdentityRepository
 }
     public async ReadCurrentIdentity(userId: string, familyId: string): Promise<IActor | undefined>
     {
-        const rows = await this.db.select({ account: users, family: sessionFamilies, role: userRoles.roleCode, department: departments })
+        const rows = await this.db.select({ account: users, family: sessionFamilies, role: userRoles.roleCode, department: { id: departments.id, code: departments.code, name: departments.name, isActive: departments.isActive } })
             .from(users).innerJoin(sessionFamilies, and(eq(sessionFamilies.userId, users.id), eq(sessionFamilies.id, familyId)))
             .leftJoin(userRoles, eq(userRoles.userId, users.id))
             .leftJoin(departmentMemberships, and(eq(departmentMemberships.userId, users.id), eq(departmentMemberships.isPrimary, true), eq(departmentMemberships.isActive, true)))

@@ -73,7 +73,7 @@ async function createWorkflowFixture()
             { userId: replacementReviewerId, roleCode: "REVIEWER" },
             { userId: adminId, roleCode: "ADMINISTRATOR" },
         ]);
-        await tx.insert(departments).values({ id: departmentId, code: departmentId, name: "Operations" });
+        await tx.insert(departments).values({ id: departmentId, code: departmentId, name: `Operations ${departmentId.slice(0, 8)}` });
         await tx.insert(departmentMemberships).values({ userId: ownerId, departmentId, isPrimary: true });
         await tx.insert(requestTypes).values({ id: typeId, code: definition.code });
         await tx.insert(requestTypeVersions).values({ id: versionId, typeId, versionNumber: 1, definition });

@@ -17,4 +17,5 @@ export * from "./reporting";
 export * from "./dashboard";
 export * from "./collaboration";
 export * from "./reviewerManagement";
+export * from "./accounts";
 export * from "./notifications";

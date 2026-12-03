@@ -276,7 +276,7 @@ test("MIG-01 immutability triggers and unique deduplication constraints protect 
 test("MIG-02 backfill populates NULL due_at only for active ACTIONABLE slots with activated_at", async () =>
 {
     const migration = readFileSync(
-        new URL("../../src/Infrastructures/Database/migrations/0021_notifications-immutability-and-sla-backfill.sql", import.meta.url),
+        new URL("../../src/Infrastructures/Database/migrations/0023_notifications-immutability-and-sla-backfill.sql", import.meta.url),
         "utf8",
     );
     const backfillBlock = migration.slice(migration.indexOf("DO $$"));

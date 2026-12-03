@@ -27,7 +27,7 @@ test("migrator owns only application objects and can change schema while runtime
                 count(*) FILTER (WHERE tableowner = 'approval_migrator')::int AS owned
             FROM pg_tables WHERE schemaname IN ('public', 'drizzle')
         `);
-        expect(tables[0]).toEqual({ total: 38, owned: 38 });
+        expect(tables[0]).toEqual({ total: 39, owned: 39 });
         const objects = await tx.execute<{ functions: number; enumOwner: string; sequenceOwner: string; journalSequenceOwner: string; schemaOwner: string; notificationOwner: string; scheduledJobOwner: string; notificationFnOwner: string; scheduledJobFnOwner: string; businessClockFnOwner: string }>(sql`
             SELECT (SELECT count(*)::int FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
                 WHERE n.nspname = 'public' AND pg_get_userbyid(p.proowner) = 'approval_migrator') AS functions,
@@ -71,7 +71,7 @@ test("migrator owns only application objects and can change schema while runtime
                 has_column_privilege(current_user, 'public.users', 'password_hash', 'UPDATE') AS "passwordUpdate",
                 has_schema_privilege(current_user, 'drizzle', 'USAGE') AS "journalAccess"
         `);
-        expect(runtime[0]).toEqual({ schemaCreate: false, passwordUpdate: false, journalAccess: false });
+        expect(runtime[0]).toEqual({ schemaCreate: false, passwordUpdate: true, journalAccess: false });
         throw new Error("rollback-migrator-fixture");
     })).rejects.toThrow("rollback-migrator-fixture");
 });

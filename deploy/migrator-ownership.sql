@@ -67,4 +67,6 @@ ALTER FUNCTION public.bangkok_business_due_at(timestamptz, integer) OWNER TO app
 ALTER FUNCTION public.protect_delegation_grant() OWNER TO approval_migrator;
 ALTER FUNCTION public.protect_bulk_outcomes() OWNER TO approval_migrator;
 
+ALTER TABLE public.account_recovery_proofs OWNER TO approval_migrator;
+
 COMMIT;

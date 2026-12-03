@@ -76,7 +76,7 @@ async function createSlaFixture(
         code: `SLA_${typeId.slice(0, 8)}`,
     };
 
-    await db.insert(departments).values({ id: departmentId, code: departmentId, name: "Operations" });
+    await db.insert(departments).values({ id: departmentId, code: departmentId, name: `Operations ${departmentId.slice(0, 8)}` });
     await db.insert(departmentMemberships).values({ userId: owner.id, departmentId, isPrimary: true });
     await db.insert(requestTypes).values({ id: typeId, code: definition.code });
     await db.insert(requestTypeVersions).values({ id: versionId, typeId, versionNumber: 1, definition });

@@ -30,7 +30,7 @@ async function fixture(monetary = false, supportsLineItems = false, stages: ISta
     {
         await tx.insert(users).values([ownerId, reviewerId].map((id) => ({ id, email: `${id}@example.test`, displayName: id === ownerId ? "Owner" : "Reviewer", passwordHash: "not-for-login" })));
         await tx.insert(userRoles).values([{ userId: ownerId, roleCode: "REQUESTER" }, { userId: reviewerId, roleCode: "REVIEWER" }]);
-        await tx.insert(departments).values({ id: departmentId, code: departmentId, name: "Operations" });
+        await tx.insert(departments).values({ id: departmentId, code: departmentId, name: `Operations ${departmentId}` });
         await tx.insert(departmentMemberships).values({ userId: ownerId, departmentId, isPrimary: true });
         await tx.insert(sessionFamilies).values({ id: familyId, userId: ownerId, authVersion: 0, createdAt: new Date(), expiresAt: new Date(Date.now() + 3600000) });
         await tx.insert(requestTypes).values({ id: typeId, code: definition.code });

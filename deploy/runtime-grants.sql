@@ -83,4 +83,13 @@ GRANT UPDATE (id) ON public.budget_policies TO approval_runtime;
 GRANT UPDATE (revoked_at, version) ON public.reviewer_delegations TO approval_runtime;
 GRANT UPDATE (results) ON public.bulk_decision_batches TO approval_runtime;
 
+-- Issue #16 account management and hashed recovery proofs.
+GRANT SELECT, INSERT ON public.account_recovery_proofs TO approval_runtime;
+GRANT UPDATE (consumed_at, revoked_at) ON public.account_recovery_proofs TO approval_runtime;
+GRANT INSERT ON public.users, public.user_roles, public.departments, public.department_memberships TO approval_runtime;
+GRANT DELETE ON public.user_roles TO approval_runtime;
+GRANT UPDATE (display_name, is_active, password_hash, version, updated_at) ON public.users TO approval_runtime;
+GRANT UPDATE (name, is_active, version) ON public.departments TO approval_runtime;
+GRANT UPDATE (is_primary, is_active) ON public.department_memberships TO approval_runtime;
+
 COMMIT;

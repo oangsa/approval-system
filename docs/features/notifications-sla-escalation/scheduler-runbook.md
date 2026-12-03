@@ -79,7 +79,7 @@ gcloud scheduler jobs create http approval-sla-process-schedule \
 
 ## 5. Local CLI Invocation (`npm run sla:process`)
 
-Ensure PostgreSQL is running and migrated through `0021_notifications-immutability-and-sla-backfill.sql`, then invoke:
+Ensure PostgreSQL is running and migrated through `0023_notifications-immutability-and-sla-backfill.sql`, then invoke:
 
 ```bash
 # Default batch size (100)

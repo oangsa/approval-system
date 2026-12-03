@@ -155,7 +155,7 @@ export class RequestRepository implements IRequestRepository
         const version = (await this.db.select().from(requestTypeVersions).where(and(eq(requestTypeVersions.id, versionId), eq(requestTypeVersions.typeId, typeId))).for("share"))[0];
         if (!type || !version) throw new RequestError("NOT_FOUND");
         const membership = (await this.db.select().from(departmentMemberships).where(and(eq(departmentMemberships.userId, actorId), eq(departmentMemberships.isActive, true), historicalDepartment ? eq(departmentMemberships.departmentId, historicalDepartment.id) : eq(departmentMemberships.isPrimary, true))).for("share"))[0];
-        const department = membership ? (await this.db.select().from(departments).where(eq(departments.id, membership.departmentId)).for("share"))[0] ?? null : null;
+        const department = membership ? (await this.db.select({ id: departments.id, code: departments.code, name: departments.name, isActive: departments.isActive }).from(departments).where(eq(departments.id, membership.departmentId)).for("share"))[0] ?? null : null;
         const policies = await this.db.select().from(approvalPolicyVersions).where(and(eq(approvalPolicyVersions.typeId, typeId), eq(approvalPolicyVersions.isActive, true))).orderBy(asc(approvalPolicyVersions.id)).for("share");
         const rules = department ? await this.db.select().from(reviewerAssignmentRules).where(and(or(eq(reviewerAssignmentRules.departmentId, department.id), isNull(reviewerAssignmentRules.departmentId)))).orderBy(asc(reviewerAssignmentRules.id)).for("share") : [];
         const reviewerIds = [...new Set(rules.flatMap((rule) => rule.reviewerUserIds ?? [rule.reviewerId]))].sort();

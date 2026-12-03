@@ -1,12 +1,12 @@
 # Data Contract — Issue #15: Notifications, SLA & Admin Escalation
 
-**Status:** Implemented & migrated (`0020` / `0021`)\
-**Baseline Migration:** `0019_assignment-history-guards.sql` (including PR #98 `b4ceadb`)\
-**Target Migrations:** `0020_premium_next_avengers.sql` and `0021_notifications-immutability-and-sla-backfill.sql` (existing migrations `0000`–`0019` remain unmodified)
+**Status:** Implemented & migrated (`0022` / `0023`)\
+**Baseline Migration:** `0021_parallel_bloodstorm.sql` (including PR #98 `b4ceadb` and PR #99 `03d5eab`)\
+**Target Migrations:** `0022_notifications-and-scheduled-job-events.sql` and `0023_notifications-immutability-and-sla-backfill.sql` (existing migrations `0000`–`0021` remain unmodified)
 
 ---
 
-## 1. Tables & Constraints (`0020` & `0021`)
+## 1. Tables & Constraints (`0022` & `0023`)
 
 ### 1.1 `public.notifications`
 
@@ -50,7 +50,7 @@
   - `scheduled_job_events_task_type_idx` on `(task_id, event_type)`.
   - `scheduled_job_events_processed_idx` on `(processed_at)`.
 - **Immutability Trigger (`protect_scheduled_job_event_immutability` / `immutable_scheduled_job_event`):**
-  - Attached `BEFORE UPDATE OR DELETE ON public.scheduled_job_events FOR EACH ROW` (`0021_notifications-immutability-and-sla-backfill.sql`).
+  - Attached `BEFORE UPDATE OR DELETE ON public.scheduled_job_events FOR EACH ROW` (`0023_notifications-immutability-and-sla-backfill.sql`).
   - Unconditionally rejects any `UPDATE` or `DELETE` by raising `'Scheduled job events are immutable'` with `ERRCODE = '23514'` (`check_violation`), prohibiting modification or deletion of recorded scheduler events.
 
 ---
@@ -76,13 +76,13 @@ All notification producers emit one of the 8 approved **B01** `kind` values with
 
 ## 3. Legacy Deadline Backfill & No-Historical-Flooding Policy (Approved Decision B02)
 
-1. **Legacy `due_at` Backfill in `0021_notifications-immutability-and-sla-backfill.sql`:**
+1. **Legacy `due_at` Backfill in `0023_notifications-immutability-and-sla-backfill.sql`:**
    - An existing `approval_slots` row with `status = 'ACTIONABLE'` and `due_at IS NULL` in an active `PENDING` cycle (`approval_cycles.is_active = true`, `approval_stages.status = 'ACTIVE'`, `requests.status = 'PENDING'`) receives a Bangkok business-time `due_at` only when `approval_stages.activated_at IS NOT NULL`. The migration calls `public.bangkok_business_due_at(approval_stages.activated_at, approval_stages.sla_business_minutes)` without a fabricated activation time or SLA default.
    - Active records without reliable `activated_at` remain unresolved with `due_at IS NULL`; the migration reports their count with a PostgreSQL notice for operator investigation.
    - `WAITING` stage-2 slots remain `due_at IS NULL` until stage-2 activation (`BR-063`).
    - Terminal/cancelled slots (`APPROVED`, `REJECTED`, `RETURNED`, `CANCELLED`) are left untouched.
 2. **No-Historical-Flooding Policy:**
-   - Migrations `0020` / `0021` do **not** backfill `notifications` rows for historical submissions, decisions, withdrawals, or past completed cycles.
+   - Migrations `0022` / `0023` do **not** backfill `notifications` rows for historical submissions, decisions, withdrawals, or past completed cycles.
    - Only live workflow mutations after Issue #15 deployment emit synchronous notifications, and only active `PENDING` cycles with `ACTIONABLE` slots past `due_at` enter future scheduled SLA processing (bounded by `batchSize`).
 
 ---

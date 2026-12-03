@@ -108,3 +108,18 @@ Inspection of the retained `trace.zip` confirmed that `page.goto("/notifications
 | N02 | Fixed | Documented `protect_scheduled_job_event_immutability()` (`immutable_scheduled_job_event`, `SQLSTATE '23514'`) and `approval_migrator` ownership of `protect_scheduled_job_event_immutability()` and `bangkok_business_due_at(timestamptz, integer)` in `data-contract.md`. |
 | D01 | Fixed with owner decision on 2026-12-03 | Owner approved preserving assignment-versioned reminder identity (`sla-reminder:${slotId}:${dueAtIso}:v${slotVersion}:${recipientId}`) while keeping administrator escalation unversioned (`sla-escalated:${slotId}:${dueAtIso}:${adminId}`). Updated `S-05` in `acceptance-criteria.md`, updated `OPS-03` in `sts.md`, and added a real PostgreSQL `A -> B -> A` reassignment regression in `apps/api/tests/postgres/slaProcessing.test.ts` (`10/10` passed). |
 | B03 | Pre-merge `684e5aa` CI passed; final post-merge HEAD CI pending | Hosted CI on `684e5aa` passed `verify` (push `47047019282`, PR `47047028794`) and `GitGuardian Security Checks`. Local post-remediation checks passed `npm run lint`, `npm run typecheck`, `npm run build`, `npm run test:release` (`14/14`), focused notification components (`21/21`), PostgreSQL SLA processing (`10/10`), and feature Playwright E2E (`2/2`). |
+
+
+## Integration of `origin/sprint-3-staging` (`03d5eab`, PR #99) — 2026-12-03
+
+Merged `origin/sprint-3-staging` (`03d5eab`) into `feature/15-sprint-3-full-stack-notifications-sla-admin-escalation`. Because PR #99 introduced staging migrations `0020_outgoing_speed_demon.sql` and `0021_parallel_bloodstorm.sql` (including `departments_name_unique`), Issue #15's schema and immutability/backfill migrations were renumbered to `0022_notifications-and-scheduled-job-events.sql` and `0023_notifications-immutability-and-sla-backfill.sql` with `0000`–`0021` untouched, synthetic `departments` fixture names in `notifications.test.ts` and `e2e/notifications-sla-escalation.spec.ts` were made unique, `migratorOwnership.test.ts` table count was updated to `39/39`, and `shell.test.tsx`, `cors.ts`, `packages/contracts/src/index.ts`, and `ai_use.md` were reconciled.
+
+| Post-merge Check | Result | Evidence |
+| --- | --- | --- |
+| `drizzle-kit check` | Passed, exit 0 | Verified `0000`–`0023` journal and snapshot chain |
+| `npm run typecheck` and `npm run lint` | Passed, exit 0 | Full merged workspace |
+| `npm run test:contracts` and `npm run test:api` | Passed: `70/70` contracts, `322/322` API (`41` files) | Includes merged CORS, routes, OIDC, and notification contracts |
+| Merged component suites (`shell`, `notifications`, `notificationBell`) | Passed: `36/36` | Role-filtered navigation with `/admin/users`, `/admin/departments`, `/notifications`, `/admin/escalations`, plus synchronized bell/inbox polling |
+| Fresh `0000`–`0023` PostgreSQL migration, seed, and integration suites | Passed: `28/28` across 7 Issue #15 / shared migration & privilege files | `artifacts/issue15-postmerge-migrate.log`, `issue15-postmerge-seed.log`, `issue15-postmerge-pg.log` (`attachmentMigration`, `migratorOwnership`, `runtimePrivileges`, `reviewerLegacyMigrations`, `notificationMigration`, `notifications`, `slaProcessing`). PR #99's `accounts.test.ts` and `departmentNameMigration.test.ts` use `new URL(...).pathname` (POSIX pathing for Linux CI) and were left unmodified on Windows. |
+| Post-merge Playwright E2E (`e2e/notifications-sla-escalation.spec.ts`) | Passed: `2/2`, zero skips, exit 0 | `artifacts/issue15-postmerge-e2e.log`; fresh `0000`–`0023` browser DB on `127.0.0.1:55433` with built production web/API servers |
+| `source-manifest.sha256` | Verified, `86/86` | Recomputed LF-normalized SHA-256 across all 86 tracked Issue #15 paths (`0022`/`0023`) |
