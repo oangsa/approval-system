@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import {
     approvalTaskSchema,
     type CreateRequest,
@@ -131,7 +131,7 @@ test("E2E-11 complete SLA, reminder, admin escalation, safe routing handoff, and
         const slotId = slot.slotId;
         const requestNumber = fixture.submitted.requestNumber!;
         const [slotRow] = await db.connection
-            .select({ dueAt: approvalSlots.dueAt })
+            .select({ dueAt: approvalSlots.dueAt, version: approvalSlots.version })
             .from(approvalSlots)
             .where(eq(approvalSlots.id, slotId));
         expect(slotRow?.dueAt?.toISOString()).toBe(monday1000Bangkok.toISOString());
@@ -234,11 +234,44 @@ test("E2E-11 complete SLA, reminder, admin escalation, safe routing handoff, and
         await expect(adminPage.locator("main")).not.toContainText(CONFIDENTIAL_JUSTIFICATION);
 
         const escalationArticle = adminPage.locator("article").filter({ hasText: `SLA escalation: ${requestNumber}` });
-        await escalationArticle.getByRole("link", { name: "Open escalations" }).click();
+        const openEscalations = escalationArticle.getByRole("link", { name: "Open escalations" });
+        await openEscalations.click();
         await expect(adminPage).toHaveURL(new RegExp(`/admin/escalations\\?taskId=${slotId}&page=(?:[2-9]|[1-9][0-9]+)$`));
 
         const escalatedRow = adminPage.getByRole("row").filter({ hasText: requestNumber });
         await expect(escalatedRow).toBeVisible();
+        await expect(escalatedRow).toContainText("Escalated task");
+        await expect(escalatedRow).toContainText("Overdue");
+
+        const focusedUrl = new URL(adminPage.url());
+        const focusedPage = Number(focusedUrl.searchParams.get("page"));
+        await adminPage.reload();
+        await expect(adminPage).toHaveURL(focusedUrl.href);
+        await expect(escalatedRow).toContainText("Escalated task");
+
+        const pagination = adminPage.getByRole("navigation", { name: "Results pagination" });
+        await pagination.getByRole("button", { name: "Previous", exact: true }).click();
+        await expect(adminPage).toHaveURL(`/admin/escalations?page=${focusedPage - 1}`);
+        await expect(pagination).toContainText(`Page ${focusedPage - 1} of`);
+        await expect(escalatedRow).toHaveCount(0);
+
+        await adminPage.goBack();
+        await expect(adminPage).toHaveURL(focusedUrl.href);
+        await expect(escalatedRow).toContainText("Escalated task");
+        await adminPage.goBack();
+        await expect(adminPage).toHaveURL("/notifications");
+        await openEscalations.click();
+        await expect(adminPage).toHaveURL(focusedUrl.href);
+        await expect(escalatedRow).toContainText("Escalated task");
+
+        // Move exactly one page of fixture tasks after the target while leaving its deadline untouched.
+        await db.connection.update(approvalSlots)
+            .set({ dueAt: new Date("2026-11-10T03:00:00.000Z") })
+            .where(inArray(approvalSlots.id, paginationSlotIds));
+        await adminPage.reload();
+        const relocatedUrl = new URL(focusedUrl);
+        relocatedUrl.searchParams.set("page", String(focusedPage - 1));
+        await expect(adminPage).toHaveURL(relocatedUrl.href);
         await expect(escalatedRow).toContainText("Escalated task");
         await expect(escalatedRow).toContainText("Overdue");
         await expect(adminPage.locator("main")).not.toContainText(CONFIDENTIAL_TITLE);
@@ -262,13 +295,14 @@ test("E2E-11 complete SLA, reminder, admin escalation, safe routing handoff, and
         const reassignResponse = await reassignResponsePromise;
         expect(reassignResponse.status()).toBe(200);
         const reassignedTask = approvalTaskSchema.parse(await reassignResponse.json());
+        expect(reassignedTask.slotId).toBe(slotId);
         expect(reassignedTask.dueAt).toBe(monday1000Bangkok.toISOString());
         expect(reassignedTask.assignedReviewer.id).toBe(fixture.replacement.id);
-        expect(reassignedTask.version).toBe(1);
+        expect(reassignedTask.version).toBe(slotRow!.version + 1);
 
-        await expect(adminPage.getByRole("row").filter({ hasText: requestNumber })).toContainText(
-            fixture.replacement.displayName,
-        );
+        await expect(escalatedRow).toContainText(fixture.replacement.displayName);
+        await expect(escalatedRow).toContainText(`Task version ${reassignedTask.version}`);
+        await expect(escalatedRow).toContainText("Escalated task");
         await adminPage.screenshot({ path: testInfo.outputPath("e2e-11-admin-escalation-reassigned.png"), fullPage: true });
 
         // 6. Replacement reviewer completes the task; subsequent SLA run produces zero new pending reminders.
@@ -284,11 +318,11 @@ test("E2E-11 complete SLA, reminder, admin escalation, safe routing handoff, and
         await replacementPage.getByRole("dialog").getByRole("button", { name: "Confirm approval", exact: true }).click();
         await expect(replacementPage.getByRole("status").filter({ hasText: "Decision recorded" })).toContainText("APPROVED");
 
-        for (const paginationSlotId of paginationSlotIds)
-        {
-            await db.connection.update(approvalSlots).set({ dueAt: new Date("2026-11-10T03:00:00.000Z") })
-                .where(eq(approvalSlots.id, paginationSlotId));
-        }
+        await adminPage.goto(focusedUrl.href);
+        await expect(adminPage.getByRole("alert")).toContainText("This escalated task is unavailable or has been resolved.");
+        await expect(escalatedRow).toHaveCount(0);
+        expect(confidentialReads).toEqual([]);
+
         const postCompletionRun = await new SlaService(
             new SlaUnitOfWork(db.connection),
             () => monday1100Bangkok,
