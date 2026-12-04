@@ -1,11 +1,31 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { http as mockHttp, HttpResponse } from "msw";
 import { MemoryRouter } from "react-router";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { ReportSearch } from "@workflow/contracts";
+import { ApiFailure } from "../../app/api/errors";
 import { reportingApi } from "../../app/api/reporting";
+import { beginSession, currentGeneration, endSession } from "../../app/api/tokenStore";
+import { PreferencesProvider } from "../../app/modules/preferences/preferencesContext";
 import { ReportsPage } from "../../app/modules/reports/ReportsPage";
-const session = vi.hoisted(() => ({ generation: 0, user: { id: "owner", department: null } }));
+import { server } from "../helpers/server";
+
+const session = vi.hoisted(() => ({ generation: 0, user: { id: "owner", department: null as { id: string; name: string } | null } }));
 vi.mock("../../app/modules/auth/sessionContext", () => ({ useSession: () => session }));
-afterEach(() => vi.restoreAllMocks());
+
+beforeEach(() =>
+{
+    session.generation = currentGeneration();
+    session.user = { id: "owner", department: null };
+});
+
+afterEach(() =>
+{
+    vi.restoreAllMocks();
+    session.generation = currentGeneration();
+    session.user = { id: "owner", department: null };
+});
+
 const pagination = { currentPage: 1, pageSize: 20, totalPages: 1, totalCount: 1, hasPrevious: false, hasNext: false };
 test("renders server aggregates and filters to an authorized department", async () =>
 {
@@ -23,4 +43,236 @@ test("shows request failure rather than empty data", async () =>
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not load reports.");
     expect(screen.getByRole("button", { name: "Retry" })).toBeVisible();
     expect(screen.queryByText("No report data available.")).not.toBeInTheDocument();
+});
+
+test("UI-19 exports current normalized query as PDF, revokes object URL, and preserves active filters and table", async () =>
+{
+    vi.stubEnv("VITE_API_BASE_URL", "http://localhost/api");
+    beginSession("report-jwt");
+    session.generation = currentGeneration();
+
+    const pagedPagination = { currentPage: 2, pageSize: 10, totalPages: 3, totalCount: 25, hasPrevious: true, hasNext: true };
+    let capturedSearchPayload: ReportSearch | null = null;
+    let capturedPdfPayload: ReportSearch | null = null;
+    let capturedAuth: string | null = null;
+
+    server.use(
+        mockHttp.post("http://localhost/api/v1/reports/requests/search", async ({ request }) =>
+        {
+            capturedSearchPayload = (await request.json()) as ReportSearch;
+            return HttpResponse.json(
+                [{ dimension: "TYPE", key: "7bb91ef4-5982-405f-8bd5-61b5c3cf410b", label: "Operations", count: 7 }],
+                { headers: { "X-Pagination": JSON.stringify(pagedPagination) } },
+            );
+        }),
+        mockHttp.post("http://localhost/api/v1/reports/requests/pdf", async ({ request }) =>
+        {
+            capturedAuth = request.headers.get("authorization");
+            capturedPdfPayload = (await request.json()) as ReportSearch;
+            return new HttpResponse(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34]), {
+                status: 200,
+                headers: {
+                    "Content-Type": "application/pdf",
+                    "Content-Disposition": 'attachment; filename="requests-report-type-page-2.pdf"',
+                },
+            });
+        }),
+    );
+
+    const createObjectUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:http://localhost/report-page-2");
+    const revokeObjectUrl = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    let downloadedName = "";
+    let downloadedHref = "";
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement)
+    {
+        downloadedName = this.download;
+        downloadedHref = this.href;
+    });
+
+    render(
+        <MemoryRouter initialEntries={["/reports?dimension=TYPE&status=APPROVED&statusCondition=NOTEQUAL&createdFrom=2026-11-01&createdTo=2026-11-10&search=ops&sort=count+desc&page=2&pageSize=10"]}>
+            <ReportsPage />
+        </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Operations")).toBeVisible();
+    const downloadButton = screen.getByRole("button", { name: "Download current page as PDF" });
+    expect(downloadButton).toBeEnabled();
+
+    fireEvent.click(downloadButton);
+
+    await waitFor(() => expect(anchorClick).toHaveBeenCalledTimes(1));
+    expect(capturedAuth).toBe("Bearer report-jwt");
+    expect(capturedPdfPayload).toEqual(capturedSearchPayload);
+    expect(capturedPdfPayload).toEqual({
+        dimension: "TYPE",
+        pageNumber: 2,
+        pageSize: 10,
+        orderBy: "count desc",
+        search: [
+            { name: "status", condition: "NOTEQUAL", value: "APPROVED" },
+            { name: "createdAt", condition: "GREATEROREQUAL", value: new Date("2026-11-01T00:00:00+07:00").toISOString() },
+            { name: "createdAt", condition: "LESSER", value: new Date(new Date("2026-11-10T00:00:00+07:00").valueOf() + 86400000).toISOString() },
+        ],
+        searchTerm: { name: "label", value: "ops" },
+    });
+    expect(createObjectUrl).toHaveBeenCalledTimes(1);
+    expect(downloadedHref).toBe("blob:http://localhost/report-page-2");
+    expect(downloadedName).toBe("requests-report-type-page-2.pdf");
+    expect(revokeObjectUrl).toHaveBeenCalledWith("blob:http://localhost/report-page-2");
+    expect(screen.getByText("Operations")).toBeVisible();
+    expect(screen.getByText("25 groups · Page 2 of 3")).toBeVisible();
+    endSession();
+});
+
+test("UI-19 prevents duplicate PDF export clicks while busy and announces status", async () =>
+{
+    let releasePdf!: () => void;
+    vi.spyOn(reportingApi, "search").mockResolvedValue({
+        items: [{ dimension: "STATUS", key: "PENDING", label: "Pending approval", count: 4 }],
+        pagination,
+    });
+    const exportPdf = vi.spyOn(reportingApi, "exportPdf").mockImplementation(() => new Promise<void>((resolve) =>
+    {
+        releasePdf = resolve;
+    }));
+
+    render(<MemoryRouter initialEntries={["/reports"]}><ReportsPage /></MemoryRouter>);
+    expect(await screen.findByText("Pending approval")).toBeVisible();
+
+    const downloadButton = screen.getByRole("button", { name: "Download current page as PDF" });
+    fireEvent.click(downloadButton);
+    fireEvent.click(downloadButton);
+
+    expect(exportPdf).toHaveBeenCalledTimes(1);
+    expect(downloadButton).toBeDisabled();
+    expect(downloadButton).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("status")).toHaveTextContent("Generating PDF…");
+
+    await act(async () =>
+    {
+        releasePdf();
+    });
+
+    await waitFor(() => expect(downloadButton).toBeEnabled());
+    expect(downloadButton).not.toHaveAttribute("aria-busy");
+    expect(screen.queryByText("Generating PDF…")).not.toBeInTheDocument();
+});
+
+test("UI-19 retains filters and loaded table on PDF error with Support ID and recovers on retry", async () =>
+{
+    vi.spyOn(reportingApi, "search").mockResolvedValue({
+        items: [{ dimension: "STATUS", key: "APPROVED", label: "Approved", count: 9 }],
+        pagination,
+    });
+    const exportPdf = vi.spyOn(reportingApi, "exportPdf")
+        .mockRejectedValueOnce(new ApiFailure({
+            kind: "http",
+            status: 500,
+            code: "INTERNAL_ERROR",
+            message: "PDF renderer crashed",
+            requestId: "req-pdf-500",
+        }))
+        .mockResolvedValueOnce(undefined);
+
+    render(<MemoryRouter initialEntries={["/reports?status=APPROVED&search=App"]}><ReportsPage /></MemoryRouter>);
+    expect(await screen.findByText("Approved")).toBeVisible();
+    expect(screen.getByText("Label: App")).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: "Download current page as PDF" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("The service encountered an unexpected error. Try again.");
+    expect(alert).toHaveTextContent("Support ID: req-pdf-500");
+    expect(screen.getByText("Approved")).toBeVisible();
+    expect(screen.getByText("Label: App")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Download current page as PDF" })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry PDF download" }));
+    await waitFor(() => expect(exportPdf).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    expect(screen.getByText("Approved")).toBeVisible();
+});
+
+test("UI-19 aborts and discards in-flight PDF export when filters or session generation change", async () =>
+{
+    vi.spyOn(reportingApi, "search").mockResolvedValue({
+        items: [{ dimension: "STATUS", key: "DRAFT", label: "Draft", count: 2 }],
+        pagination,
+    });
+
+    const signals: (AbortSignal | undefined)[] = [];
+    let rejectFirst!: (error: unknown) => void;
+    let resolveSecond!: () => void;
+    const exportPdf = vi.spyOn(reportingApi, "exportPdf")
+        .mockImplementationOnce((_query, options) =>
+        {
+            signals.push(options?.signal);
+            return new Promise<void>((_resolve, reject) =>
+            {
+                rejectFirst = reject;
+            });
+        })
+        .mockImplementationOnce((_query, options) =>
+        {
+            signals.push(options?.signal);
+            return new Promise<void>((resolve) =>
+            {
+                resolveSecond = resolve;
+            });
+        });
+
+    const view = render(<MemoryRouter initialEntries={["/reports?dimension=STATUS"]}><ReportsPage /></MemoryRouter>);
+    expect(await screen.findByText("Draft")).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: "Download current page as PDF" }));
+    expect(exportPdf).toHaveBeenCalledTimes(1);
+    expect(signals[0]?.aborted).toBe(false);
+
+    fireEvent.change(screen.getByLabelText("Sort"), { target: { value: "count desc" } });
+    expect(signals[0]?.aborted).toBe(true);
+    await act(async () =>
+    {
+        rejectFirst(new ApiFailure({ kind: "http", status: 500, code: "INTERNAL_ERROR", message: "Stale failure", requestId: "stale-id" }));
+    });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    expect(await screen.findByText("Draft")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Download current page as PDF" }));
+    expect(exportPdf).toHaveBeenCalledTimes(2);
+    expect(signals[1]?.aborted).toBe(false);
+
+    session.generation = 5;
+    session.user = { id: "next-user", department: null };
+    view.rerender(<MemoryRouter initialEntries={["/reports?dimension=STATUS&sort=count+desc"]}><ReportsPage /></MemoryRouter>);
+
+    expect(signals[1]?.aborted).toBe(true);
+    await act(async () =>
+    {
+        resolveSecond();
+    });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+
+test("Thai report filters and safe PDF error retain the current view", async () =>
+{
+    HTMLDialogElement.prototype.showModal = function ()
+    {
+        this.setAttribute("open", "");
+    };
+    HTMLDialogElement.prototype.close = function ()
+    {
+        this.removeAttribute("open");
+    };
+    vi.spyOn(reportingApi, "search").mockResolvedValue({ items: [], pagination });
+    vi.spyOn(reportingApi, "exportPdf").mockRejectedValue(new ApiFailure({ kind: "http", status: 500, code: "INTERNAL_ERROR", message: "SELECT secret FROM users", requestId: "safe-id" }));
+    render(<PreferencesProvider initialLanguage="th" detectClientLanguage={false}><MemoryRouter><ReportsPage /></MemoryRouter></PreferencesProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "ตัวกรอง" }));
+    expect(screen.getByRole("dialog", { name: "ตัวกรองรายงาน" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "ยกเลิก" }));
+    fireEvent.click(screen.getByRole("button", { name: "ดาวน์โหลดหน้านี้เป็น PDF" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("safe-id");
+    expect(alert).not.toHaveTextContent("SELECT secret");
 });

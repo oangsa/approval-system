@@ -1,12 +1,50 @@
 import { paginationSchema, refreshResponseSchema } from "@workflow/contracts";
-import { ApiFailure } from "./errors";
+import { parseContentDispositionFileName, triggerBrowserDownload } from "~/lib/download";
+import { ApiFailure, parseErrorEnvelope } from "./errors";
 import { currentGeneration, endSession, readAccessToken, writeAccessToken } from "./tokenStore";
-import { parseErrorEnvelope } from "./errors";
 
 export interface IHttpOptions extends Omit<RequestInit, "body">
 {
     body?: unknown;
     generation?: number;
+}
+
+export interface IBinaryHttpOptions extends IHttpOptions
+{
+    expectedContentType?: string | readonly string[];
+    fallbackFileName?: string;
+    defaultFileName?: string;
+    accept?: string;
+}
+
+export interface IBinaryHttpResult
+{
+    blob: Blob;
+    fileName: string;
+    contentType: string;
+    requestId: string | null;
+}
+
+function parseJsonSafely(text: string): unknown
+{
+    if (!text)
+    {
+        return undefined;
+    }
+    try
+    {
+        return JSON.parse(text);
+    }
+    catch
+    {
+        return undefined;
+    }
+}
+
+function matchesExpectedContentType(actualMediaType: string, expected: string | readonly string[]): boolean
+{
+    const list = typeof expected === "string" ? [expected] : expected;
+    return list.some((candidate) => candidate.trim().toLowerCase() === actualMediaType);
 }
 
 export function apiBaseUrl(): string
@@ -147,4 +185,168 @@ export function revokeSession(token: string | null, retryGeneration?: number): P
 export async function httpFor<T>(path: string, schema: { parse(value: unknown): T }, options: IHttpOptions = {}): Promise<T>
 {
     return schema.parse(await http(path, options));
+}
+
+async function sendBinary(path: string, options: IBinaryHttpOptions, generation: number, allowRefresh: boolean): Promise<IBinaryHttpResult>
+{
+    if (options.signal?.aborted || generation !== currentGeneration())
+    {
+        throw abortFailure();
+    }
+
+    const {
+        body,
+        generation: ignoredGeneration,
+        expectedContentType,
+        fallbackFileName,
+        defaultFileName,
+        accept,
+        headers,
+        ...init
+    } = options;
+    void ignoredGeneration;
+
+    const requestHeaders = new Headers(headers);
+    if (accept && !requestHeaders.has("Accept"))
+    {
+        requestHeaders.set("Accept", accept);
+    }
+    if (body !== undefined && !requestHeaders.has("Content-Type"))
+    {
+        requestHeaders.set("Content-Type", "application/json");
+    }
+
+    const token = readAccessToken();
+    if (!requestHeaders.has("Authorization") && token?.generation === generation)
+    {
+        requestHeaders.set("Authorization", `Bearer ${token.token}`);
+    }
+
+    const eligible = allowRefresh && !authPaths.has(path) && requestHeaders.has("Authorization");
+    let response: Response;
+    try
+    {
+        response = await fetch(`${baseUrl()}${path}`, {
+            ...init,
+            headers: requestHeaders,
+            credentials: "include",
+            body: body === undefined ? undefined : JSON.stringify(body),
+        });
+    }
+    catch (cause)
+    {
+        if (options.signal?.aborted || generation !== currentGeneration())
+        {
+            throw abortFailure();
+        }
+        throw new ApiFailure({ kind: "network", message: "Network request failed", cause });
+    }
+
+    if (options.signal?.aborted || generation !== currentGeneration())
+    {
+        throw abortFailure();
+    }
+
+    if (!response.ok)
+    {
+        const errorText = await response.text().catch(() => "");
+        if (options.signal?.aborted || generation !== currentGeneration())
+        {
+            throw abortFailure();
+        }
+        const errorBody = parseJsonSafely(errorText);
+
+        if (response.status === 401 && eligible)
+        {
+            if (await refreshAccessToken(generation))
+            {
+                return sendBinary(path, options, generation, false);
+            }
+            if (generation !== currentGeneration())
+            {
+                throw failureFor(response, errorBody);
+            }
+        }
+        else if (response.status === 401 && !allowRefresh && !authPaths.has(path) && requestHeaders.has("Authorization"))
+        {
+            endSession(generation);
+        }
+
+        throw failureFor(response, errorBody);
+    }
+
+    const rawContentType = response.headers.get("Content-Type") ?? "";
+    const mediaType = rawContentType.split(";")[0]?.trim().toLowerCase() ?? "";
+    if (expectedContentType !== undefined && !matchesExpectedContentType(mediaType, expectedContentType))
+    {
+        throw new ApiFailure({
+            kind: "malformed",
+            status: response.status,
+            code: "INVALID_BINARY_RESPONSE",
+            message: `Unexpected response content type: ${mediaType || "unknown"}`,
+            requestId: response.headers.get("x-request-id") ?? undefined,
+        });
+    }
+
+    let blob: Blob;
+    try
+    {
+        if (typeof response.blob === "function")
+        {
+            blob = await response.blob();
+        }
+        else
+        {
+            const buffer = await response.arrayBuffer();
+            blob = new Blob([buffer], { type: mediaType || "application/octet-stream" });
+        }
+    }
+    catch (cause)
+    {
+        if (options.signal?.aborted || generation !== currentGeneration())
+        {
+            throw abortFailure();
+        }
+        throw new ApiFailure({ kind: "network", message: "Network request failed", cause });
+    }
+
+    if (options.signal?.aborted || generation !== currentGeneration())
+    {
+        throw abortFailure();
+    }
+
+    const fileName = parseContentDispositionFileName(
+        response.headers.get("Content-Disposition"),
+        fallbackFileName,
+        defaultFileName,
+    );
+
+    return {
+        blob,
+        fileName,
+        contentType: mediaType || blob.type || "application/octet-stream",
+        requestId: response.headers.get("x-request-id"),
+    };
+}
+
+export async function httpBinary(path: string, options: IBinaryHttpOptions = {}): Promise<IBinaryHttpResult>
+{
+    const generation = options.generation ?? currentGeneration();
+    if (authPaths.has(path))
+    {
+        return enqueue(() => sendBinary(path, options, generation, false));
+    }
+    return sendBinary(path, options, generation, true);
+}
+
+export async function httpBinaryDownload(path: string, options: IBinaryHttpOptions = {}): Promise<IBinaryHttpResult>
+{
+    const generation = options.generation ?? currentGeneration();
+    const result = await httpBinary(path, { ...options, generation });
+    if (options.signal?.aborted || generation !== currentGeneration())
+    {
+        throw abortFailure();
+    }
+    triggerBrowserDownload(result.blob, result.fileName);
+    return result;
 }
