@@ -1,6 +1,6 @@
 # Definition of Done — Issue #15: Notifications, SLA & Admin Escalation
 
-**Status:** PR #100 review fixes implemented locally; two baseline web test failures keep full verification incomplete; current evidence tracked in [verification.md](verification.md) and [STS](sts.md)\
+**Status:** PR #100 inbox navigation remediation verified locally; hosted CI and teammate approval remain pending; current evidence tracked in [verification.md](verification.md) and [STS](sts.md)\
 **Authorities:** [SDS](sds.md), [API Contract](api-contract.md), [Data Contract](data-contract.md), [UI Contract](ui-contract.md), [Acceptance Criteria](acceptance-criteria.md), [STS](sts.md), [Scheduler Runbook](scheduler-runbook.md)
 
 ---
@@ -22,11 +22,15 @@
   - `NotificationBell` in `AppShell` header (45s visible polling, pause when hidden, immediate refresh on visibility return, `X-Pagination.totalCount` badge).
   - `/notifications` page (All/Unread toggle, Mark all read, per-item mark read, `Asia/Bangkok` timestamps, safe routing links with `TASK_ESCALATED` -> `/admin/escalations?taskId=...`, skeleton/empty/error states, EN/TH localization, dark/light themes, keyboard/responsive/reduced-motion compliance).
 - [x] **PR #98 Integration & Escalations (B04):** Merged PR #98 (`b4ceadb`) from `origin/sprint-3-staging`; wired `TASK_REASSIGNED` in `AssignmentRepository.Reassign`, `now` clock injection into `AssignmentUnitOfWork` for `AssignmentRepository.AdminSearch`, active delegate reminders in `SlaRepository`, authorized paginated `?taskId` locator and highlight in `EscalationsPage.tsx`, and `e2e/notifications-sla-escalation.spec.ts` (`E2E-11`, `E2E-15`).
-- [ ] **Verification & Test Suite:** Record final typecheck, lint, build, unit/API/contract/component, release, PostgreSQL and browser results in `verification.md`. Preserve initial failures and existing skips; do not describe the full suite as passed when a component test failed. Native disposable PostgreSQL is available locally; Docker is not required for this verification environment.
+- [x] **Verification & Test Suite:** Current remediation passed typecheck, lint, build, 803 application tests, 14 release tests, 314 PostgreSQL integration tests and 62 browser tests. Results and initial failures are preserved in `verification.md`. Native disposable PostgreSQL was used; Docker image builds and hosted CI were not rerun locally.
 - [ ] **Delivery & Governance Gates:** `ai_use.md` updated per `AGENTS.md`, scoped atomic commits reviewed, teammate PR review on `sprint-3-staging`, and reviewed promotion to `dev` and `main`.
 
 ## Current acceptance and release gates
 
-Baseline 6e9165a hosted CI success is historical evidence from the supplied review. The locally committed remediation has passing typecheck, lint, build, API (323), contracts (70), release (14), initialization (1), PostgreSQL integration (314, zero skips), full Playwright (62, zero skips), and required notification regressions. Full web verification remains unchecked because two failures reproduce on the unchanged baseline. See the current [verification record](verification.md) for browser outcome and preserved recovery evidence.
+The previously reported two web failures were subsequently resolved; see the dated evidence in [verification.md](verification.md). Local checks for this remediation passed. The attachment reports passing hosted CI on `7a99160` as historical supplied evidence only; that revision is absent locally and does not verify the current changes.
 
-The verification checkbox above remains unchecked. Updated-revision hosted CI, independent teammate review, Cloud Scheduler provisioning/live invocation, and reviewed branch promotions remain separate pending gates. Local assistance records and contracts have been updated. The owner authorized scoped local commits; no push, merge or deployment was performed.
+- [ ] **Final revision hosted CI:** Pending.
+- [ ] **Independent teammate review:** Pending.
+- [ ] **Production release:** Scheduler provisioning and live invocation, reviewed promotions and deployment pending.
+
+Latest review: [PR #100 review, December 4](https://github.com/oangsa/approval-system/pull/100#pullrequestreview-6185810606)

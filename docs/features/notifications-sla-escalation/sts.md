@@ -1,6 +1,6 @@
 # Software Test Specification (STS) — Issue #15: Notifications, SLA & Admin Escalation
 
-**Status:** Feature PostgreSQL/browser, focused component, typecheck/lint/build and release verification passed; Withdrawal policy B02 is owner-approved and implemented; unrelated full-suite failures remain open. See [dated verification](verification.md).\
+**Status:** Current inbox remediation passed local verification: 803 application tests, 314 PostgreSQL tests, 62 browser tests, 14 release tests, typecheck, lint and build. Hosted CI and teammate approval remain pending. Withdrawal policy B02 is owner-approved and implemented. See [dated verification](verification.md).\
 **Authorities:** [System Test Spec](../../specs/test.md), [SDS](sds.md), [API Contract](api-contract.md), [Data Contract](data-contract.md), [UI Contract](ui-contract.md), [Acceptance Criteria](acceptance-criteria.md)
 
 All 25 issue-mapped system test IDs plus 2 migration/privilege IDs (`MIG-01`, `MIG-02`) are specified below. Statuses are finalized only against executed assertions on the integrated tree (`b4ceadb` + Issue #15). Initial failures and later reruns remain separately recorded in [verification.md](verification.md).
@@ -58,6 +58,10 @@ The current local results and baseline comparison are recorded in the latest sec
 | UI-17-READ-RECOVERY | No fabricated timestamps/counts; busy through reconciliation; cached error/Retry; logout late success/failure; superseding refresh | notificationBell.test.tsx; notifications.test.tsx |
 | SEC-15 boundary | Domain verifier failures map to unchanged 401/403/503 HTTP behavior | slaJob.test.ts |
 
-The full web suite is not green: 403/405 pass; both failures also reproduce on an unchanged 6e9165a snapshot. Full PostgreSQL integration passes 314/314 with built HTTP smoke enabled and no skips. Hosted CI on the edited tree and teammate signoff remain pending.
+Historical December 3 result: the full web suite passed 403/405; both failures also reproduced on an unchanged 6e9165a snapshot. Those failures were subsequently resolved as recorded in verification.md. Full PostgreSQL integration passed 314/314 with built HTTP smoke enabled and no skips. Hosted CI on the edited tree and teammate signoff remained pending.
 
-The final full Playwright run passes 62/62 with no skips after a clean database reset, migration and seed. It includes E2E-11/E2E-15, the new bilingual responsive-header regression and all original overflow assertions. Typecheck, lint and workspace build pass on this final source tree; the LF-normalized source manifest verifies 100/100 paths.
+The earlier full Playwright run passed 62/62 with no skips after a clean database reset, migration and seed. It included E2E-11/E2E-15, the new bilingual responsive-header regression and all original overflow assertions. Typecheck, lint and workspace build passed on that source tree; its LF-normalized source manifest verified 100/100 paths. Current inbox remediation evidence is recorded separately below and in verification.md.
+
+| Subcases | Requirements | Setup | Assertions | Executable coverage | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| `INBOX-NAV-01`–`05` | `N-08`, `E-02`, `UI-17` | Real data router and shared provider: pending link, unrelated loader, submitting action, cancellation and stale session/departure responses | Pending navigation survives invalid-page reconciliation; idle cancellation clamps the page with filter preserved; stale results cannot restore the inbox | `apps/web/tests/components/notifications.test.tsx` | Five passed locally; full web suite 410/410; see verification.md |

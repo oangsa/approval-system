@@ -13,7 +13,7 @@
   - `NotificationProvider` tracks the active session `generation` (from `useSession()`) and a monotonic `mutationEpoch` counter.
   - Every poll or inbox search captures `{ capturedGeneration, capturedMutationEpoch }` and passes an `AbortSignal`.
   - When a fetch resolves, its result is applied **only if** `capturedGeneration === currentGeneration` and `capturedMutationEpoch === currentMutationEpoch`. Starting and settling mutations invalidate searches, and searches are deferred while a mutation is pending. After the final mutation settles, authoritative refresh restores counts, preview, inbox rows and pagination. Responses begun before or during mutations cannot overwrite fresher state or stamp a newly created notification as read.
-  - On the Unread tab, successful read mutations refresh pagination and clamp an empty out-of-range page to a valid page, keeping the route query synchronized. Successful mutation recovery clears stale errors.
+  - On the Unread tab, successful read mutations refresh pagination and clamp an empty out-of-range page to a valid page, keeping the route query synchronized. Correction waits until router navigation is idle, including during loading and submitting; if navigation is cancelled, it rechecks the active query and preserves its filter. Successful mutation recovery clears stale errors.
   - On logout, `401` expiration, or account switch (`generation` change), `ProtectedLayout` unmounts `AppShell` and `NotificationProvider`, aborting in-flight requests and clearing all cached notifications and unread badges immediately (`UI-AC-18`, `E2E-15`).
   - Zero private notification data is serialized into public SSR HTML (`SEC-14`).
 
