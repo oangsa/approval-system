@@ -101,7 +101,7 @@ test("the account menu exposes identity details and signs out", async () =>
     await user.click(screen.getByRole("button", { name: "Ada Lovelace" }));
     const menu = screen.getByRole("region", { name: "Account details" });
     expect(menu).toHaveTextContent("ada@example.com");
-    expect(menu).toHaveTextContent("REQUESTER, REVIEWER");
+    expect(menu).toHaveTextContent("Requester, Reviewer");
 
     await user.click(screen.getByRole("button", { name: /Sign out/ }));
     await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
@@ -141,12 +141,20 @@ test.each<[UserSummary["roles"]]>([
     expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
 });
 
-test("desktop sidebar exposes labeled links without a collapse control", () =>
+test("UI-23: desktop collapse preserves labeled links independently of mobile drawer", async () =>
 {
     currentUser = identity();
     renderShell();
     const nav = screen.getByRole("navigation", { name: "Primary" });
-    expect(screen.queryByRole("button", { name: /collapse navigation|expand navigation/i })).not.toBeInTheDocument();
+    const user = userEvent.setup();
+    const collapse = screen.getByRole("button", { name: "Collapse navigation" });
+    expect(collapse).toHaveAttribute("aria-expanded", "true");
+    await user.click(collapse);
+    const expand = screen.getByRole("button", { name: "Expand navigation" });
+    expect(expand).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await user.click(expand);
+    expect(screen.getByRole("button", { name: "Collapse navigation" })).toHaveAttribute("aria-expanded", "true");
     expect(within(nav).getByRole("link", { name: "Dashboard" })).toHaveAttribute("aria-current", "page");
     expect(within(nav).getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
 });

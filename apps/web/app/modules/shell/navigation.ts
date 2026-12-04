@@ -1,9 +1,11 @@
 import type { UserRole } from "@workflow/contracts";
+import type { TranslationKey } from "~/lib/i18n";
 
 export interface INavigationItem
 {
     to: string;
     label: string;
+    labelKey: TranslationKey;
     /** Roles allowed to see this link; empty means every authenticated role. */
     roles: readonly UserRole[];
     section?: "workspace" | "administration";
@@ -11,15 +13,15 @@ export interface INavigationItem
 
 /** Only links to routes that actually ship in this feature are declared here. */
 export const navigationItems: readonly INavigationItem[] = [
-    { to: "/dashboard", label: "Dashboard", roles: [], section: "workspace" },
-    { to: "/requests", label: "My Requests", roles: ["REQUESTER"], section: "workspace" },
-    { to: "/reviews", label: "My Reviews", roles: ["REVIEWER"], section: "workspace" },
-    { to: "/reports", label: "Reports", roles: [], section: "workspace" },
-    { to: "/admin/request-types", label: "Request Types", roles: ["ADMINISTRATOR"], section: "administration" },
-    { to: "/admin/approval-policies", label: "Approval Policies", roles: ["ADMINISTRATOR"], section: "administration" },
-    { to: "/admin/reviewer-assignments", label: "Reviewer Assignments", roles: ["ADMINISTRATOR"], section: "administration" },
-    { to: "/admin/budget-policies", label: "Budget Policies", roles: ["ADMINISTRATOR"], section: "administration" },
-    { to: "/settings", label: "Settings", roles: [], section: "workspace" },
+    { to: "/dashboard", label: "Dashboard", labelKey: "nav.dashboard", roles: [], section: "workspace" },
+    { to: "/requests", label: "My Requests", labelKey: "nav.myRequests", roles: ["REQUESTER"], section: "workspace" },
+    { to: "/reviews", label: "My Reviews", labelKey: "nav.myReviews", roles: ["REVIEWER"], section: "workspace" },
+    { to: "/reports", label: "Reports", labelKey: "nav.reports", roles: [], section: "workspace" },
+    { to: "/admin/request-types", label: "Request Types", labelKey: "nav.requestTypes", roles: ["ADMINISTRATOR"], section: "administration" },
+    { to: "/admin/approval-policies", label: "Approval Policies", labelKey: "nav.approvalPolicies", roles: ["ADMINISTRATOR"], section: "administration" },
+    { to: "/admin/reviewer-assignments", label: "Reviewer Assignments", labelKey: "nav.reviewerAssignments", roles: ["ADMINISTRATOR"], section: "administration" },
+    { to: "/admin/budget-policies", label: "Budget Policies", labelKey: "nav.budgetPolicies", roles: ["ADMINISTRATOR"], section: "administration" },
+    { to: "/settings", label: "Settings", labelKey: "nav.settings", roles: [], section: "workspace" },
 ];
 
 /** Role-aware filtering: an item is visible only when its role grant matches the current union. */

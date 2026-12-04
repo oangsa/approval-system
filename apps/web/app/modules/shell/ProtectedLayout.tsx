@@ -1,4 +1,5 @@
 import { Navigate, Outlet, useLocation } from "react-router";
+import { useI18n } from "~/lib/i18n";
 import { useSession } from "~/modules/auth/sessionContext";
 import { AppShell } from "~/modules/shell/AppShell";
 
@@ -6,13 +7,14 @@ import { AppShell } from "~/modules/shell/AppShell";
 export function ProtectedLayout()
 {
     const { status, generation } = useSession();
+    const { t } = useI18n();
     const location = useLocation();
 
     if (status === "loading" || status === "idle")
     {
         return (
             <main className="flex min-h-screen items-center justify-center" aria-busy="true">
-                <p className="text-sm text-muted-foreground">Loading…</p>
+                <p className="text-sm text-muted-foreground">{t("shell.loading")}</p>
             </main>
         );
     }
