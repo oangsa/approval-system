@@ -254,3 +254,17 @@ Browser verification uses installed `/usr/bin/chromium` through an ignored local
 The UI-15 reference in the parent test specification now includes LOC-01–19. The existing O12 → UI-15 → E2E-11 mapping in `docs/specs/traceability.md` remains valid. README installation/runtime guidance was cross-checked and requires no change. The LF-normalized source manifest was refreshed and verified across 101 paths, including the essential route wrapper.
 
 Hosted CI on the new HEAD and independent teammate approval remain pending. Production Cloud Scheduler provisioning/live invocation and the historical GitGuardian alert disposition remain separate release/security verification gates; this bounded lifecycle fix does not establish those outcomes. Usage-window balance/reset and scheduling APIs are unavailable in this session, so no quota-triggered continuation automation was created or claimed.
+
+
+### Hosted verification follow-up: test transition synchronization
+
+The first pull-request workflow on `de4c47e` failed at the web-test step, while its same-HEAD push workflow passed that step. GitHub Actions logs/artifacts were inaccessible under the current Cloud network policy (`results-receiver.actions.githubusercontent.com` and `productionresultssa9.blob.core.windows.net` denied). Exact CI command reproduction locally passed 423/423 (`artifacts/pr100-ci-local-web.log`); this does not identify the hosted failure's cause.
+
+Independent shuffled execution reproduced a concrete LOC-18 test timing issue (seed 404): the assertion expected an aborted signal immediately after observing router `loading`, but RouterProvider had not yet committed that transition and run the layout cancellation. The failing run is retained in `artifacts/pr100-review-shuffle-404.log` (34 passed, 1 failed). A repeat passed, confirming the observed failure is scheduling-sensitive. Other pre-fix reruns also passed and are not red evidence.
+
+The follow-up changes only test synchronization: wait for actual committed cancellation before resolving delayed responses, and wait for the complete expected second correction destination. Existing destination, cancellation, state, exact UUID and budget assertions remain; no timeout increases, sleeps, production changes or disabled assertions. The source manifest was refreshed for the test change. The earlier full application/integration/browser results still cover the unchanged production bytes. Focused shuffled reruns, exact full CI web command, typecheck/lint and independent review are recorded below when complete. Hosted verification is rerun on the follow-up HEAD; prior failures remain historical evidence rather than being presented as a pass.
+
+- Implementation-agent shuffled focused reruns: seeds 401–405 each passed 35/35, zero skips (`artifacts/pr100-locator-race-green-{seed}.log`).
+- Exact full CI web command after synchronization fix: passed 423/423 across 43 files, exit 0 (`artifacts/pr100-ci-local-web-fixed.log` and JUnit XML).
+- Full typecheck and lint passed, exit 0 (`artifacts/pr100-locator-race-typecheck.log`, `artifacts/pr100-locator-race-lint.log`); whitespace and all 101 LF-normalized manifest entries verified.
+- Independent review found no blockers in the follow-up diff; eight independent `CI=true` shuffled focused runs (seeds 404, 704–710) each passed 35/35, 280 total test executions, exit 0 (`artifacts/pr100-review-fixed-shuffle-{seed}.log`).

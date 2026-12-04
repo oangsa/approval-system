@@ -1022,6 +1022,7 @@ test("LOC-16A pending Dashboard navigation wins over a late page-two locator res
     {
         await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
         fireEvent.click(screen.getByRole("link", { name: "Open Dashboard" }));
+        await waitFor(() => expect(search.mock.calls[1]![1]?.aborted).toBe(true));
         expect(router.state.navigation.state).toBe("loading");
         expect(router.state.navigation.location?.pathname).toBe("/dashboard");
         expect(router.state.location.pathname).toBe("/admin/escalations");
@@ -1101,9 +1102,9 @@ test.each([
             void router.navigate("/dashboard", { formMethod: "post", formData: new FormData() });
         });
     }
+    await waitFor(() => expect(signal.aborted).toBe(true));
     expect(router.state.navigation.state).toBe(pendingState);
     expect(router.state.location.pathname).toBe("/admin/escalations");
-    expect(signal.aborted).toBe(true);
     await act(async () =>
     {
         if (outcome === "success") lookup.resolve(locatorPage(2, true));
@@ -1130,7 +1131,7 @@ test("LOC-17 superseded pending navigation restarts verification of the current 
     await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
     const signal = search.mock.calls[1]![1]!;
     fireEvent.click(screen.getByRole("link", { name: "Open Dashboard" }));
-    expect(signal.aborted).toBe(true);
+    await waitFor(() => expect(signal.aborted).toBe(true));
     expect(router.state.navigation.state).toBe("loading");
     await act(async () =>
     {
@@ -1157,7 +1158,9 @@ test("LOC-18 pending automatic replacement revalidates the exact UUID after its 
         .mockResolvedValueOnce(locatorPage(2, true))
         .mockResolvedValueOnce(locatorPage(2, true));
     const router = renderPendingLocator({ queueLoader: (url) => new URL(url).searchParams.has("page") ? correction.promise : null });
-    await waitFor(() => expect(router.state.navigation.state).toBe("loading"));
+    // Router state changes before RouterProvider commits its transition and aborts the lookup.
+    await waitFor(() => expect(search.mock.calls[1]?.[1]?.aborted).toBe(true));
+    expect(router.state.navigation.state).toBe("loading");
     expect(router.state.historyAction).toBe("POP");
     expect(router.state.navigation.location?.search).toContain("page=2");
     expect(search).toHaveBeenCalledTimes(2);
@@ -1188,12 +1191,17 @@ test("LOC-18 pending automatic replacements preserve the two-correction budget",
         corrections++;
         return corrections === 1 ? first.promise : second.promise;
     } });
-    await waitFor(() => expect(router.state.navigation.state).toBe("loading"));
+    await waitFor(() => expect(search.mock.calls[1]?.[1]?.aborted).toBe(true));
+    expect(router.state.navigation.state).toBe("loading");
     expect(search).toHaveBeenCalledTimes(2);
     await act(async () => first.resolve(null));
-    await waitFor(() => expect(search).toHaveBeenCalledTimes(4));
-    expect(router.state.navigation.state).toBe("loading");
-    expect(router.state.navigation.location?.search).toContain("page=1");
+    await waitFor(() =>
+    {
+        expect(search).toHaveBeenCalledTimes(4);
+        expect(search.mock.calls[3]![1]?.aborted).toBe(true);
+        expect(router.state.navigation.state).toBe("loading");
+        expect(router.state.navigation.location?.search).toContain("page=1");
+    });
     await act(async () => second.resolve(null));
     expect(await screen.findByRole("alert")).toHaveTextContent("The routing queue changed while locating this task. Please retry.");
     expect(corrections).toBe(2);
@@ -1214,6 +1222,7 @@ test("LOC-19 pending filter navigation cannot be replaced by an obsolete matchin
     await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
     const signal = search.mock.calls[1]![1]!;
     fireEvent.change(screen.getByLabelText("Task status"), { target: { value: "WAITING" } });
+    await waitFor(() => expect(signal.aborted).toBe(true));
     expect(router.state.navigation.state).toBe("loading");
     expect(router.state.navigation.location?.search).toContain("status=WAITING");
     expect(signal.aborted).toBe(true);
