@@ -1,3 +1,4 @@
+import { useI18n } from "~/lib/i18n";
 import { useEffect, useState } from "react";
 import type { PublishedRequestType, RequestDetail } from "@workflow/contracts";
 import { readRevision, readRevisions } from "~/services/requestService";
@@ -15,6 +16,7 @@ export function RevisionHistory({ detail, definition }: IRevisionHistoryProps)
 interface IHistoryProps extends IRevisionHistoryProps { generation: number; signedIn: boolean; }
 function History({ detail, definition, generation, signedIn }: IHistoryProps)
 {
+    const { t } = useI18n();
     const [page, setPage] = useState(1);
     const [attempt, setAttempt] = useState(0);
     const [selected, setSelected] = useState("");
@@ -50,18 +52,18 @@ function History({ detail, definition, generation, signedIn }: IHistoryProps)
     const current = list?.scope === listScope ? list : null;
     const shown = snapshot?.scope === snapshotScope ? snapshot : null;
     const metadata = current?.result?.items.find((item) => item.id === selected);
-    return <section aria-label="Revision history" className="space-y-4">
-        <h2 className="text-lg font-semibold">Revision history</h2>
-        {current?.error ? <div role="alert">Could not load revisions. <Button onClick={() => setAttempt((value) => value + 1)}>Retry revisions</Button></div> : !current?.result ? <p role="status">Loading revisions…</p> : <>
-            {current.result.items.length === 0 ? <p>No submitted revisions.</p> : <label className="block space-y-2"><span>Select revision</span><select className="w-full rounded-md border bg-background p-2" value={selected} onChange={(event) => setSelected(event.target.value)}><option value="">Choose a revision</option>{current.result.items.map((item) => <option key={item.id} value={item.id}>Revision {item.revisionNumber}{item.id === detail.submittedRevision?.id ? " (current)" : ""}</option>)}</select></label>}
-            <nav aria-label="Revision pages" className="flex flex-wrap items-center gap-3"><Button disabled={!current.result.pagination.hasPrevious} onClick={() =>
+    return <section aria-label={t("requests.revisionHistory")} className="space-y-4">
+        <h2 className="text-lg font-semibold">{t("requests.revisionHistory")}</h2>
+        {current?.error ? <div role="alert">{t("requests.loadRevisionsError")} <Button onClick={() => setAttempt((value) => value + 1)}>{t("requests.retryRevisions")}</Button></div> : !current?.result ? <p role="status">{t("requests.loadingRevisions")}</p> : <>
+            {current.result.items.length === 0 ? <p>{t("requests.noRevisions")}</p> : <label className="block space-y-2"><span>{t("requests.selectRevision")}</span><select className="w-full rounded-md border bg-background p-2" value={selected} onChange={(event) => setSelected(event.target.value)}><option value="">{t("requests.chooseRevision")}</option>{current.result.items.map((item) => <option key={item.id} value={item.id}>{t("requests.revision", { number: item.revisionNumber })}{item.id === detail.submittedRevision?.id ? t("requests.current") : ""}</option>)}</select></label>}
+            <nav aria-label={t("requests.revisionPages")} className="flex flex-wrap items-center gap-3"><Button disabled={!current.result.pagination.hasPrevious} onClick={() =>
 {
  setSelected(""); setPage((value) => value - 1);
-}}>Previous revisions</Button><span className="tabular-nums">Page {current.result.pagination.currentPage}</span><Button disabled={!current.result.pagination.hasNext} onClick={() =>
+}}>{t("requests.previousRevisions")}</Button><span className="tabular-nums">{t("requests.page", { number: current.result.pagination.currentPage })}</span><Button disabled={!current.result.pagination.hasNext} onClick={() =>
 {
  setSelected(""); setPage((value) => value + 1);
-}}>Next revisions</Button></nav>
+}}>{t("requests.nextRevisions")}</Button></nav>
         </>}
-        {selected && (shown?.error ? <div role="alert">Could not load this revision. <Button onClick={() => setSnapshotAttempt((value) => value + 1)}>Retry revision</Button></div> : shown?.result ? <RevisionViewer revision={shown.result} definition={definition?.versionId === shown.result.formDefinitionVersionId ? definition : null} cycleId={metadata?.cycleId} /> : <p role="status">Loading revision…</p>)}
+        {selected && (shown?.error ? <div role="alert">{t("requests.loadRevisionError")} <Button onClick={() => setSnapshotAttempt((value) => value + 1)}>{t("requests.retryRevision")}</Button></div> : shown?.result ? <RevisionViewer revision={shown.result} definition={definition?.versionId === shown.result.formDefinitionVersionId ? definition : null} cycleId={metadata?.cycleId} /> : <p role="status">{t("requests.loadingRevision")}</p>)}
     </section>;
 }

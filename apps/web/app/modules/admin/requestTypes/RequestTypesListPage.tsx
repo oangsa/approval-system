@@ -1,19 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Plus, Search } from "lucide-react";
-import { adminRequestTypeSearchSchema, type AdminRequestTypeSearch, type AdminRequestTypeSummary, type IAdminRequestTypeSearchResult } from "@workflow/contracts";
+import { adminRequestTypeSearchSchema, resolveLocalizedText, type AdminRequestTypeSearch, type AdminRequestTypeSummary, type IAdminRequestTypeSearchResult } from "@workflow/contracts";
 import { ActionButton, actionStyles } from "~/components/actions/ActionButton";
 import { RequestCollection } from "~/components/collections/RequestCollection";
 import { fieldClassName } from "~/components/forms/FieldRenderer";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { Input } from "~/components/ui/input";
 import { useSession } from "~/modules/auth/sessionContext";
-import { presentFailure } from "~/modules/requests/requestPresentation";
+import { useI18n } from "~/lib/i18n";
+import { formatErrorWithRequestId, presentLocalizedFailure } from "~/lib/i18n/errors";
 import { RequestTypeActionAttempt, searchAdminRequestTypes, setAdminRequestTypeEnabled } from "~/services/requestTypeService";
 
 export function RequestTypesListPage()
 {
     const { user, generation } = useSession();
+    const { t, locale } = useI18n();
     const isAdmin = !!user?.roles.includes("ADMINISTRATOR");
     const [searchInput, setSearchInput] = useState("");
     const [term, setTerm] = useState("");
@@ -78,7 +80,7 @@ export function RequestTypesListPage()
         {
             if (!controller.signal.aborted)
             {
-                const view = presentFailure(failure, "Could not load request types.");
+                const view = presentLocalizedFailure(failure, t("admin.loadTypesFailed"), locale);
                 setError(view.message);
                 setRequestId(view.requestId);
             }
@@ -87,7 +89,7 @@ export function RequestTypesListPage()
             if (!controller.signal.aborted) setLoading(false);
         });
         return () => controller.abort();
-    }, [isAdmin, generation, term, enabledFilter, draftFilter, orderBy, pageNumber, pageSize, attempt]);
+    }, [isAdmin, generation, term, enabledFilter, draftFilter, orderBy, pageNumber, pageSize, attempt, locale, t]);
 
     useEffect(() =>
     {
@@ -106,8 +108,8 @@ export function RequestTypesListPage()
     {
         return <div className="mx-auto max-w-5xl space-y-6">
             <div role="alert" className="space-y-3 rounded-lg border bg-card p-6">
-                <p>Administrator access is required to manage request types.</p>
-                <Link className="inline-block rounded-md bg-primary px-4 py-2 text-primary-foreground" to="/dashboard">Go to Dashboard</Link>
+                <p>{t("admin.adminRequired")}</p>
+                <Link className="inline-block rounded-md bg-primary px-4 py-2 text-primary-foreground" to="/dashboard">{t("admin.goDashboard")}</Link>
             </div>
         </div>;
     }
@@ -126,8 +128,8 @@ export function RequestTypesListPage()
         }
         catch (failure: unknown)
         {
-            const view = presentFailure(failure, "Could not update request type status.");
-            setToggleError(view.requestId ? `${view.message} Request ID: ${view.requestId}` : view.message);
+            const view = presentLocalizedFailure(failure, t("admin.updateTypeFailed"), locale);
+            setToggleError(formatErrorWithRequestId(view.message, view.requestId, locale));
         }
         finally
         {
@@ -148,40 +150,40 @@ export function RequestTypesListPage()
 
     return <div className="mx-auto max-w-7xl space-y-6">
         <PageHeader
-            title="Request Types"
-            description="Create, version, preview, and publish configurable request forms."
-            actions={<Link className={actionStyles({ variant: "primary" })} to="/admin/request-types/new"><Plus aria-hidden="true" className="size-4" />New request type</Link>}
+            title={t("admin.requestTypes")}
+            description={t("admin.requestTypesDescription")}
+            actions={<Link className={actionStyles({ variant: "primary" })} to="/admin/request-types/new"><Plus aria-hidden="true" className="size-4" />{t("admin.newRequestType")}</Link>}
         />
-        <section aria-label="Request type search and filters" className="grid gap-3 rounded-lg border bg-card p-4 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+        <section aria-label={t("admin.searchFilters")} className="grid gap-3 rounded-lg border bg-card p-4 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
             <div className="grid gap-1.5 text-sm font-medium">
-                <label htmlFor="admin-type-search">Search</label>
+                <label htmlFor="admin-type-search">{t("admin.search")}</label>
                 <span className="relative">
                     <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-3.5 size-4 text-muted-foreground" />
-                    <Input id="admin-type-search" className="min-h-11 pl-9" value={searchInput} maxLength={100} onChange={(event) => setSearchInput(event.target.value)} placeholder="Type code or name…" />
+                    <Input id="admin-type-search" className="min-h-11 pl-9" value={searchInput} maxLength={100} onChange={(event) => setSearchInput(event.target.value)} placeholder={t("admin.typeCodeOrName")} />
                 </span>
             </div>
             <div className="grid gap-1.5 text-sm font-medium">
-                <label htmlFor="admin-type-enabled">Status</label>
+                <label htmlFor="admin-type-enabled">{t("admin.status")}</label>
                 <select id="admin-type-enabled" className={`${fieldClassName} min-h-11`} value={enabledFilter} onChange={(event) =>
                 {
                     setEnabledFilter(event.target.value as "all" | "enabled" | "disabled");
                     setPageNumber(1);
                 }}>
-                    <option value="all">All statuses</option>
-                    <option value="enabled">Enabled</option>
-                    <option value="disabled">Disabled</option>
+                    <option value="all">{t("admin.allStatuses")}</option>
+                    <option value="enabled">{t("admin.enabled")}</option>
+                    <option value="disabled">{t("admin.disabled")}</option>
                 </select>
             </div>
             <div className="grid gap-1.5 text-sm font-medium">
-                <label htmlFor="admin-type-draft">Draft state</label>
+                <label htmlFor="admin-type-draft">{t("admin.draftState")}</label>
                 <select id="admin-type-draft" className={`${fieldClassName} min-h-11`} value={draftFilter} onChange={(event) =>
                 {
                     setDraftFilter(event.target.value as "all" | "draft" | "published");
                     setPageNumber(1);
                 }}>
-                    <option value="all">All definitions</option>
-                    <option value="draft">Has active draft</option>
-                    <option value="published">Published only</option>
+                    <option value="all">{t("admin.allDefinitions")}</option>
+                    <option value="draft">{t("admin.hasDraft")}</option>
+                    <option value="published">{t("admin.publishedOnly")}</option>
                 </select>
             </div>
         </section>
@@ -193,10 +195,10 @@ export function RequestTypesListPage()
             error={error}
             requestId={requestId}
             onRetry={() => setAttempt((value) => value + 1)}
-            columns={["Code", "Name", "Version", "State", "Monetary", "Actions"]}
-            emptyMessage={filtered ? "No request types match your filters." : "No request types configured yet."}
-            emptyAction={filtered ? <ActionButton type="button" onClick={clearFilters}>Reset filters</ActionButton> : undefined}
-            loadingMessage="Loading request types…"
+            columns={[t("admin.code"), t("admin.name"), t("admin.version"), t("admin.state"), t("admin.monetary"), t("admin.actions")]}
+            emptyMessage={filtered ? t("admin.noMatchingTypes") : t("admin.noTypes")}
+            emptyAction={filtered ? <ActionButton type="button" onClick={clearFilters}>{t("admin.resetFilters")}</ActionButton> : undefined}
+            loadingMessage={t("admin.loadingTypes")}
             sort={{
                 orderBy,
                 fields: { Code: "code", Name: "name" },
@@ -207,7 +209,7 @@ export function RequestTypesListPage()
                 },
             }}
             paginationOptions={<div className="flex flex-wrap items-center gap-2">
-                <label htmlFor="admin-type-page-size" className="text-muted-foreground">Rows per page</label>
+                <label htmlFor="admin-type-page-size" className="text-muted-foreground">{t("admin.rowsPerPage")}</label>
                 <select id="admin-type-page-size" className={`${fieldClassName} min-h-11 w-auto`} value={pageSize} onChange={(event) =>
                 {
                     setPageSize(Number(event.target.value));
@@ -220,37 +222,36 @@ export function RequestTypesListPage()
             renderDesktopRow={(item) => <>
                 <td className="whitespace-nowrap p-3 font-mono text-xs font-medium">{item.code}</td>
                 <td className="p-3">
-                    <Link className="font-medium underline-offset-4 hover:underline" to={`/admin/request-types/${item.id}`}>{item.name.en}</Link>
-                    {item.name.th && <p className="text-xs text-muted-foreground">{item.name.th}</p>}
+                    <Link className="font-medium underline-offset-4 hover:underline" to={`/admin/request-types/${item.id}`}>{resolveLocalizedText(item.name, locale)}</Link>
                 </td>
-                <td className="whitespace-nowrap p-3 tabular-nums text-muted-foreground">{item.publishedVersionNumber ? `v${item.publishedVersionNumber}` : "Unpublished"}{item.hasDraft ? " · Draft" : ""}</td>
-                <td className="whitespace-nowrap p-3">{item.isEnabled ? "Enabled" : "Disabled"}</td>
-                <td className="whitespace-nowrap p-3 text-muted-foreground">{item.monetary ? item.supportsLineItems ? "Line items" : "Direct amount" : "Non-monetary"}</td>
+                <td className="whitespace-nowrap p-3 tabular-nums text-muted-foreground">{item.publishedVersionNumber ? `v${item.publishedVersionNumber}` : t("admin.unpublished")}{item.hasDraft ? ` · ${t("admin.draft")}` : ""}</td>
+                <td className="whitespace-nowrap p-3">{item.isEnabled ? t("admin.enabled") : t("admin.disabled")}</td>
+                <td className="whitespace-nowrap p-3 text-muted-foreground">{item.monetary ? item.supportsLineItems ? t("admin.lineItems") : t("admin.directAmount") : t("admin.nonMonetary")}</td>
                 <td className="whitespace-nowrap p-3">
                     <div className="flex flex-wrap items-center gap-2">
-                        <Link className={actionStyles({ size: "small" })} to={`/admin/request-types/${item.id}`}>{item.hasDraft ? "Edit draft" : "Open"}</Link>
+                        <Link className={actionStyles({ size: "small" })} to={`/admin/request-types/${item.id}`}>{item.hasDraft ? t("admin.editDraft") : t("admin.open")}</Link>
                         <ActionButton type="button" size="small" onClick={() =>
                         {
                             setToggleError("");
                             setToggleTarget(item);
-                        }}>{item.isEnabled ? "Disable" : "Enable"}</ActionButton>
+                        }}>{item.isEnabled ? t("admin.disable") : t("admin.enable")}</ActionButton>
                     </div>
                 </td>
             </>}
             renderMobileCard={(item) => <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-xs text-muted-foreground">{item.code}</span>
-                    <span className="text-xs font-medium">{item.isEnabled ? "Enabled" : "Disabled"}</span>
+                    <span className="text-xs font-medium">{item.isEnabled ? t("admin.enabled") : t("admin.disabled")}</span>
                 </div>
-                <Link className="block font-medium underline-offset-4 hover:underline" to={`/admin/request-types/${item.id}`}>{item.name.en}</Link>
-                <p className="text-xs text-muted-foreground">{item.publishedVersionNumber ? `v${item.publishedVersionNumber}` : "Unpublished"}{item.hasDraft ? " · Draft" : ""} · {item.monetary ? item.supportsLineItems ? "Line items" : "Direct amount" : "Non-monetary"}</p>
+                <Link className="block font-medium underline-offset-4 hover:underline" to={`/admin/request-types/${item.id}`}>{resolveLocalizedText(item.name, locale)}</Link>
+                <p className="text-xs text-muted-foreground">{item.publishedVersionNumber ? `v${item.publishedVersionNumber}` : t("admin.unpublished")}{item.hasDraft ? ` · ${t("admin.draft")}` : ""} · {item.monetary ? item.supportsLineItems ? t("admin.lineItems") : t("admin.directAmount") : t("admin.nonMonetary")}</p>
                 <div className="flex flex-wrap gap-2 pt-2">
-                    <Link className={actionStyles({ size: "small" })} to={`/admin/request-types/${item.id}`}>{item.hasDraft ? "Edit draft" : "Open"}</Link>
+                    <Link className={actionStyles({ size: "small" })} to={`/admin/request-types/${item.id}`}>{item.hasDraft ? t("admin.editDraft") : t("admin.open")}</Link>
                     <ActionButton type="button" size="small" onClick={() =>
                     {
                         setToggleError("");
                         setToggleTarget(item);
-                    }}>{item.isEnabled ? "Disable" : "Enable"}</ActionButton>
+                    }}>{item.isEnabled ? t("admin.disable") : t("admin.enable")}</ActionButton>
                 </div>
             </div>}
         />
@@ -260,12 +261,12 @@ export function RequestTypesListPage()
             event.preventDefault();
             if (!toggleBusy) setToggleTarget(null);
         }} className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md space-y-4 rounded-xl border bg-background p-6 text-foreground backdrop:bg-black/50">
-            <h2 id="toggle-type-title" className="text-lg font-semibold">{toggleTarget.isEnabled ? "Disable request type?" : "Enable request type?"}</h2>
-            <p className="text-sm text-muted-foreground">{toggleTarget.isEnabled ? "Disabling stops new drafts and first submissions while preserving historical and returned requests." : "Enabling allows requesters to start new requests using the active published version."}</p>
+            <h2 id="toggle-type-title" className="text-lg font-semibold">{toggleTarget.isEnabled ? t("admin.disableTypeQuestion") : t("admin.enableTypeQuestion")}</h2>
+            <p className="text-sm text-muted-foreground">{toggleTarget.isEnabled ? t("admin.disableTypeExplanation") : t("admin.enableTypeExplanation")}</p>
             {toggleError && <p role="alert" className="text-sm text-destructive">{toggleError}</p>}
             <div className="flex justify-end gap-2">
-                <ActionButton type="button" variant="outline" disabled={toggleBusy} onClick={() => setToggleTarget(null)}>Cancel</ActionButton>
-                <ActionButton type="button" variant="primary" disabled={toggleBusy} onClick={() => void confirmToggle()}>{toggleBusy ? "Updating…" : toggleTarget.isEnabled ? "Confirm disable" : "Confirm enable"}</ActionButton>
+                <ActionButton type="button" variant="outline" disabled={toggleBusy} onClick={() => setToggleTarget(null)}>{t("admin.cancel")}</ActionButton>
+                <ActionButton type="button" variant="primary" disabled={toggleBusy} onClick={() => void confirmToggle()}>{toggleBusy ? t("admin.updating") : toggleTarget.isEnabled ? t("admin.confirmDisable") : t("admin.confirmEnable")}</ActionButton>
             </div>
         </dialog>}
     </div>;

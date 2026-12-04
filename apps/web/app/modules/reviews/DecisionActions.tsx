@@ -1,3 +1,6 @@
+import { presentLocalizedFailure } from "~/lib/i18n/errors";
+import { requestStatusLabel } from "~/modules/requests/requestPresentation";
+import { useI18n } from "~/lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import type { ApprovalTask, DecisionRequest } from "@workflow/contracts";
 import { useSession } from "~/modules/auth/sessionContext";
@@ -10,6 +13,7 @@ import { DecisionDialog } from "./DecisionDialog";
 interface IDecisionActionsProps { task: ApprovalTask; requestLabel: string; onReload: () => void; reason: string; onReason: (value: string) => void; onAccepted: () => void; onUnavailable: () => void; }
 export function DecisionActions({ task, requestLabel, onReload, reason, onReason, onAccepted, onUnavailable }: IDecisionActionsProps)
 {
+    const { t, locale } = useI18n();
     const { generation } = useSession();
     const [decision, setDecision] = useState<DecisionRequest["decision"] | null>(null);
     const [pending, setPending] = useState(false);
@@ -59,8 +63,8 @@ export function DecisionActions({ task, requestLabel, onReload, reason, onReason
             }
             else
             {
-                const support = isApiFailure(failure) && [500, 503].includes(failure.status ?? 0) && failure.requestId ? ` Request ID: ${failure.requestId}` : "";
-                setError(`Could not confirm the decision. Retry the unchanged action safely.${support}`);
+                const view = presentLocalizedFailure(failure, t("reviews.CouldNotConfirmTheDecisionRetryTheUnchangedActionSafely"), locale);
+                setError(`${view.message}${view.requestId ? ` ${t("reviews.SupportId")}: ${view.requestId}` : ""}`);
             }
         }
         finally
@@ -70,9 +74,9 @@ export function DecisionActions({ task, requestLabel, onReload, reason, onReason
         }
     }
     const currentStage = success?.detail ? success.detail.currentStageNumber : success?.decision.currentStageNumber;
-    if (success) return <section className="space-y-4"><p role="status">Decision recorded. Request status: {success.detail?.status ?? success.decision.requestStatus}. Current stage: {currentStage === null ? "No active stage" : `Stage ${currentStage}`}. {success.refreshFailed && "Some current data could not be refreshed. Reload before any further action."}</p><AuditTimeline requestId={task.requestId} /></section>;
-    return <section aria-label="Decision actions" className="space-y-3">
-        {stale ? <div role="alert"><p>This task changed. Your reason has been retained. Reload before deciding again.</p>{reason && <p>Saved reason: {reason}</p>}<Button onClick={onReload}>Reload task</Button></div> : <div className="flex flex-wrap gap-3"><Button disabled={pending} onClick={() => setDecision("APPROVE")}>Approve</Button><Button disabled={pending} onClick={() => setDecision("RETURN")}>Return</Button><Button className="bg-destructive px-4 py-2 text-white" disabled={pending} onClick={() => setDecision("REJECT")}>Reject</Button></div>}
+    if (success) return <section className="space-y-4"><p role="status">{t("reviews.DecisionRecorded")} {requestStatusLabel(success.detail?.status ?? success.decision.requestStatus, locale)}. {t("reviews.CurrentStage")} {currentStage === null ? t("reviews.NoActiveStage") : `${t("reviews.Stage")} ${currentStage}`}. {success.refreshFailed && t("reviews.RefreshFailed")}</p><AuditTimeline requestId={task.requestId} /></section>;
+    return <section aria-label={t("reviews.DecisionActions")} className="space-y-3">
+        {stale ? <div role="alert"><p>{t("reviews.ThisTaskChangedYourReasonHasBeenRetainedReloadBeforeDecidingAgain")}</p>{reason && <p>{t("reviews.SavedReason")}: {reason}</p>}<Button onClick={onReload}>{t("reviews.ReloadTask")}</Button></div> : <div className="flex flex-wrap gap-3"><Button disabled={pending} onClick={() => setDecision("APPROVE")}>{t("reviews.Approve")}</Button><Button disabled={pending} onClick={() => setDecision("RETURN")}>{t("reviews.Return")}</Button><Button className="bg-destructive px-4 py-2 text-white" disabled={pending} onClick={() => setDecision("REJECT")}>{t("reviews.Reject")}</Button></div>}
         {decision && <DecisionDialog decision={decision} requestLabel={requestLabel} stageNumber={task.stageNumber} reason={reason} pending={pending} error={error} onReason={onReason} onCancel={() => setDecision(null)} onConfirm={() => void confirm()} />}
     </section>;
 }

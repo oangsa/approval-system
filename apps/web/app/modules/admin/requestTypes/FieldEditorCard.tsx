@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
+import { resolveLocalizedText } from "@workflow/contracts";
+import { useI18n } from "~/lib/i18n";
 import type { IFieldIssue, RequestField } from "@workflow/contracts";
 import { ActionButton } from "~/components/actions/ActionButton";
 import { fieldClassName } from "~/components/forms/FieldRenderer";
@@ -24,6 +26,8 @@ export interface IFieldEditorCardProps
 
 export function FieldEditorCard({ field, index, totalFields, otherFields, disabled, issues, onChange, onMoveUp, onMoveDown, onRemove }: IFieldEditorCardProps)
 {
+    const { t, locale } = useI18n();
+    const kindLabels = { TEXT: t("admin.kindText"), TEXTAREA: t("admin.kindTextarea"), DECIMAL: t("admin.kindDecimal"), DATE: t("admin.kindDate"), SELECT: t("admin.kindSelect"), BOOLEAN: t("admin.kindBoolean") };
     const [expanded, setExpanded] = useState(true);
     const prefix = `fields[${index}]`;
     const fieldIssues = issues.filter((issue) => issue.field === prefix || issue.field.startsWith(`${prefix}.`));
@@ -44,25 +48,25 @@ export function FieldEditorCard({ field, index, totalFields, otherFields, disabl
 
     const options = field.constraints?.options ?? [];
 
-    return <section aria-label={`Field ${index + 1}: ${field.label.en || field.key}`} className="space-y-4 rounded-xl border bg-card p-4 sm:p-5">
+    return <section aria-label={t("admin.fieldAria", { number: index + 1, label: resolveLocalizedText(field.label, locale) || field.key })} className="space-y-4 rounded-xl border bg-card p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0 space-y-0.5">
-                <p className="text-sm font-semibold">{index + 1}. {field.label.en || "Untitled field"} <span className="font-normal text-muted-foreground">({field.key || "unset"} · {field.kind}{field.required ? " · Required" : ""})</span></p>
-                {fieldIssues.length > 0 && <p className="text-xs text-destructive">{fieldIssues.length} validation issue(s)</p>}
+                <p className="text-sm font-semibold">{index + 1}. {resolveLocalizedText(field.label, locale) || t("admin.untitledField")} <span className="font-normal text-muted-foreground">({field.key || t("admin.unset")} · {kindLabels[field.kind]}{field.required ? ` · ${t("admin.required")}` : ""})</span></p>
+                {fieldIssues.length > 0 && <p className="text-xs text-destructive">{t("admin.issueCount", { count: fieldIssues.length })}</p>}
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-                <ActionButton type="button" size="small" disabled={disabled || index === 0} aria-label={`Move ${field.label.en || field.key} up`} onClick={onMoveUp}>
-                    <ArrowUp aria-hidden="true" className="size-3.5" />Up
+                <ActionButton type="button" size="small" disabled={disabled || index === 0} aria-label={t("admin.moveUp", { label: resolveLocalizedText(field.label, locale) || field.key })} onClick={onMoveUp}>
+                    <ArrowUp aria-hidden="true" className="size-3.5" />{t("admin.up")}
                 </ActionButton>
-                <ActionButton type="button" size="small" disabled={disabled || index === totalFields - 1} aria-label={`Move ${field.label.en || field.key} down`} onClick={onMoveDown}>
-                    <ArrowDown aria-hidden="true" className="size-3.5" />Down
+                <ActionButton type="button" size="small" disabled={disabled || index === totalFields - 1} aria-label={t("admin.moveDown", { label: resolveLocalizedText(field.label, locale) || field.key })} onClick={onMoveDown}>
+                    <ArrowDown aria-hidden="true" className="size-3.5" />{t("admin.down")}
                 </ActionButton>
                 <ActionButton type="button" size="small" variant="ghost" aria-expanded={expanded} onClick={() => setExpanded((current) => !current)}>
                     {expanded ? <ChevronUp aria-hidden="true" className="size-3.5" /> : <ChevronDown aria-hidden="true" className="size-3.5" />}
-                    {expanded ? "Collapse" : "Edit"}
+                    {expanded ? t("admin.collapse") : t("admin.edit")}
                 </ActionButton>
-                <ActionButton type="button" size="small" variant="danger" disabled={disabled} aria-label={`Remove ${field.label.en || field.key}`} onClick={onRemove}>
-                    <Trash2 aria-hidden="true" className="size-3.5" />Remove
+                <ActionButton type="button" size="small" variant="danger" disabled={disabled} aria-label={t("admin.removeLabel", { label: resolveLocalizedText(field.label, locale) || field.key })} onClick={onRemove}>
+                    <Trash2 aria-hidden="true" className="size-3.5" />{t("admin.remove")}
                 </ActionButton>
             </div>
         </div>
@@ -70,7 +74,7 @@ export function FieldEditorCard({ field, index, totalFields, otherFields, disabl
         {expanded && <div className="space-y-4 border-t pt-4">
             <div className="grid gap-4 sm:grid-cols-2">
                 <div className="grid gap-1.5">
-                    <label htmlFor={`${prefix}.key`} className="text-sm font-medium">Field key (required)</label>
+                    <label htmlFor={`${prefix}.key`} className="text-sm font-medium">{t("admin.fieldKeyRequired")}</label>
                     <Input
                         id={`${prefix}.key`}
                         disabled={disabled}
@@ -81,13 +85,13 @@ export function FieldEditorCard({ field, index, totalFields, otherFields, disabl
                     {errorFor("key") && <p className="text-xs text-destructive">{errorFor("key")}</p>}
                 </div>
                 <div className="grid gap-1.5">
-                    <label htmlFor={`${prefix}.kind`} className="text-sm font-medium">Field type</label>
+                    <label htmlFor={`${prefix}.kind`} className="text-sm font-medium">{t("admin.fieldType")}</label>
                     <select id={`${prefix}.kind`} className={fieldClassName} disabled={disabled} value={field.kind} onChange={(event) => updateKind(event.target.value as RequestField["kind"])}>
-                        {fieldKinds.map((kind) => <option key={kind} value={kind}>{kind}</option>)}
+                        {fieldKinds.map((kind) => <option key={kind} value={kind}>{kindLabels[kind]}</option>)}
                     </select>
                 </div>
                 <div className="grid gap-1.5">
-                    <label htmlFor={`${prefix}.label.en`} className="text-sm font-medium">English label (required)</label>
+                    <label htmlFor={`${prefix}.label.en`} className="text-sm font-medium">{t("admin.englishLabelRequired")}</label>
                     <Input
                         id={`${prefix}.label.en`}
                         disabled={disabled}
@@ -98,7 +102,7 @@ export function FieldEditorCard({ field, index, totalFields, otherFields, disabl
                     {errorFor("label.en") && <p className="text-xs text-destructive">{errorFor("label.en")}</p>}
                 </div>
                 <div className="grid gap-1.5">
-                    <label htmlFor={`${prefix}.label.th`} className="text-sm font-medium">Thai label (optional)</label>
+                    <label htmlFor={`${prefix}.label.th`} className="text-sm font-medium">{t("admin.thaiLabelOptional")}</label>
                     <Input
                         id={`${prefix}.label.th`}
                         disabled={disabled}
@@ -111,7 +115,7 @@ export function FieldEditorCard({ field, index, totalFields, otherFields, disabl
                     />
                 </div>
                 <div className="grid gap-1.5">
-                    <label htmlFor={`${prefix}.description.en`} className="text-sm font-medium">English help text (optional)</label>
+                    <label htmlFor={`${prefix}.description.en`} className="text-sm font-medium">{t("admin.englishHelp")}</label>
                     <Input
                         id={`${prefix}.description.en`}
                         disabled={disabled}
@@ -125,11 +129,11 @@ export function FieldEditorCard({ field, index, totalFields, otherFields, disabl
                     />
                 </div>
                 <div className="grid gap-1.5">
-                    <label htmlFor={`${prefix}.description.th`} className="text-sm font-medium">Thai help text (optional)</label>
+                    <label htmlFor={`${prefix}.description.th`} className="text-sm font-medium">{t("admin.thaiHelp")}</label>
                     <Input
                         id={`${prefix}.description.th`}
                         disabled={disabled || !field.description?.en.trim()}
-                        placeholder={!field.description?.en.trim() ? "Add English description first" : undefined}
+                        placeholder={!field.description?.en.trim() ? t("admin.englishDescriptionFirst") : undefined}
                         value={field.description?.th ?? ""}
                         onChange={(event) =>
                         {
@@ -150,13 +154,13 @@ export function FieldEditorCard({ field, index, totalFields, otherFields, disabl
                         checked={field.required}
                         onChange={(event) => onChange({ ...field, required: event.target.checked })}
                     />
-                    Required by default
+                    {t("admin.requiredDefault")}
                 </label>
             </div>
 
             {(field.kind === "TEXT" || field.kind === "TEXTAREA") && <div className="grid gap-4 sm:grid-cols-2">
                 <div className="grid gap-1.5">
-                    <label htmlFor={`${prefix}.minLength`} className="text-sm font-medium">Min length</label>
+                    <label htmlFor={`${prefix}.minLength`} className="text-sm font-medium">{t("admin.minLength")}</label>
                     <Input
                         id={`${prefix}.minLength`}
                         type="number"
@@ -171,7 +175,7 @@ export function FieldEditorCard({ field, index, totalFields, otherFields, disabl
                     />
                 </div>
                 <div className="grid gap-1.5">
-                    <label htmlFor={`${prefix}.maxLength`} className="text-sm font-medium">Max length</label>
+                    <label htmlFor={`${prefix}.maxLength`} className="text-sm font-medium">{t("admin.maxLength")}</label>
                     <Input
                         id={`${prefix}.maxLength`}
                         type="number"
@@ -189,7 +193,7 @@ export function FieldEditorCard({ field, index, totalFields, otherFields, disabl
 
             {(field.kind === "DECIMAL" || field.kind === "DATE") && <div className="grid gap-4 sm:grid-cols-2">
                 <div className="grid gap-1.5">
-                    <label htmlFor={`${prefix}.min`} className="text-sm font-medium">{field.kind === "DATE" ? "Minimum date" : "Minimum value"}</label>
+                    <label htmlFor={`${prefix}.min`} className="text-sm font-medium">{field.kind === "DATE" ? t("admin.minDate") : t("admin.minValue")}</label>
                     <Input
                         id={`${prefix}.min`}
                         type={field.kind === "DATE" ? "date" : "text"}
@@ -200,7 +204,7 @@ export function FieldEditorCard({ field, index, totalFields, otherFields, disabl
                     />
                 </div>
                 <div className="grid gap-1.5">
-                    <label htmlFor={`${prefix}.max`} className="text-sm font-medium">{field.kind === "DATE" ? "Maximum date" : "Maximum value"}</label>
+                    <label htmlFor={`${prefix}.max`} className="text-sm font-medium">{field.kind === "DATE" ? t("admin.maxDate") : t("admin.maxValue")}</label>
                     <Input
                         id={`${prefix}.max`}
                         type={field.kind === "DATE" ? "date" : "text"}
@@ -214,7 +218,7 @@ export function FieldEditorCard({ field, index, totalFields, otherFields, disabl
 
             {field.kind === "SELECT" && <div className="space-y-3 rounded-lg border p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-sm font-medium">Select options</p>
+                    <p className="text-sm font-medium">{t("admin.selectOptions")}</p>
                     <ActionButton
                         type="button"
                         size="small"
@@ -224,12 +228,12 @@ export function FieldEditorCard({ field, index, totalFields, otherFields, disabl
                             constraints: { ...field.constraints, options: [...options, { value: `OPT_${options.length + 1}`, label: { en: `Option ${options.length + 1}` } }] },
                         })}
                     >
-                        <Plus aria-hidden="true" className="size-3.5" />Add option
+                        <Plus aria-hidden="true" className="size-3.5" />{t("admin.addOption")}
                     </ActionButton>
                 </div>
                 {options.map((option, optionIndex) => <div key={optionIndex} className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">
                     <div className="grid gap-1">
-                        <label htmlFor={`${prefix}.options.${optionIndex}.value`} className="text-xs font-medium text-muted-foreground">Value</label>
+                        <label htmlFor={`${prefix}.options.${optionIndex}.value`} className="text-xs font-medium text-muted-foreground">{t("admin.value")}</label>
                         <Input
                             id={`${prefix}.options.${optionIndex}.value`}
                             disabled={disabled}
@@ -242,7 +246,7 @@ export function FieldEditorCard({ field, index, totalFields, otherFields, disabl
                         />
                     </div>
                     <div className="grid gap-1">
-                        <label htmlFor={`${prefix}.options.${optionIndex}.en`} className="text-xs font-medium text-muted-foreground">English label</label>
+                        <label htmlFor={`${prefix}.options.${optionIndex}.en`} className="text-xs font-medium text-muted-foreground">{t("admin.englishLabel")}</label>
                         <Input
                             id={`${prefix}.options.${optionIndex}.en`}
                             disabled={disabled}
@@ -255,7 +259,7 @@ export function FieldEditorCard({ field, index, totalFields, otherFields, disabl
                         />
                     </div>
                     <div className="grid gap-1">
-                        <label htmlFor={`${prefix}.options.${optionIndex}.th`} className="text-xs font-medium text-muted-foreground">Thai label</label>
+                        <label htmlFor={`${prefix}.options.${optionIndex}.th`} className="text-xs font-medium text-muted-foreground">{t("admin.thaiLabel")}</label>
                         <Input
                             id={`${prefix}.options.${optionIndex}.th`}
                             disabled={disabled}
@@ -273,7 +277,7 @@ export function FieldEditorCard({ field, index, totalFields, otherFields, disabl
                         size="small"
                         variant="danger"
                         disabled={disabled || options.length <= 1}
-                        aria-label={`Remove option ${optionIndex + 1} from ${field.label.en || field.key}`}
+                        aria-label={t("admin.removeOption", { number: optionIndex + 1, label: resolveLocalizedText(field.label, locale) || field.key })}
                         onClick={() => onChange({ ...field, constraints: { ...field.constraints, options: options.filter((_, rowIndex) => rowIndex !== optionIndex) } })}
                     >
                         <Trash2 aria-hidden="true" className="size-3.5" />
@@ -282,7 +286,7 @@ export function FieldEditorCard({ field, index, totalFields, otherFields, disabl
             </div>}
 
             <div className="grid gap-1.5 sm:max-w-sm">
-                <label htmlFor={`${prefix}.defaultValue`} className="text-sm font-medium">Default value (optional)</label>
+                <label htmlFor={`${prefix}.defaultValue`} className="text-sm font-medium">{t("admin.defaultValue")}</label>
                 {field.kind === "BOOLEAN" ? (
                     <select
                         id={`${prefix}.defaultValue`}
@@ -291,9 +295,9 @@ export function FieldEditorCard({ field, index, totalFields, otherFields, disabl
                         value={typeof field.defaultValue === "boolean" ? String(field.defaultValue) : ""}
                         onChange={(event) => onChange({ ...field, defaultValue: event.target.value === "" ? undefined : event.target.value === "true" })}
                     >
-                        <option value="">None</option>
-                        <option value="true">Yes</option>
-                        <option value="false">No</option>
+                        <option value="">{t("admin.none")}</option>
+                        <option value="true">{t("admin.yes")}</option>
+                        <option value="false">{t("admin.no")}</option>
                     </select>
                 ) : field.kind === "SELECT" ? (
                     <select
@@ -303,8 +307,8 @@ export function FieldEditorCard({ field, index, totalFields, otherFields, disabl
                         value={typeof field.defaultValue === "string" ? field.defaultValue : ""}
                         onChange={(event) => onChange({ ...field, defaultValue: event.target.value || undefined })}
                     >
-                        <option value="">None</option>
-                        {options.map((option) => <option key={option.value} value={option.value}>{option.label.en || option.value}</option>)}
+                        <option value="">{t("admin.none")}</option>
+                        {options.map((option) => <option key={option.value} value={option.value}>{resolveLocalizedText(option.label, locale) || option.value}</option>)}
                     </select>
                 ) : (
                     <Input
@@ -320,7 +324,7 @@ export function FieldEditorCard({ field, index, totalFields, otherFields, disabl
 
             <ConditionBuilder
                 idPrefix={`${prefix}.visibleWhen`}
-                title="Visible when"
+                title={t("admin.visibleWhen")}
                 condition={field.visibleWhen}
                 availableFields={otherFields}
                 disabled={disabled}
@@ -328,7 +332,7 @@ export function FieldEditorCard({ field, index, totalFields, otherFields, disabl
             />
             <ConditionBuilder
                 idPrefix={`${prefix}.requiredWhen`}
-                title="Required when"
+                title={t("admin.requiredWhen")}
                 condition={field.requiredWhen}
                 availableFields={otherFields}
                 disabled={disabled}

@@ -84,7 +84,7 @@ test("stale withdrawal preserves reason, requires reload and confirms refreshed 
     await user.click(screen.getByRole("button", { name: "Withdraw" }));
     await user.type(screen.getByLabelText("Reason (optional)"), "Keep this reason");
     await user.click(screen.getByRole("button", { name: "Confirm withdrawal" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Stale request");
+    expect(await screen.findByRole("alert")).toHaveTextContent("The working revision has changed. Reload the request and try again.");
     expect(screen.getByRole("button", { name: "Confirm withdrawal" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Reload request" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Confirm withdrawal" })).toBeEnabled());
@@ -101,7 +101,7 @@ test.each([403, 404])("withdrawal %s refreshes parent permission scope", async (
     await user.click(screen.getByRole("button", { name: "Withdraw" }));
     await user.click(screen.getByRole("button", { name: "Confirm withdrawal" }));
     await waitFor(() => expect(unavailable).toHaveBeenCalledOnce());
-    expect(screen.getByRole("alert")).toHaveTextContent(status === 403 ? "You do not have access" : "This request is unavailable");
+    expect(screen.getByRole("alert")).toHaveTextContent(status === 403 ? "You do not have access" : "The requested item is unavailable");
 });
 test("foreign and terminal requests offer no owner mutations", () =>
 {

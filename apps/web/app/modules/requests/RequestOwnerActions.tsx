@@ -1,3 +1,5 @@
+import { useI18n } from "~/lib/i18n";
+import { presentLocalizedFailure } from "~/lib/i18n/errors";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import type { RequestDetail, RequestSummary } from "@workflow/contracts";
@@ -6,7 +8,7 @@ import { ActionButton, actionStyles } from "~/components/actions/ActionButton";
 import { Input } from "~/components/ui/input";
 import { useSession } from "~/modules/auth/sessionContext";
 import { readRequestState, WithdrawalAttempt } from "~/services/requestService";
-import { presentFailure, requestStatusLabel } from "./requestPresentation";
+import { requestStatusLabel } from "./requestPresentation";
 
 interface IRequestOwnerActionsProps
 {
@@ -17,6 +19,7 @@ interface IRequestOwnerActionsProps
 }
 export function RequestOwnerActions({ detail, onChanged, onUnavailable, onFocusFallback }: IRequestOwnerActionsProps)
 {
+    const { locale, t } = useI18n();
     const { user, generation } = useSession();
     const [open, setOpen] = useState(false);
     const [reason, setReason] = useState("");
@@ -82,8 +85,8 @@ export function RequestOwnerActions({ detail, onChanged, onUnavailable, onFocusF
         }
         catch (failure)
         {
-            const view = presentFailure(failure, "Withdrawal failed. Retry the unchanged action safely; your reason is preserved.");
-            setError(view.requestId ? `${view.message} Request ID: ${view.requestId}` : view.message);
+            const view = presentLocalizedFailure(failure, t("requests.withdrawError"), locale);
+            setError(view.requestId ? `${view.message} ${t("requests.requestId", { id: view.requestId })}` : view.message);
             setConflict(isApiFailure(failure) && failure.status === 409);
             if (isApiFailure(failure) && [401, 403, 404].includes(failure.status ?? 0)) onUnavailable?.();
         }
@@ -101,12 +104,12 @@ export function RequestOwnerActions({ detail, onChanged, onUnavailable, onFocusF
             const result = await readRequestState(detail.id, generation);
             setLatest(result);
             setConflict(false);
-            setError(`Current server status: ${requestStatusLabel(result.status)}. ${result.status === "PENDING" ? "Review before confirming withdrawal again." : "This request can no longer be withdrawn."}`);
+            setError(t("requests.serverStatus", { status: requestStatusLabel(result.status, locale), message: result.status === "PENDING" ? t("requests.reviewWithdraw") : t("requests.cannotWithdraw") }));
         }
         catch (failure)
         {
-            const view = presentFailure(failure, "Could not reload request. Your reason is preserved.");
-            setError(view.requestId ? `${view.message} Request ID: ${view.requestId}` : view.message);
+            const view = presentLocalizedFailure(failure, t("requests.reloadRequestError"), locale);
+            setError(view.requestId ? `${view.message} ${t("requests.requestId", { id: view.requestId })}` : view.message);
             if (view.terminal) onUnavailable?.();
         }
         finally
@@ -115,8 +118,8 @@ export function RequestOwnerActions({ detail, onChanged, onUnavailable, onFocusF
         }
     }
     return <div className="flex flex-wrap items-center gap-2">
-        {canEdit && <Link className={actionStyles({ size: "small" })} to={`/requests/${detail.id}/edit`}>{current.status === "RETURNED" ? "Edit returned request" : "Resume draft"}</Link>}
-        {canWithdraw && <ActionButton ref={trigger} type="button" size="small" variant="danger" onClick={() => setOpen(true)}>Withdraw</ActionButton>}
+        {canEdit && <Link className={actionStyles({ size: "small" })} to={`/requests/${detail.id}/edit`}>{current.status === "RETURNED" ? t("requests.wEditReturned") : t("requests.resumeDraft")}</Link>}
+        {canWithdraw && <ActionButton ref={trigger} type="button" size="small" variant="danger" onClick={() => setOpen(true)}>{t("requests.withdraw")}</ActionButton>}
         {open && <dialog ref={dialog} aria-labelledby={`withdraw-title-${detail.id}`} onCancel={(event) =>
         {
             event.preventDefault();
@@ -127,12 +130,12 @@ export function RequestOwnerActions({ detail, onChanged, onUnavailable, onFocusF
                 event.preventDefault();
                 void withdraw();
             }}>
-                <h2 id={`withdraw-title-${detail.id}`} className="text-xl font-semibold">Withdraw request?</h2>
-                <p className="wrap-anywhere">{detail.requestNumber} · {detail.title}. Withdrawal ends pending review. Previous decisions remain in history.</p>
-                <label className="block space-y-2"><span>Reason (optional)</span><Input autoFocus value={reason} disabled={busy} onChange={(event) => setReason(event.target.value)} /></label>
+                <h2 id={`withdraw-title-${detail.id}`} className="text-xl font-semibold">{t("requests.withdrawConfirm")}</h2>
+                <p className="wrap-anywhere">{detail.requestNumber} · {detail.title}. {t("requests.withdrawNotice")}</p>
+                <label className="block space-y-2"><span>{t("requests.reasonOptional")}</span><Input autoFocus value={reason} disabled={busy} onChange={(event) => setReason(event.target.value)} /></label>
                 {error && <p role="alert" className="select-text wrap-anywhere">{error}</p>}
-                {conflict && <ActionButton type="button" disabled={busy} onClick={() => void reload()}>Reload request</ActionButton>}
-                <div className="flex flex-wrap justify-end gap-3"><ActionButton type="button" disabled={busy} onClick={close}>Cancel</ActionButton><ActionButton type="submit" variant="danger" disabled={busy || conflict || !canWithdraw}>{busy ? "Withdrawing…" : "Confirm withdrawal"}</ActionButton></div>
+                {conflict && <ActionButton type="button" disabled={busy} onClick={() => void reload()}>{t("requests.reloadRequest")}</ActionButton>}
+                <div className="flex flex-wrap justify-end gap-3"><ActionButton type="button" disabled={busy} onClick={close}>{t("requests.cancel")}</ActionButton><ActionButton type="submit" variant="danger" disabled={busy || conflict || !canWithdraw}>{busy ? t("requests.withdrawing") : t("requests.confirmWithdrawal")}</ActionButton></div>
             </form>
         </dialog>}
     </div>;

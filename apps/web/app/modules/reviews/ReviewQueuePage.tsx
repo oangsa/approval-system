@@ -1,9 +1,11 @@
+import { useI18n } from "~/lib/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { type ApprovalTask, type RequestDetail } from "@workflow/contracts";
 import { buildReviewQueueQuery, queuePageSizes, queueQueryKeys } from "./reviewQueueQuery";
 import { requestApi } from "~/api/requests";
 import { isApiFailure } from "~/api/errors";
+import { StatusBadge, OverdueBadge } from "~/components/status/StatusBadge";
 import { RequestCollection } from "~/components/collections/RequestCollection";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { ActionButton as Button } from "~/components/actions/ActionButton";
@@ -17,10 +19,11 @@ type PageResult = Awaited<ReturnType<typeof searchApprovalTasks>>;
 type RetryMode = "none" | "retry" | "reset";
 interface IQueueState { key: string; result: PageResult | null; labels: Record<string, RequestDetail>; error: string; retry: RetryMode; }
 
-const FILTER_ERROR = "Some filters could not be applied. Adjust them and try again.";
+
 
 export function ReviewQueuePage()
 {
+    const { t, locale } = useI18n();
     const { status, user, generation } = useSession();
     const eligible = status === "authenticated" && !!user?.roles.includes("REVIEWER");
     const [params, setParams] = useSearchParams();
@@ -154,21 +157,21 @@ export function ReviewQueuePage()
             }
             if (isApiFailure(failure) && failure.status === 422)
             {
-                setState({ key, result: null, labels: {}, error: FILTER_ERROR, retry: "reset" });
+                setState({ key, result: null, labels: {}, error: t("reviews.SomeFiltersCouldNotBeAppliedAdjustThemAndTryAgain"), retry: "reset" });
                 return;
             }
             const denied = isApiFailure(failure) && [401, 403, 404].includes(failure.status ?? 0);
-            setState({ key, result: null, labels: {}, error: denied ? "Review queue is unavailable." : "Could not load reviews. Please try again.", retry: denied ? "none" : "retry" });
+            setState({ key, result: null, labels: {}, error: denied ? t("reviews.ReviewQueueIsUnavailable") : t("reviews.CouldNotLoadReviewsPleaseTryAgain"), retry: denied ? "none" : "retry" });
         });
         return () => controller.abort();
-    }, [eligible, generation, key, query, setParams]);
+    }, [eligible, generation, key, query, setParams, t]);
     const current = eligible && !criteria.error && draft.trim() === appliedTerm && state?.key === key ? state : null;
     const label = (task: ApprovalTask) => current?.labels[task.id];
-    const taskLink = (task: ApprovalTask) => <Link className="font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2" to={`/reviews/${task.id}`}>{label(task)?.requestNumber ?? `Request ${task.requestId}`}</Link>;
+    const taskLink = (task: ApprovalTask) => <Link className="font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2" to={`/reviews/${task.id}`}>{label(task)?.requestNumber ?? `${t("reviews.Request")} ${task.requestId}`}</Link>;
     const description = (task: ApprovalTask) =>
     {
         const detail = label(task);
-        return detail ? `${detail.title} · ${requestPriorityLabel(detail.priority)}` : "Request details unavailable";
+        return detail ? `${detail.title} · ${requestPriorityLabel(detail.priority, locale)}` : t("reviews.RequestDetailsUnavailable");
     };
     const filtered = !!query?.searchTerm || (query?.search.length ?? 0) > 0;
     const isDefaultQuery = queueQueryKeys.every((name) => !params.has(name));
@@ -202,11 +205,11 @@ export function ReviewQueuePage()
         });
     };
     const chips = [
-        ...(appliedTerm ? [{ name: "search", label: `Search: ${appliedTerm}` }] : []),
-        ...(stage ? [{ name: "stage", label: `Stage ${stage}` }] : []),
-        ...(due ? [{ name: "due", label: "Overdue" }] : []),
-        ...(params.get("status") ? [{ name: "status", label: "Actionable" }] : []),
-        ...["dueFrom", "dueTo"].flatMap((name) => params.get(name) ? [{ name, label: `${name === "dueFrom" ? "Due from" : "Due through"}: ${params.get(name)}` }] : []),
+        ...(appliedTerm ? [{ name: "search", label: `${t("reviews.Search")}: ${appliedTerm}` }] : []),
+        ...(stage ? [{ name: "stage", label: `${t("reviews.Stage")} ${stage}` }] : []),
+        ...(due ? [{ name: "due", label: t("reviews.Overdue") }] : []),
+        ...(params.get("status") ? [{ name: "status", label: t("reviews.Actionable") }] : []),
+        ...["dueFrom", "dueTo"].flatMap((name) => params.get(name) ? [{ name, label: `${name === "dueFrom" ? t("reviews.DueFrom") : t("reviews.DueThrough")}: ${params.get(name)}` }] : []),
     ];
     const applyPage = (nextPage: number) =>
     {
@@ -226,30 +229,30 @@ export function ReviewQueuePage()
     };
     const onRetry = current?.retry === "reset" ? handleReset : current?.retry === "retry" ? retryNow : undefined;
     return <div className="space-y-6">
-        <PageHeader title="My Reviews" />
-        {!eligible && status !== "loading" && status !== "idle" ? <p role="alert">Review queue is unavailable.</p> : <>
+        <PageHeader title={t("reviews.MyReviews")} />
+        {!eligible && status !== "loading" && status !== "idle" ? <p role="alert">{t("reviews.ReviewQueueIsUnavailable")}</p> : <>
             <form className="flex flex-wrap items-end gap-3" onSubmit={(event) =>
             {
                 event.preventDefault();
                 commitSearch(draft);
             }}>
-                <label className="grid gap-1 text-sm">Search requests<input className="rounded-md border bg-background px-3 py-2" maxLength={100} value={draft} onChange={(event) => setDraft(event.target.value)} /></label>
-                <label className="grid gap-1 text-sm">Stage<select className="rounded-md border bg-background px-3 py-2" value={stage === null ? "" : String(stage)} onChange={(event) => update("stage", event.target.value)}><option value="">All stages</option><option value="1">Stage 1</option><option value="2">Stage 2</option></select></label>
-                <label className="grid gap-1 text-sm">Due<select className="rounded-md border bg-background px-3 py-2" value={due === "overdue" ? "overdue" : "all"} onChange={(event) => update("due", event.target.value === "overdue" ? "overdue" : "")}><option value="all">All tasks</option><option value="overdue">Overdue</option></select></label>
-                <label className="grid gap-1 text-sm">Sort<select className="rounded-md border bg-background px-3 py-2" value={orderBy} onChange={(event) => update("sort", event.target.value)}><option value="dueAt asc">Due date ascending</option><option value="dueAt desc">Due date descending</option><option value="stageNumber asc">Stage ascending</option><option value="stageNumber desc">Stage descending</option><option value="requestNumber asc">Request number ascending</option><option value="requestNumber desc">Request number descending</option></select></label>
-                <Button type="submit">Search</Button>
+                <label className="grid gap-1 text-sm">{t("reviews.SearchRequests")}<input className="rounded-md border bg-background px-3 py-2" maxLength={100} value={draft} onChange={(event) => setDraft(event.target.value)} /></label>
+                <label className="grid gap-1 text-sm">{t("reviews.Stage")}<select className="rounded-md border bg-background px-3 py-2" value={stage === null ? "" : String(stage)} onChange={(event) => update("stage", event.target.value)}><option value="">{t("reviews.AllStages")}</option><option value="1">{t("reviews.Stage1")}</option><option value="2">{t("reviews.Stage2")}</option></select></label>
+                <label className="grid gap-1 text-sm">{t("reviews.Due")}<select className="rounded-md border bg-background px-3 py-2" value={due === "overdue" ? "overdue" : "all"} onChange={(event) => update("due", event.target.value === "overdue" ? "overdue" : "")}><option value="all">{t("reviews.AllTasks")}</option><option value="overdue">{t("reviews.Overdue")}</option></select></label>
+                <label className="grid gap-1 text-sm">{t("reviews.Sort")}<select className="rounded-md border bg-background px-3 py-2" value={orderBy} onChange={(event) => update("sort", event.target.value)}><option value="dueAt asc">{t("reviews.DueDateAscending")}</option><option value="dueAt desc">{t("reviews.DueDateDescending")}</option><option value="stageNumber asc">{t("reviews.StageAscending")}</option><option value="stageNumber desc">{t("reviews.StageDescending")}</option><option value="requestNumber asc">{t("reviews.RequestNumberAscending")}</option><option value="requestNumber desc">{t("reviews.RequestNumberDescending")}</option></select></label>
+                <Button type="submit">{t("reviews.Search")}</Button>
             </form>
             <div className="flex flex-wrap items-end gap-3">
-                <label className="grid gap-1 text-sm">Task status<select className="min-h-11 rounded-md border bg-background px-3 py-2" value={params.get("status") ?? ""} onChange={(event) => update("status", event.target.value)}><option value="">All current tasks</option><option value="ACTIONABLE">Actionable</option></select></label>
-                <label className="grid min-w-0 gap-1 text-sm">Due from (Bangkok)<input type="date" className="min-h-11 min-w-0 rounded-md border bg-background px-3 py-2" value={params.get("dueFrom") ?? ""} onChange={(event) => update("dueFrom", event.target.value)} /></label>
-                <label className="grid min-w-0 gap-1 text-sm">Due through (Bangkok)<input type="date" className="min-h-11 min-w-0 rounded-md border bg-background px-3 py-2" value={params.get("dueTo") ?? ""} onChange={(event) => update("dueTo", event.target.value)} /></label>
+                <label className="grid gap-1 text-sm">{t("reviews.TaskStatus")}<select className="min-h-11 rounded-md border bg-background px-3 py-2" value={params.get("status") ?? ""} onChange={(event) => update("status", event.target.value)}><option value="">{t("reviews.AllCurrentTasks")}</option><option value="ACTIONABLE">{t("reviews.Actionable")}</option></select></label>
+                <label className="grid min-w-0 gap-1 text-sm">{t("reviews.DueFromBangkok")}<input type="date" className="min-h-11 min-w-0 rounded-md border bg-background px-3 py-2" value={params.get("dueFrom") ?? ""} onChange={(event) => update("dueFrom", event.target.value)} /></label>
+                <label className="grid min-w-0 gap-1 text-sm">{t("reviews.DueThroughBangkok")}<input type="date" className="min-h-11 min-w-0 rounded-md border bg-background px-3 py-2" value={params.get("dueTo") ?? ""} onChange={(event) => update("dueTo", event.target.value)} /></label>
             </div>
-            <div className="flex flex-wrap gap-2">{chips.map((chip) => <Button key={chip.name} type="button" className="max-w-full border" aria-label={`Remove ${chip.label}`} onClick={() =>
+            <div className="flex flex-wrap gap-2">{chips.map((chip) => <Button key={chip.name} type="button" className="max-w-full border" aria-label={t("reviews.RemoveChip", { name: chip.label })} onClick={() =>
             {
                 if (chip.name === "search") setDraft("");
                 update(chip.name, "");
-            }}><span className="min-w-0 truncate">{chip.label}</span><X aria-hidden="true" className="size-3 shrink-0" /></Button>)}{(chips.length > 0 || criteria.error) && <Button type="button" onClick={handleReset}>Reset filters</Button>}</div>
-            {criteria.error ? <p role="alert">{criteria.error}</p> : <RequestCollection items={current?.result?.items ?? []} pagination={current?.result?.pagination ?? null} loading={!current || (!current.result && !current.error)} error={current?.error ?? ""} columns={["Request", "Stage", "Status", "Assigned reviewer", "Due"]} loadingMessage="Loading reviews…" emptyMessage={filtered ? "No reviews match your filters." : "No reviews assigned."} onRetry={onRetry} emptyAction={filtered ? <Button onClick={handleReset}>Reset filters</Button> : undefined} mobileSortHeader sort={{ orderBy, fields: { Request: "requestNumber", Stage: "stageNumber", Due: "dueAt" }, onChange: (value) => update("sort", value) }} paginationOptions={<label className="flex items-center gap-2">Rows per page<select className="min-h-11 rounded-md border bg-background px-3" value={query?.pageSize ?? 20} onChange={(event) => update("pageSize", event.target.value)}>{queuePageSizes.map((size) => <option key={size} value={size}>{size}</option>)}</select></label>} onPageChange={applyPage} renderDesktopRow={(task) => <><td className="p-3">{taskLink(task)}<div>{description(task)}</div></td><td className="p-3">{task.stageNumber}</td><td className="p-3">{task.status === "ACTIONABLE" ? "Actionable" : task.status}</td><td className="p-3">{task.assignedReviewer.displayName}</td><td className="p-3">{formatDueLabel(task)}</td></>} renderMobileCard={(task) => <div className="space-y-1 wrap-anywhere">{taskLink(task)}<p>{description(task)}</p><p>Stage {task.stageNumber} · {task.status === "ACTIONABLE" ? "Actionable" : task.status}</p><p>Assigned to {task.assignedReviewer.displayName}</p><p>{formatDueLabel(task)}</p></div>} />}
+            }}><span className="min-w-0 truncate">{chip.label}</span><X aria-hidden="true" className="size-3 shrink-0" /></Button>)}{(chips.length > 0 || criteria.error) && <Button type="button" onClick={handleReset}>{t("reviews.ResetFilters")}</Button>}</div>
+            {criteria.error ? <p role="alert">{criteria.error.includes("due date") ? t("reviews.InvalidDates") : criteria.error.includes("rows per page") ? t("reviews.InvalidPageSize") : criteria.error.includes("filters") ? t("reviews.InvalidFilters") : t("reviews.InvalidSearch")}</p> : <RequestCollection items={current?.result?.items ?? []} pagination={current?.result?.pagination ?? null} loading={!current || (!current.result && !current.error)} error={current?.error ?? ""} columns={[t("reviews.Request"), t("reviews.Stage"), t("reviews.Status"), t("reviews.AssignedReviewer"), t("reviews.Due")]} loadingMessage={t("reviews.LoadingReviews")} emptyMessage={filtered ? t("reviews.NoReviewsMatchYourFilters") : t("reviews.NoReviewsAssigned")} onRetry={onRetry} emptyAction={filtered ? <Button onClick={handleReset}>{t("reviews.ResetFilters")}</Button> : undefined} mobileSortHeader sort={{ orderBy, fields: { [t("reviews.Request")]: "requestNumber", [t("reviews.Stage")]: "stageNumber", [t("reviews.Due")]: "dueAt" }, onChange: (value) => update("sort", value) }} paginationOptions={<label className="flex items-center gap-2">{t("reviews.RowsPerPage")}<select className="min-h-11 rounded-md border bg-background px-3" value={query?.pageSize ?? 20} onChange={(event) => update("pageSize", event.target.value)}>{queuePageSizes.map((size) => <option key={size} value={size}>{size}</option>)}</select></label>} onPageChange={applyPage} renderDesktopRow={(task) => <><td className="p-3">{taskLink(task)}<div>{description(task)}</div></td><td className="p-3">{task.stageNumber}</td><td className="p-3"><StatusBadge status={task.status} /></td><td className="p-3">{task.assignedReviewer.displayName}</td><td className="p-3">{formatDueLabel(task, locale)} {task.status === "ACTIONABLE" && task.dueAt && new Date(task.dueAt).getTime() <= Date.now() && <OverdueBadge />}</td></>} renderMobileCard={(task) => <div className="space-y-1 wrap-anywhere">{taskLink(task)}<p>{description(task)}</p><p>{t("reviews.Stage")} {task.stageNumber} · <StatusBadge status={task.status} /></p><p>{t("reviews.AssignedTo")} {task.assignedReviewer.displayName}</p><p>{formatDueLabel(task, locale)} {task.status === "ACTIONABLE" && task.dueAt && new Date(task.dueAt).getTime() <= Date.now() && <OverdueBadge />}</p></div>} />}
         </>}
     </div>;
 }

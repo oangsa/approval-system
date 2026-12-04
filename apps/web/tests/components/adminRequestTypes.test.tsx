@@ -1,3 +1,4 @@
+import { LanguageControl } from "../../app/components/preferences/LanguageControl";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -8,6 +9,7 @@ import { RequestTypeEditorPage } from "../../app/modules/admin/requestTypes/Requ
 import { RequestTypePreview } from "../../app/modules/admin/requestTypes/RequestTypePreview";
 import { requestTypeApi } from "../../app/api/requestTypes";
 import { ApiFailure } from "../../app/api/errors";
+import { PreferencesProvider } from "../../app/modules/preferences/preferencesContext";
 
 let currentRoles: UserRole[] = ["ADMINISTRATOR"];
 vi.mock("../../app/modules/auth/sessionContext", () => ({
@@ -145,6 +147,37 @@ test("UI-12 list page searches, disables with confirmation, and refreshes", asyn
     expect(screen.getByRole("dialog", { name: "Disable request type?" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Confirm disable" }));
     await waitFor(() => expect(requestTypeApi.disable).toHaveBeenCalledWith(typeId, { expectedVersion: 1 }, expect.any(String), 1));
+});
+
+test("Thai admin list localizes the confirmation and falls back to English metadata", async () =>
+{
+    vi.mocked(requestTypeApi.searchAdmin).mockResolvedValue({
+        items: [{ ...summaryItem, name: { en: "Procurement" } }],
+        pagination: { currentPage: 1, pageSize: 20, totalPages: 1, totalCount: 1, hasPrevious: false, hasNext: false },
+    });
+    const user = userEvent.setup();
+    render(<PreferencesProvider initialLanguage="th"><RouterProvider router={createMemoryRouter([{ path: "/admin/request-types", Component: RequestTypesListPage }], { initialEntries: ["/admin/request-types"] })} /></PreferencesProvider>);
+
+    expect(await screen.findAllByText("Procurement")).not.toHaveLength(0);
+    await user.click(screen.getAllByRole("button", { name: "ปิดใช้งาน" })[0]!);
+    expect(screen.getByRole("dialog", { name: "ปิดใช้งานประเภทคำขอนี้?" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "ยืนยันการปิดใช้งาน" })).toBeVisible();
+});
+
+test("Thai editor displays localized validation while preserving edits", async () =>
+{
+    vi.mocked(requestTypeApi.readAdmin).mockResolvedValue(detailItem);
+    vi.mocked(requestTypeApi.patchDraft).mockRejectedValue(new ApiFailure({ kind: "http", status: 422, code: "VALIDATION_ERROR", message: "Invalid", details: [{ field: "name.en", code: "REQUIRED", message: "Required" }] }));
+    const user = userEvent.setup();
+    render(<PreferencesProvider initialLanguage="th"><RouterProvider router={createMemoryRouter([{ path: "/admin/request-types/:id", Component: RequestTypeEditorPage }], { initialEntries: [`/admin/request-types/${typeId}`] })} /></PreferencesProvider>);
+
+    const metadata = await screen.findByRole("region", { name: "ข้อมูลประเภทคำขอ" });
+    const name = within(metadata).getByLabelText("ชื่อภาษาอังกฤษ (จำเป็น)");
+    await user.clear(name);
+    await user.type(name, "Edited");
+    await user.click(screen.getByRole("button", { name: "บันทึกฉบับร่าง" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("จำเป็นต้องกรอกข้อมูลในช่องนี้");
+    expect(name).toHaveValue("Edited");
 });
 
 test("UI-12 editor supports add/reorder, live shared-evaluator preview, 422/409 draft preservation, and publish confirmation", async () =>
@@ -317,14 +350,20 @@ test("UI-12 ConditionBuilder preserves IN typing, surfaces incompatible operator
     await user.selectOptions(textTarget, "amountCap");
     await user.selectOptions(textOperator, "IN");
     const firstTextValue = document.getElementById("fields[3].visibleWhen.all.1.value") as HTMLInputElement;
-    await user.type(firstTextValue, "Bangkok, Thailand");
+    // Paste fixture words, but type the comma to verify IN values do not split while editing.
+    await user.click(firstTextValue);
+    await user.paste("Bangkok");
+    await user.type(firstTextValue, ",");
+    await user.paste(" Thailand");
     await user.click(within(noteSection).getByRole("button", { name: "Add value" }));
     const secondTextValue = document.getElementById("fields[3].visibleWhen.all.1.value.1") as HTMLInputElement;
-    await user.type(secondTextValue, "Chiang Mai, Thailand");
+    await user.click(secondTextValue);
+    await user.paste("Chiang Mai, Thailand");
 
     // Disable preserves unsaved edits and updates version in place.
     await user.clear(nameInput);
-    await user.type(nameInput, "Unsaved Name");
+    await user.click(nameInput);
+    await user.paste("Unsaved Name");
     await user.click(screen.getByRole("button", { name: "Disable" }));
     await user.click(screen.getByRole("button", { name: "Confirm disable" }));
     await waitFor(() => expect(requestTypeApi.disable).toHaveBeenCalledWith(typeId, { expectedVersion: 1 }, expect.any(String), 1));
@@ -411,4 +450,20 @@ test("UI-12 list page Published only filter requires hasDraft=false and Reset fi
         expect.any(AbortSignal),
         1,
     ));
+});
+
+test("language changes preserve unsaved admin fields without rereading the record", async () =>
+{
+    vi.mocked(requestTypeApi.readAdmin).mockResolvedValue(detailItem);
+    const user = userEvent.setup();
+    render(<PreferencesProvider initialLanguage="en"><LanguageControl /><RouterProvider router={createMemoryRouter([{ path: "/admin/request-types/:id", Component: RequestTypeEditorPage }], { initialEntries: [`/admin/request-types/${typeId}`] })} /></PreferencesProvider>);
+    const metadata = await screen.findByRole("region", { name: "Type metadata" });
+    const name = within(metadata).getByLabelText("English name (required)");
+    await user.clear(name);
+    await user.click(name);
+    await user.paste("Unsaved localized name");
+    await user.click(screen.getByRole("button", { name: "ไทย" }));
+    const translatedMetadata = await screen.findByRole("region", { name: "ข้อมูลประเภทคำขอ" });
+    expect(within(translatedMetadata).getByLabelText("ชื่อภาษาอังกฤษ (จำเป็น)")).toHaveValue("Unsaved localized name");
+    expect(requestTypeApi.readAdmin).toHaveBeenCalledTimes(1);
 });
