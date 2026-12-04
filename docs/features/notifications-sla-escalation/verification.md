@@ -34,6 +34,8 @@ The filesystem sandbox prevented Vite/esbuild from resolving the worktree config
 | `npm test -- --maxWorkers=2` | Failed: 745 passed, 2 failed, 747 total across 91 files | `artifacts/issue15-vitest-final.log`: existing `adminRequestTypes.test.tsx:217` 5000 ms timeout and `requestTypeFilter.test.tsx` timing/mock failure. Issue #15 suites passed in this run. Assertions and timeout limits were not relaxed. |
 | Isolated rerun of those two component files, one worker | 7 passed, 1 failed | `artifacts/issue15-unrelated-isolated.log`: request-type filter passed; admin editor timeout remained reproducible. These unrelated source/test files were not changed. |
 | `RUN_BUILT_HTTP_SMOKE=1 npm run test:integration` | Passed: 28 files, 293 tests, zero skips, exit 0 | `artifacts/issue15-postgres-final.log`; fresh migrated/seeded integration database, actual independent-connection races, migrations, runtime grants, ownership, HTTP listener and restart checks |
+| `npm run db:test:up`, `npm run db:test:migrate`, `npm run db:test:seed`, `npm run db:test:down` | Passed against isolated PostgreSQL 17. Fresh databases were used for each full browser and integration run. |
+| `RUN_BUILT_HTTP_SMOKE=1 npm run test:integration` | Clean serial rerun passed, 314 tests across 30 files. The initial run had 313 passes and one API-restart timeout. A decisions-only rerun passed the restart test and hit a duplicate fixture from the reused database. The fresh full rerun passed both cases. |
 | `npm run test:e2e -- e2e/notifications-sla-escalation.spec.ts` | Passed: 2/2, zero skips, exit 0 | `artifacts/issue15-e2e-final.log`; separate fresh browser database. E2E-11 includes authenticated document-response privacy assertions; E2E-15 covers delayed old-account results. This was the feature browser file, not the full browser suite. |
 | `npm run test:release`, Git Bash first on process `PATH` | Passed: 14/14, zero skips, exit 0 | `artifacts/issue15-release-git-bash.log`; includes exact internal proxy routing. These tests use release command fixtures and do not deploy anything. |
 | `npm run sla:process --workspace @workflow/api -- --batch-size=500`, twice | Passed, exit 0 both times | `artifacts/issue15-cli-smoke.log`; guarded browser test database explicitly supplied as the process database. First run: 1 processed, 1 reminder, 3 escalations. Immediate retry: all zero. |
@@ -91,6 +93,8 @@ Inspection of the retained `trace.zip` confirmed that `page.goto("/notifications
 | --- | --- | --- |
 | `npm run lint` | Passed, exit 0 | Full workspace ESLint after `E2E-15` capture fix |
 | `npm run typecheck` | Passed, exit 0 | Full workspace React Router typegen and TypeScript (after one transient Windows sandbox `EPERM` `mkdir` retry) |
+| `npm run db:test:up`, `npm run db:test:migrate`, `npm run db:test:seed`, `npm run db:test:down` | Passed against isolated PostgreSQL 17. Fresh databases were used for each full browser and integration run. |
+| `RUN_BUILT_HTTP_SMOKE=1 npm run test:integration` | Clean serial rerun passed, 314 tests across 30 files. The initial run had 313 passes and one API-restart timeout. A decisions-only rerun passed the restart test and hit a duplicate fixture from the reused database. The fresh full rerun passed both cases. |
 | `npm run test:e2e -- e2e/notifications-sla-escalation.spec.ts` | Passed: 2/2, zero skips, exit 0 | `artifacts/issue15-capture-e2e.log`; isolated browser PostgreSQL on `127.0.0.1:55433`, ports `15173`/`15174` |
 | `npm run test:e2e -- e2e/notifications-sla-escalation.spec.ts -g E2E-15 --repeat-each=5` | Passed: 5/5, zero skips, exit 0 | `artifacts/issue15-capture-e2e-repeat.log`; verified across consecutive runs spanning one-second JWT `iat` boundaries |
 | `source-manifest.sha256` | Verified, 86/86 | Updated LF-normalized SHA-256 for `e2e/notifications-sla-escalation.spec.ts`; all other 85 tracked files unchanged |
@@ -128,7 +132,7 @@ On initial post-merge CI runs (`47116081378` push, `47116091331` PR at `74fd212`
 
 ## PR #100 merge-readiness remediation — 2026-12-03 (`6e9165a` baseline)
 
-This section is the current local verification record and supersedes earlier pending final-baseline statements. The implementation is recorded in scoped local commits after `6e9165a`, which identifies the reviewed baseline. The owner subsequently authorized local commits with no push. The supplied independent review reports successful baseline CI runs [47118251741](https://github.com/oangsa/approval-system/actions/runs/47118251741) and [47118240136](https://github.com/oangsa/approval-system/actions/runs/47118240136). Those historical results do not certify the edited tree, and were not independently fetched during this remediation.
+This historical section recorded local verification and superseded earlier pending final-baseline statements at that time. The implementation is recorded in scoped local commits after `6e9165a`, which identifies the reviewed baseline. The owner subsequently authorized local commits with no push. The supplied independent review reports successful baseline CI runs [47118251741](https://github.com/oangsa/approval-system/actions/runs/47118251741) and [47118240136](https://github.com/oangsa/approval-system/actions/runs/47118240136). Those historical results do not certify the edited tree, and were not independently fetched during this remediation.
 
 | Finding | Current implementation |
 | --- | --- |
@@ -204,13 +208,74 @@ With owner authorization to diagnose, resolve, commit and push:
 - **`RequestTypeEditorPage.tsx` / `FieldEditorCard.tsx` / `ConditionBuilder.tsx` / `RequestTypePreview.tsx` / `adminRequestTypes.test.tsx`:** Instrumented and CPU-profiled the 5000 ms timeout (~8.87 s baseline). Isolated the cost to full-editor React dev JSX rerenders on each keystroke, unconditional `RequestTypePreview` state cloning, Windows `userEvent` `setTimeout(..., 0)` timer ticks, and repeated full-document `getByRole` label/style walks across ~44 controls. Memoized `FieldEditorCard` and `ConditionBuilder` on target field metadata, skipped no-op default-value state updates in `RequestTypePreview`, and eliminated redundant per-keystroke timer/role-scan overhead in `adminRequestTypes.test.tsx` without relaxing the 5000 ms timeout or weakening assertions (`ConditionBuilder` test now completes in ~1.95 s under full parallel load).
 - **Verification:** `npm run typecheck`, `npm run lint`, full `npm test` (`97/97` files, `798/798` tests including `405/405` web), and `npm run build` all passed with exit code `0`.
 
+## PR #100 exact-task remediation — 2026-12-04
+
+The December 4 P1 finding applies to reviewed revision `471f0c9`. The locator fix is in `3281716` and the browser regression is in `9ded4b6`. The focused route verifies the exact task UUID against each page response, including after replacing a stale page hint. It reports an unavailable task or a retryable failure when appropriate. Explicit pagination returns to queue browsing. The existing administrator search supplies the routing-only projection. [Review finding](https://github.com/oangsa/approval-system/pull/100#pullrequestreview-6182484195)
+
+Verification used a dedicated Cloud worktree with Node.js 24.22.3, npm 11.19.1, disposable PostgreSQL 17 and Playwright Chromium. Published revision and hosted results are tracked on [PR #100](https://github.com/oangsa/approval-system/pull/100).
+
+| Command or check | Result |
+| --- | --- |
+| `npm run test:web -- apps/web/tests/components/notifications.test.tsx` | Passed, 26 tests. Covers LOC-01–15, including movement and disappearance during page correction. |
+| `npm run test:web -- apps/web/tests/components/notificationBell.test.tsx apps/web/tests/unit/reviewerManagementService.test.ts` | Passed, 17 tests across 2 files. |
+| `npm run typecheck`, `npm run lint`, `npm run build` | Passed. |
+| `npm test` | Passed, 807 tests across 97 files. |
+| `npm run test:release` | Passed, 14 tests. |
+| `npm run db:test:up`, `npm run db:test:migrate`, `npm run db:test:seed`, `npm run db:test:down` | Passed against isolated PostgreSQL 17. Fresh databases were used for each full browser and integration run. |
+| `RUN_BUILT_HTTP_SMOKE=1 npm run test:integration` | Clean serial rerun passed, 314 tests across 30 files. The initial run had 313 passes and one API-restart timeout. A decisions-only rerun passed the restart test and hit a duplicate fixture from the reused database. The fresh full rerun passed both cases. |
+| `npm run test:e2e -- e2e/notifications-sla-escalation.spec.ts` | Passed, 2 tests (E2E-11 and E2E-15) on a freshly migrated and seeded database. |
+| `npm run test:e2e` | Passed, 62 tests on a freshly migrated and seeded database. Includes E2E-07, E2E-11 and E2E-15. |
+| LF-normalized source manifest and `git diff --check` | Passed, 100 manifest entries. |
+
+An independent agent reviewed the implementation and E2E diff. The local and browser suites cover committed navigation changes and session cancellation. Navigation pending in an unrelated lazy route was outside the exercised scenarios. Independent teammate review remains pending.
+
+
+## PR #100 pending-navigation P2 remediation — 2026-12-04
+
+This round starts from reviewed HEAD `0e1e6797c7daa1473c8ca2bb4652dffef54f9dcb` in the dedicated `/workspace/approval-pr100` worktree, on the existing feature branch targeting `sprint-3-staging`. The [latest P2 review](https://github.com/oangsa/approval-system/pull/100#pullrequestreview-6185810606) identified a gap in E-05: a late locator response could override a selected destination while its loader was pending. The historical limitation above remains accurate for the earlier revision.
+
+The real route wrapper now forwards `useNavigation().state !== "idle"` as a required property. A layout-effect guard records the latest committed operation/admin/pending state and aborts the active controller before passive cleanup. Every asynchronous continuation verifies controller identity, cancellation and current committed state. Loading and submitting suspend lookup; idle restarts current-route verification. Automatic replacements still use `replace: true`, revalidate the exact UUID and retain their two-correction budget. The API, minimal administrator projection, schema, migrations and dependencies are unchanged.
+
+| Command or check | Actual result | Local evidence |
+| --- | --- | --- |
+| Baseline LOC-16A regression, before production edits | Failed as expected: the delayed page-two result cancelled pending `/dashboard` navigation; 1 failed, 26 filtered out. This reproduces P2 rather than inferring it from code. | `artifacts/pr100-locator-red.log` |
+| Focused notification/component suite after fix | Passed, 35/35. Existing 26 tests retained; nine new controlled data-router regressions cover LOC-16A–D, loading/submitting, late success/failure, LOC-17 resume, LOC-18 replacement and correction budget, LOC-19 filters. | `artifacts/pr100-locator-green.log` |
+| Development tooling | Node.js 24.22.3, npm 11.19.1; frozen `npm ci` in this worktree with writable `/workspace/.npm-cache`; no manifest/lockfile changes. | Task command output |
+| PostgreSQL migration and seed | Passed on task-created disposable PostgreSQL 17 at loopback port 55433, database `workflow_test`; migrations 0000–0023 unchanged. | `artifacts/pr100-migrate.log`, `artifacts/pr100-seed.log` |
+| `NODE_ENV=test RUN_BUILT_HTTP_SMOKE=1 npm run test:integration` | Passed, 314/314 across 30 files, zero skips. | `artifacts/pr100-integration.log` |
+| `npm run test:release` | Passed, 14/14, zero skips. | `artifacts/pr100-release.log` |
+| Focused real-browser E2E-11 and E2E-15 | Passed, 2/2 on freshly recreated, migrated and seeded test database. | `artifacts/pr100-focused-e2e.log`, `artifacts/pr100-focused-reset.log` |
+| `npm run check` | Passed, exit 0: typecheck, lint, all 816 application tests across 97 files, and all workspace builds. Final build ran after browser completion to preserve served assets. | `artifacts/pr100-check.log` |
+| Full browser suite | Passed, 62/62, zero skips, exit 0 (3.4 minutes), on independently recreated/migrated/seeded test database. | `artifacts/pr100-full-e2e.log`, `artifacts/pr100-full-reset.log` |
+| Independent subagent review | No blocking findings in the final diff, including evidence documents; independently reran 35/35 component tests and verified all 101 manifest hashes. | `artifacts/pr100-independent-review-locator.log` |
+
+Browser verification uses installed `/usr/bin/chromium` through an ignored local Playwright configuration, preserving repository assertions, routes, workers and timeouts. The pinned browser download was denied by network policy at `cdn.playwright.dev`; these results do not establish execution with Playwright's pinned Chromium. No production test route or network-delay workaround was added.
+
+The UI-15 reference in the parent test specification now includes LOC-01–19. The existing O12 → UI-15 → E2E-11 mapping in `docs/specs/traceability.md` remains valid. README installation/runtime guidance was cross-checked and requires no change. The LF-normalized source manifest was refreshed and verified across 101 paths, including the essential route wrapper.
+
+Hosted CI on the new HEAD and independent teammate approval remain pending. Production Cloud Scheduler provisioning/live invocation and the historical GitGuardian alert disposition remain separate release/security verification gates; this bounded lifecycle fix does not establish those outcomes. Usage-window balance/reset and scheduling APIs are unavailable in this session, so no quota-triggered continuation automation was created or claimed.
+
+
+### Hosted verification follow-up: test transition synchronization
+
+The first pull-request workflow on `de4c47e` failed at the web-test step, while its same-HEAD push workflow passed that step. GitHub Actions logs/artifacts were inaccessible under the current Cloud network policy (`results-receiver.actions.githubusercontent.com` and `productionresultssa9.blob.core.windows.net` denied). Exact CI command reproduction locally passed 423/423 (`artifacts/pr100-ci-local-web.log`); this does not identify the hosted failure's cause.
+
+Independent shuffled execution reproduced a concrete LOC-18 test timing issue (seed 404): the assertion expected an aborted signal immediately after observing router `loading`, but RouterProvider had not yet committed that transition and run the layout cancellation. The failing run is retained in `artifacts/pr100-review-shuffle-404.log` (34 passed, 1 failed). A repeat passed, confirming the observed failure is scheduling-sensitive. Other pre-fix reruns also passed and are not red evidence.
+
+The follow-up changes only test synchronization: wait for actual committed cancellation before resolving delayed responses, and wait for the complete expected second correction destination. Existing destination, cancellation, state, exact UUID and budget assertions remain; no timeout increases, sleeps, production changes or disabled assertions. The source manifest was refreshed for the test change. The earlier full application/integration/browser results still cover the unchanged production bytes. Focused shuffled reruns, exact full CI web command, typecheck/lint and independent review are recorded below when complete. Hosted verification is rerun on the follow-up HEAD; prior failures remain historical evidence rather than being presented as a pass.
+
+- Implementation-agent shuffled focused reruns: seeds 401–405 each passed 35/35, zero skips (`artifacts/pr100-locator-race-green-{seed}.log`).
+- Exact full CI web command after synchronization fix: passed 423/423 across 43 files, exit 0 (`artifacts/pr100-ci-local-web-fixed.log` and JUnit XML).
+- Full typecheck and lint passed, exit 0 (`artifacts/pr100-locator-race-typecheck.log`, `artifacts/pr100-locator-race-lint.log`); whitespace and all 101 LF-normalized manifest entries verified.
+- Independent review found no blockers in the follow-up diff; eight independent `CI=true` shuffled focused runs (seeds 404, 704–710) each passed 35/35, 280 total test executions, exit 0 (`artifacts/pr100-review-fixed-shuffle-{seed}.log`).
+
 ## Inbox navigation review — 2026-12-04
 
-Latest review: [PR #100 review, December 4](https://github.com/oangsa/approval-system/pull/100#pullrequestreview-6185810606). The local baseline is `471f0c98a17ba1ed5adeb106b243f88f9d2c2f23`. The supplied attachment reports passing hosted CI for `7a99160`; this is historical supplied evidence, and that revision is absent locally. Final revision hosted CI, teammate approval, and production scheduler/deployment gates remain pending.
+Latest review: [PR #100 review, December 4](https://github.com/oangsa/approval-system/pull/100#pullrequestreview-6185810606). The local baseline is `471f0c98a17ba1ed5adeb106b243f88f9d2c2f23`. The supplied attachment reports passing hosted CI for `7a99160`; this is historical supplied evidence; that revision was absent from the original local baseline but has now been fetched for integration. Final revision hosted CI, teammate approval, and production scheduler/deployment gates remain pending.
 
-Before the fix, `npx vitest run --project web apps/web/tests/components/notifications.test.tsx -t INBOX-NAV` exited 1: four failures and one pass, showing pending navigation was replaced by pagination correction. After the guard, the same command exited 0: five passed, 17 skipped. Earlier sandboxed attempts failed before collection due to a temporary cache rename error; escalated execution resolved it. Current local verification is complete.
+Before the fix, `npx vitest run --project web apps/web/tests/components/notifications.test.tsx -t INBOX-NAV` exited 1: four failures and one pass, showing pending navigation was replaced by pagination correction. After the guard, the same command exited 0: five passed, 17 skipped. Earlier sandboxed attempts failed before collection due to a temporary cache rename error; escalated execution resolved it. Pre-merge inbox local verification was complete; integrated verification is pending.
 
-The source correction passes actual router loading/submitting state from NotificationsRoute and defers only automatic pagination correction. Returning to idle re-evaluates the existing query/filter/loading checks. No escalation, API, migration, scheduler, or notification mutation behavior changed. The attachment's later escalation changes and LOC-16–19 tests are absent from this checkout; this verification does not certify them.
+The source correction passes actual router loading/submitting state from NotificationsRoute and defers only automatic pagination correction. Returning to idle re-evaluates the existing query/filter/loading checks. The inbox fix changed no escalation, API, migration, scheduler, or notification mutation behavior. The attachment's later escalation changes and LOC-16–19 tests were absent from the original inbox baseline, so the pre-merge results below do not certify them. They are now preserved in the integrated tree and checked separately in the integration section.
 
 | Current local check | Actual result | Evidence |
 | --- | --- | --- |
@@ -230,6 +295,24 @@ The source correction passes actual router loading/submitting state from Notific
 
 Recovery ledger: initial sandboxed database clients could not connect; a tool-approved PostgreSQL process outside the sandbox made the newly created loopback cluster accessible. Only this task's `workflow_test` database at port 55435 was recreated between integration and browser runs. The first implementation agent's lint run found 24 brace-style errors in new test callbacks. A fresh implementation agent retained the passing behavior and corrected brace style with higher reasoning effort; the orchestrator normalized indentation and trailing whitespace afterward. These final test edits change whitespace only. Full lint passed, and a final file-specific lint check verifies the cleanup. The exact user prompt ends with a space, preserved in append-only ai_use.md; `git diff --check` reports that required prompt whitespace, while the source diff is clean. No tests, assertions, timeouts or skips were weakened.
 
-Checkpoint: approved plan `pr100-inbox-navigation` revision 1 is in [inbox-navigation-fix-plan.md](inbox-navigation-fix-plan.md). B01, NB01 and NB02 implementation/documentation and local verification are complete. Application checks total 803 passing tests, with 314 PostgreSQL integration tests, 62 browser tests and 14 release tests also passing. Full `npm run test:e2e` includes the requested feature suite, so it was not redundantly run separately. No dependency install, Docker image build or separate initialization suite was run for this client-only change. No commit, push, review request, merge or deployment has been performed. Final published-revision hosted CI, renewed teammate approval and production scheduler/deployment verification remain external gates.
+Pre-merge checkpoint: approved plan `pr100-inbox-navigation` revision 1 is in [inbox-navigation-fix-plan.md](inbox-navigation-fix-plan.md). B01, NB01 and NB02 implementation/documentation and local verification are complete. Application checks total 803 passing tests, with 314 PostgreSQL integration tests, 62 browser tests and 14 release tests also passing. Full `npm run test:e2e` includes the requested feature suite, so it was not redundantly run separately. No dependency install, Docker image build or separate initialization suite was run for this client-only change. At that checkpoint no commit, push, review request, merge or deployment had been performed. Final published-revision hosted CI, renewed teammate approval and production scheduler/deployment verification remain external gates.
 
 Subsequent packaging authorization: the owner requested “commit push ”. The verified changes are being packaged into separate `fix(notifications)` and `docs(notifications)` commits for the existing feature branch and PR #100. This does not certify hosted CI or authorize a merge/deployment.
+
+## Integration of remote escalation remediation — 2026-12-04
+
+The first push of local commits `0e92850` and `9f3b072` was rejected because the remote contained newer work. The remote `7a99160` escalation remediation has now been fetched and integrated without rewriting either history. The original inbox baseline did not contain that revision. Earlier application, PostgreSQL, browser and release counts above describe their respective pre-merge trees. Local integrated checks below passed; hosted CI, teammate review and release gates remain pending.
+
+Focused merged notification and bell tests passed 55/55 across two files using workspace-local TEMP and TMP. An initial run failed before test collection because the sandbox temporary cache rename returned UNKNOWN; rerunning with workspace-local temporary storage passed.
+
+| Integrated check | Actual result | Evidence |
+| --- | --- | --- |
+| `npm run test:web -- --maxWorkers=2` | Passed 428/428 across 43 files, exit 0 | `artifacts/issue15-inbox-merged-web.log` |
+| `npm run typecheck` | Passed, exit 0 | `artifacts/issue15-inbox-merged-typecheck.log` |
+| `npm run lint` | Passed, exit 0 | `artifacts/issue15-inbox-merged-lint.log` |
+| `npm run build` | Passed, exit 0 | `artifacts/issue15-inbox-merged-build.log` |
+| `npm run test:e2e -- e2e/notifications-sla-escalation.spec.ts` | Passed E2E-11 and E2E-15, 2/2, exit 0, on fresh task-owned fixtures | `artifacts/issue15-inbox-merged-e2e.log` |
+| Independent merge-resolution review | No source/test findings; both regression sets and AI record histories retained; reported stale historical wording corrected | Static review of integrated tree against both parents |
+| Source manifest | Verified 101/101 LF-normalized entries | Preserves the remote manifest scope and integrated source/test hashes |
+
+The escalation implementation and its browser test match remote `7a99160` exactly; the inbox guard remains intact. No backend, contract, migration or release-script code changed during integration, so their earlier passing checks were retained as historical evidence rather than repeated. The full browser suite was not repeated after integration; the changed feature suite passed. Only required verbatim prompt whitespace remains in ai_use.md. The task-created PostgreSQL cluster was stopped afterward. The merge is ready for the authorized feature-branch push; no PR merge, deployment or review request is included.

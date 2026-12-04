@@ -1,6 +1,6 @@
 # Definition of Done — Issue #15: Notifications, SLA & Admin Escalation
 
-**Status:** PR #100 inbox navigation remediation verified locally; hosted CI and teammate approval remain pending; current evidence tracked in [verification.md](verification.md) and [STS](sts.md)\
+**Status:** Integrated inbox and escalation navigation checks passed locally; hosted CI and independent teammate approval remain pending. See [verification.md](verification.md) and [STS](sts.md).\
 **Authorities:** [SDS](sds.md), [API Contract](api-contract.md), [Data Contract](data-contract.md), [UI Contract](ui-contract.md), [Acceptance Criteria](acceptance-criteria.md), [STS](sts.md), [Scheduler Runbook](scheduler-runbook.md)
 
 ---
@@ -22,12 +22,30 @@
   - `NotificationBell` in `AppShell` header (45s visible polling, pause when hidden, immediate refresh on visibility return, `X-Pagination.totalCount` badge).
   - `/notifications` page (All/Unread toggle, Mark all read, per-item mark read, `Asia/Bangkok` timestamps, safe routing links with `TASK_ESCALATED` -> `/admin/escalations?taskId=...`, skeleton/empty/error states, EN/TH localization, dark/light themes, keyboard/responsive/reduced-motion compliance).
 - [x] **PR #98 Integration & Escalations (B04):** Merged PR #98 (`b4ceadb`) from `origin/sprint-3-staging`; wired `TASK_REASSIGNED` in `AssignmentRepository.Reassign`, `now` clock injection into `AssignmentUnitOfWork` for `AssignmentRepository.AdminSearch`, active delegate reminders in `SlaRepository`, authorized paginated `?taskId` locator and highlight in `EscalationsPage.tsx`, and `e2e/notifications-sla-escalation.spec.ts` (`E2E-11`, `E2E-15`).
-- [x] **Verification & Test Suite:** Current remediation passed typecheck, lint, build, 803 application tests, 14 release tests, 314 PostgreSQL integration tests and 62 browser tests. Results and initial failures are preserved in `verification.md`. Native disposable PostgreSQL was used; Docker image builds and hosted CI were not rerun locally.
+- [x] **Integrated Verification & Test Suite:** Merged web tests passed 428/428, focused notification/bell tests 55/55, feature browser tests 2/2, plus typecheck, lint and build. Prior API (323), contracts (70), PostgreSQL (314), release (14) and full browser (62) results remain dated pre-integration evidence; unchanged backend suites were not repeated. See `verification.md`.
 - [ ] **Delivery & Governance Gates:** `ai_use.md` updated per `AGENTS.md`, scoped atomic commits reviewed, teammate PR review on `sprint-3-staging`, and reviewed promotion to `dev` and `main`.
 
-## Current acceptance and release gates
+## Historical acceptance and release evidence
 
-The previously reported two web failures were subsequently resolved; see the dated evidence in [verification.md](verification.md). Local checks for this remediation passed. The attachment reports passing hosted CI on `7a99160` as historical supplied evidence only; that revision is absent locally and does not verify the current changes.
+Baseline 6e9165a hosted CI success is historical evidence from the supplied review. That earlier remediation recorded passing typecheck, lint, build, API (323), contracts (70), release (14), initialization (1), PostgreSQL integration (314, zero skips), full Playwright (62, zero skips), and required notification regressions. Two web failures were reproduced in that earlier round. The [verification record](verification.md) preserves the recovery evidence and the subsequent full web pass.
+
+## Locator remediation acceptance and release gates
+
+- [x] **Local revision verification** — UI-15, E2E-11, static checks, application tests, PostgreSQL integration and the full browser suite passed. See [verification.md](verification.md) for command results and [PR #100](https://github.com/oangsa/approval-system/pull/100) for hosted checks.
+- [ ] **Independent review** — Obtain teammate approval for the remediation of the December 4 finding on PR #100. [Review finding](https://github.com/oangsa/approval-system/pull/100#pullrequestreview-6182484195)
+- [ ] **Release** — Complete Cloud Scheduler provisioning and live invocation, plus reviewed branch promotions.
+
+
+## Pending-navigation P2 remediation (December 4)
+
+- [x] Reproduce the pending-destination race against `0e1e679` using a controlled data-router regression before changing production code.
+- [x] Integrate the real route pending state, commit-time cancellation, current-operation guards and idle restart; preserve exact UUID verification and the two-correction budget.
+- [x] Extend UI-15 through LOC-19 and pass focused notification tests (35/35), PostgreSQL integration (314/314), release tests (14/14), and focused E2E-11/E2E-15 (2/2).
+- [x] Complete final full static/application/browser checks and independent subagent review: 816 application tests and 62/62 full browser tests passed, no blocking review findings; see the appended current-round evidence in `verification.md`.
+- [ ] Obtain hosted CI success and renewed independent teammate approval from @oangsa on the published remediation HEAD. Prior approvals/checks do not establish approval of this P2 fix.
+- [ ] Complete the separate production Scheduler/live invocation and historical credential-alert verification gates before release.
+
+The attachment reported passing hosted CI on `7a99160`; it was absent from the original local baseline and has now been fetched for integration. Its checks do not verify the integrated changes.
 
 - [ ] **Final revision hosted CI:** Pending.
 - [ ] **Independent teammate review:** Pending.
