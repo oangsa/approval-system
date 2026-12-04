@@ -22,8 +22,13 @@ function parseFilter(value: string | null): NotificationInboxFilter
     return value === "unread" ? "unread" : "all";
 }
 
+export interface INotificationsPageProps
+{
+    navigationPending: boolean;
+}
+
 /** Full notification inbox page consuming the shared NotificationProvider state. */
-export function NotificationsPage()
+export function NotificationsPage({ navigationPending }: INotificationsPageProps)
 {
     const locale = useLanguagePreference();
     const t = (text: string) => notificationCopy(text, locale);
@@ -64,6 +69,7 @@ export function NotificationsPage()
 
     useEffect(() =>
     {
+        if (navigationPending) return;
         if (!inboxLoading && !inboxRefreshing && inboxPagination && inboxQuery?.pageNumber === pageNumber && inboxQuery.filter === filter && pageNumber > Math.max(1, inboxPagination.totalPages))
         {
             setParams((previous) =>
@@ -75,7 +81,7 @@ export function NotificationsPage()
                 return next;
             }, { replace: true });
         }
-    }, [inboxLoading, inboxRefreshing, inboxPagination, inboxQuery, filter, pageNumber, setParams]);
+    }, [navigationPending, inboxLoading, inboxRefreshing, inboxPagination, inboxQuery, filter, pageNumber, setParams]);
 
     function changeFilter(nextFilter: NotificationInboxFilter): void
     {

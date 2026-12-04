@@ -1,4 +1,5 @@
 import { NotificationsPage } from "~/modules/notifications/NotificationsPage";
+import { useNavigation } from "react-router";
 
 export function meta()
 {
@@ -7,5 +8,6 @@ export function meta()
 
 export default function NotificationsRoute()
 {
-    return <NotificationsPage />;
+    const navigation = useNavigation();
+    return <NotificationsPage navigationPending={navigation.state !== "idle"} />;
 }

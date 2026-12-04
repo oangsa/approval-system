@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { Link, MemoryRouter, Route, Routes } from "react-router";
+import { createMemoryRouter, Link, MemoryRouter, Outlet, Route, RouterProvider, Routes } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { z } from "zod";
 import { paginationSchema, type AdminApprovalTaskSummary, type Notification, type UserSummary } from "@workflow/contracts";
@@ -10,6 +10,7 @@ import { EscalationsPage } from "../../app/modules/admin/escalations/Escalations
 import { NotificationBell } from "../../app/modules/notifications/NotificationBell";
 import { NotificationProvider } from "../../app/modules/notifications/NotificationProvider";
 import { NotificationsPage } from "../../app/modules/notifications/NotificationsPage";
+import NotificationsRoute from "../../app/routes/notifications/index";
 
 const sessionState = vi.hoisted(() => ({
     status: "authenticated" as const,
@@ -151,7 +152,7 @@ test("UI-17 NotificationBell and NotificationsPage share state when marking sing
         <MemoryRouter initialEntries={["/notifications"]}>
             <NotificationProvider>
                 <NotificationBell />
-                <NotificationsPage />
+                <NotificationsPage navigationPending={false} />
             </NotificationProvider>
         </MemoryRouter>,
     );
@@ -196,7 +197,7 @@ test("filter tabs switch between All and Unread, format Bangkok times, and rende
     render(
         <MemoryRouter initialEntries={["/notifications"]}>
             <NotificationProvider>
-                <NotificationsPage />
+                <NotificationsPage navigationPending={false} />
             </NotificationProvider>
         </MemoryRouter>,
     );
@@ -235,7 +236,7 @@ test("withdrawal in the inbox remains readable and markable without a request li
     const withdrawal: Notification = { ...taskAssignedNotification, kind: "REQUEST_WITHDRAWN", title: "Request withdrawn" };
     vi.spyOn(notificationsApi, "search").mockResolvedValue({ items: [withdrawal], pagination: makePagination(1) });
     const markRead = vi.spyOn(notificationsApi, "markRead").mockResolvedValue({ ...withdrawal, readAt: "2026-12-01T05:00:00.000Z" });
-    render(<MemoryRouter><NotificationProvider><NotificationsPage /></NotificationProvider></MemoryRouter>);
+    render(<MemoryRouter><NotificationProvider><NotificationsPage navigationPending={false} /></NotificationProvider></MemoryRouter>);
 
     const entry = (await screen.findByText("Request withdrawn")).closest("article")!;
     expect(within(entry).queryByRole("link")).not.toBeInTheDocument();
@@ -261,7 +262,7 @@ test("distinct empty and error retry states on NotificationsPage", async () =>
     render(
         <MemoryRouter initialEntries={["/notifications?filter=unread"]}>
             <NotificationProvider>
-                <NotificationsPage />
+                <NotificationsPage navigationPending={false} />
             </NotificationProvider>
         </MemoryRouter>,
     );
@@ -318,7 +319,7 @@ test("UI-15 EscalationsPage supports TASK_ESCALATED destination, hides overdue o
         <MemoryRouter initialEntries={["/notifications"]}>
             <NotificationProvider>
                 <Routes>
-                    <Route path="/notifications" element={<NotificationsPage />} />
+                    <Route path="/notifications" element={<NotificationsPage navigationPending={false} />} />
                     <Route path="/admin/escalations" element={<EscalationsPage />} />
                 </Routes>
             </NotificationProvider>
@@ -392,7 +393,7 @@ test.each(["single", "all"])("unread page returns to page one after %s read muta
         read = true;
         return { updatedCount: 21 };
     });
-    render(<MemoryRouter initialEntries={["/notifications?filter=unread&page=2"]}><NotificationProvider><NotificationsPage /></NotificationProvider></MemoryRouter>);
+    render(<MemoryRouter initialEntries={["/notifications?filter=unread&page=2"]}><NotificationProvider><NotificationsPage navigationPending={false} /></NotificationProvider></MemoryRouter>);
     await screen.findByRole("button", { name: "Mark read" });
     fireEvent.click(screen.getByRole("button", { name: kind === "all" ? "Mark all as read" : "Mark read" }));
     expect(await screen.findByText("You have no unread notifications.")).toBeVisible();
@@ -407,10 +408,10 @@ test.each([["en", "Notifications", "You have no notifications yet."], ["th", "à¸
         try
         {
             vi.spyOn(notificationsApi, "search").mockResolvedValue({ items: [], pagination: makePagination(0) });
-            const view = render(<MemoryRouter><div className="dark"><NotificationProvider><NotificationsPage /></NotificationProvider></div></MemoryRouter>);
+            const view = render(<MemoryRouter><div className="dark"><NotificationProvider><NotificationsPage navigationPending={false} /></NotificationProvider></div></MemoryRouter>);
             expect(await screen.findByRole("heading", { name: title })).toBeVisible();
             expect(await screen.findByText(empty)).toBeVisible();
-            view.rerender(<MemoryRouter><div className="light"><NotificationProvider><NotificationsPage /></NotificationProvider></div></MemoryRouter>);
+            view.rerender(<MemoryRouter><div className="light"><NotificationProvider><NotificationsPage navigationPending={false} /></NotificationProvider></div></MemoryRouter>);
             expect(screen.getByRole("heading", { name: title })).toBeVisible();
         }
         finally
@@ -450,7 +451,7 @@ test("new unread notification survives mark-all and late pre-mutation searches",
         finished = true;
         return { updatedCount: 1 };
     });
-    render(<MemoryRouter initialEntries={["/notifications?filter=unread"]}><NotificationProvider><NotificationBell /><NotificationsPage /></NotificationProvider></MemoryRouter>);
+    render(<MemoryRouter initialEntries={["/notifications?filter=unread"]}><NotificationProvider><NotificationBell /><NotificationsPage navigationPending={false} /></NotificationProvider></MemoryRouter>);
     await screen.findByText("Review assigned");
     await screen.findByRole("button", { name: "Notifications, 1 unread" });
     stale = true;
@@ -487,7 +488,7 @@ test("failed mark-all keeps authoritative unread state and error until recovery"
         read = true;
         return { updatedCount: 1 };
     });
-    render(<MemoryRouter initialEntries={["/notifications?filter=unread"]}><NotificationProvider><NotificationBell /><NotificationsPage /></NotificationProvider></MemoryRouter>);
+    render(<MemoryRouter initialEntries={["/notifications?filter=unread"]}><NotificationProvider><NotificationBell /><NotificationsPage navigationPending={false} /></NotificationProvider></MemoryRouter>);
     await screen.findByText("Review assigned");
     await screen.findByRole("button", { name: "Notifications, 1 unread" });
     fireEvent.click(screen.getByRole("button", { name: "Mark all as read" }));
@@ -522,7 +523,7 @@ test("UI-17 periodic 45s poll and visibility return synchronize both bell and op
                 <NotificationBell />
                 <Link to="/dashboard">Leave inbox</Link>
                 <Routes>
-                    <Route path="/notifications" element={<NotificationsPage />} />
+                    <Route path="/notifications" element={<NotificationsPage navigationPending={false} />} />
                     <Route path="/dashboard" element={<div>Dashboard view</div>} />
                 </Routes>
             </NotificationProvider>
@@ -638,7 +639,7 @@ test("UI-17 polling defers during pending single markRead and recovers out-of-ra
         <MemoryRouter initialEntries={["/notifications?filter=unread&page=2"]}>
             <NotificationProvider>
                 <NotificationBell />
-                <NotificationsPage />
+                <NotificationsPage navigationPending={false} />
             </NotificationProvider>
         </MemoryRouter>,
     );
@@ -796,4 +797,150 @@ test("escalation locator ignores a previous session response", async () =>
     await act(async () => resolve({ items: [locatorTask], pagination: makePagination(21) }));
     expect(screen.queryByText("REQ-LOCATOR")).not.toBeInTheDocument();
     expect(search).toHaveBeenCalledTimes(2);
+});
+
+function deferred<T>()
+{
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((done) =>
+    {
+        resolve = done;
+    });
+    return { promise, resolve };
+}
+
+function inboxNavigationSetup()
+{
+    let count = 21;
+    const items = Array.from({ length: 21 }, (_, index) => ({
+        ...taskAssignedNotification,
+        id: `20000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+        title: `Navigation item ${index + 1}`,
+    }));
+    const destination = deferred<null>();
+    const action = deferred<null>();
+    const mutation = deferred<void>();
+    const search = vi.spyOn(notificationsApi, "search").mockImplementation(async (query) => ({
+        items: items.slice((query.pageNumber - 1) * query.pageSize, Math.min(count, query.pageNumber * query.pageSize)),
+        pagination: makePagination(count, query.pageNumber, query.pageSize),
+    }));
+    const markRead = vi.spyOn(notificationsApi, "markRead").mockImplementation(async (id) =>
+    {
+        await mutation.promise;
+        count = 20;
+        return { ...items.find((item) => item.id === id)!, readAt: "2026-12-01T05:00:00.000Z" };
+    });
+    const router = createMemoryRouter([{
+        element: <NotificationProvider><Outlet /></NotificationProvider>,
+        children: [
+            { path: "/notifications", element: <NotificationsRoute /> },
+            { path: "/reviews/:id", loader: () => destination.promise, element: <p>Review destination</p> },
+            { path: "/other", loader: () => destination.promise, action: () => action.promise, element: <p>Other destination</p> },
+            { path: "/signed-out", element: <p>Signed out</p> },
+        ],
+    }], { initialEntries: ["/notifications?filter=unread&page=2"] });
+    const view = render(<RouterProvider router={router} />);
+    return { router, view, destination, action, mutation, markRead, search, invalidate: () =>
+    {
+        count = 20;
+    } };
+}
+
+async function refreshInvalidPage()
+{
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(screen.getByText("You have no unread notifications.")).toBeVisible());
+}
+
+test("INBOX-NAV-01 unread link remains pending through mark-read reconciliation", async () =>
+{
+    const setup = inboxNavigationSetup();
+    fireEvent.click(await screen.findByRole("link", { name: "Open review task" }));
+    expect(setup.router.state.navigation.state).toBe("loading");
+    expect(setup.router.state.navigation.location?.pathname).toBe(`/reviews/${taskAssignedNotification.taskId}`);
+    expect(setup.markRead).toHaveBeenCalledWith("20000000-0000-4000-8000-000000000021", expect.anything());
+    await act(async () => setup.mutation.resolve());
+    await waitFor(() => expect(setup.search.mock.calls.filter(([q]) => q.pageSize === 20).length).toBeGreaterThan(1));
+    await waitFor(() => expect(screen.getByText("You have no unread notifications.")).toBeVisible());
+    expect(setup.router.state.navigation.location?.pathname).toBe(`/reviews/${taskAssignedNotification.taskId}`);
+    await act(async () => setup.destination.resolve(null));
+    await waitFor(() => expect(setup.router.state.location.pathname).toBe(`/reviews/${taskAssignedNotification.taskId}`));
+});
+
+test("INBOX-NAV-02 unrelated loading navigation survives refresh", async () =>
+{
+    const setup = inboxNavigationSetup();
+    await screen.findByText("Navigation item 21");
+    act(() =>
+    {
+        void setup.router.navigate("/other");
+    });
+    expect(setup.router.state.navigation.state).toBe("loading");
+    setup.invalidate();
+    await refreshInvalidPage();
+    expect(setup.router.state.navigation.location?.pathname).toBe("/other");
+    expect(setup.router.state.location.search).toBe("?filter=unread&page=2");
+    await act(async () => setup.destination.resolve(null));
+    await waitFor(() => expect(setup.router.state.location.pathname).toBe("/other"));
+});
+
+test("INBOX-NAV-03 submitting action survives refresh", async () =>
+{
+    const setup = inboxNavigationSetup();
+    await screen.findByText("Navigation item 21");
+    act(() =>
+    {
+        void setup.router.navigate("/other", { formMethod: "post", formData: new FormData() });
+    });
+    expect(setup.router.state.navigation.state).toBe("submitting");
+    setup.invalidate();
+    await refreshInvalidPage();
+    expect(setup.router.state.navigation.state).toBe("submitting");
+    expect(setup.router.state.navigation.location?.pathname).toBe("/other");
+    await act(async () =>
+    {
+        setup.action.resolve(null); setup.destination.resolve(null);
+    });
+    await waitFor(() => expect(setup.router.state.location.pathname).toBe("/other"));
+});
+
+test("INBOX-NAV-04 cancellation returns idle and corrects invalid page preserving filter", async () =>
+{
+    const setup = inboxNavigationSetup();
+    await screen.findByText("Navigation item 21");
+    act(() =>
+    {
+        void setup.router.navigate("/other");
+    });
+    setup.invalidate();
+    await refreshInvalidPage();
+    const states: string[] = [];
+    const unsubscribe = setup.router.subscribe((state) => states.push(state.navigation.state));
+    await act(async () =>
+    {
+        await setup.router.navigate("/notifications?filter=unread&page=2");
+    });
+    await waitFor(() => expect(setup.router.state.location.search).toBe("?filter=unread"));
+    unsubscribe();
+    expect(states).toContain("idle");
+    expect(await screen.findByText("Navigation item 1")).toBeVisible();
+    expect(screen.getByRole("tab", { name: /Unread/ })).toHaveAttribute("aria-selected", "true");
+});
+
+test("INBOX-NAV-05 stale inbox response cannot restore URL after departure and session change", async () =>
+{
+    const setup = inboxNavigationSetup();
+    await screen.findByText("Navigation item 21");
+    const stale = deferred<Awaited<ReturnType<typeof notificationsApi.search>>>();
+    setup.search.mockImplementation((query) => query.pageSize === 20 ? stale.promise : Promise.resolve({ items: [], pagination: makePagination(0) }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await act(async () =>
+    {
+        await setup.router.navigate("/signed-out");
+    });
+    sessionState.generation++;
+    setup.view.rerender(<RouterProvider router={setup.router} />);
+    await act(async () => stale.resolve({ items: [], pagination: makePagination(20, 2) }));
+    expect(setup.router.state.location.pathname).toBe("/signed-out");
+    expect(screen.getByText("Signed out")).toBeVisible();
 });
