@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { Link, MemoryRouter, Route, Routes } from "react-router";
+import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { z } from "zod";
 import { paginationSchema, type AdminApprovalTaskSummary, type Notification, type UserSummary } from "@workflow/contracts";
@@ -304,10 +304,16 @@ test("UI-15 EscalationsPage supports TASK_ESCALATED destination, hides overdue o
         updatedAt: "2026-11-30T02:30:00.000Z",
     };
 
-    vi.spyOn(reviewerManagementApi, "adminSearch").mockResolvedValue({
-        items: [actionableTask, waitingTask],
+    const refreshedTask: AdminApprovalTaskSummary = {
+        ...actionableTask,
+        assignedReviewer: { id: "50000000-0000-4000-8000-000000000003", displayName: "Replacement Reviewer" },
+        version: actionableTask.version + 1,
+    };
+    let reassigned = false;
+    vi.spyOn(reviewerManagementApi, "adminSearch").mockImplementation(async () => ({
+        items: [reassigned ? refreshedTask : actionableTask, waitingTask],
         pagination: makePagination(2, 1, 20),
-    });
+    }));
 
     vi.spyOn(notificationsApi, "search").mockResolvedValue({
         items: [escalatedNotification],
@@ -347,7 +353,11 @@ test("UI-15 EscalationsPage supports TASK_ESCALATED destination, hides overdue o
         items: [{ id: "50000000-0000-4000-8000-000000000003", label: "Replacement Reviewer" }],
         pagination: makePagination(1, 1, 10),
     });
-    const reassign = vi.spyOn(reviewerManagementApi, "reassign").mockRejectedValueOnce({ status: 409 }).mockResolvedValue({} as Awaited<ReturnType<typeof reviewerManagementApi.reassign>>);
+    const reassign = vi.spyOn(reviewerManagementApi, "reassign").mockRejectedValueOnce({ status: 409 }).mockImplementation(async () =>
+    {
+        reassigned = true;
+        return {} as Awaited<ReturnType<typeof reviewerManagementApi.reassign>>;
+    });
 
     // ACTIONABLE overdue task renders Bangkok time + Overdue indicator
     const actionableRow = desktopRows.find((row) => within(row).queryByText("REQ-2026-002"));
@@ -372,7 +382,16 @@ test("UI-15 EscalationsPage supports TASK_ESCALATED destination, hides overdue o
     fireEvent.change(within(dialog).getByLabelText("Reason (required)"), { target: { value: "Workload" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Confirm reassignment" }));
     await waitFor(() => expect(reassign).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(adminSearch.mock.calls.length).toBeGreaterThan(2));
+    const refreshedRow = await findHighlightedRow(actionableTask.requestNumber);
+    expect(within(refreshedRow).getByText("Replacement Reviewer")).toBeVisible();
+    expect(within(refreshedRow).getByText(new RegExp(`Task version ${refreshedTask.version}$`))).toBeVisible();
+    expect(within(refreshedRow).getByText(/1 Dec 2026.*09:30.*Bangkok/)).toBeVisible();
+    expect(reassign.mock.calls[1]?.slice(0, 2)).toEqual([actionableTask.id, {
+        reviewerId: refreshedTask.assignedReviewer.id,
+        expectedVersion: actionableTask.version,
+        reason: "Workload",
+    }]);
+    expect(adminSearch.mock.calls.length).toBeGreaterThan(2);
 });
 
 test.each(["single", "all"])("unread page returns to page one after %s read mutation", async (kind) =>
@@ -703,12 +722,42 @@ test("UI-17 polling defers during pending single markRead and recovers out-of-ra
 });
 
 const locatorTask: AdminApprovalTaskSummary = {
-    id: "40000000-0000-4000-8000-000000000002", requestId: "30000000-0000-4000-8000-000000000002",
+    id: "40000000-0000-4000-8000-0000000000ab", requestId: "30000000-0000-4000-8000-000000000002",
     requestNumber: "REQ-LOCATOR", stageNumber: 1, status: "ACTIONABLE",
     assignedReviewer: { id: "50000000-0000-4000-8000-000000000001", displayName: "Reviewer" },
     dueAt: "2026-12-01T02:30:00.000Z", overdue: true, version: 1,
     createdAt: "2026-11-30T02:30:00.000Z", updatedAt: "2026-11-30T02:30:00.000Z",
 };
+
+const unrelatedTask: AdminApprovalTaskSummary = {
+    ...locatorTask, id: "40000000-0000-4000-8000-0000000000cd", requestNumber: "REQ-UNRELATED",
+};
+
+const focusedUrl = `/admin/escalations?taskId=${locatorTask.id}`;
+
+function locatorPage(page: number, matching: boolean)
+{
+    return { items: [matching ? locatorTask : unrelatedTask], pagination: makePagination(21, page) };
+}
+
+async function findHighlightedRow(requestNumber = locatorTask.requestNumber)
+{
+    const cell = await screen.findByText(requestNumber, { selector: "td" });
+    expect(within(cell).getByText("Escalated task")).toBeVisible();
+    return cell.closest("tr")!;
+}
+
+function LocatorNavigation()
+{
+    const navigate = useNavigate();
+    const location = useLocation();
+    return <>
+        <output aria-label="Current query">{location.search}</output>
+        <button type="button" onClick={() => void navigate(-1)}>Browser Back</button>
+        <button type="button" onClick={() => void navigate(1)}>Browser Forward</button>
+        <EscalationsPage />
+    </>;
+}
 
 test("escalation locator scans later pages and preserves filters", async () =>
 {
@@ -731,16 +780,18 @@ test("escalation locator scans later pages and preserves filters", async () =>
         finishReload({ items: [locatorTask], pagination: makePagination(21, 2, 20) });
     });
     expect(await screen.findByText(/Page 2 of 2/)).toBeVisible();
-    expect((await screen.findAllByText("Escalated task")).length).toBeGreaterThan(0);
+    await findHighlightedRow();
     expect(search.mock.calls.slice(0, 2).map(([query]) => query.pageNumber)).toEqual([1, 2]);
     expect(search.mock.calls[1]![0].search).toContainEqual({ name: "status", condition: "EQUAL", value: "ACTIONABLE" });
 });
 
 test("escalation locator reports exhausted and invalid targets", async () =>
 {
-    const search = vi.spyOn(reviewerManagementApi, "adminSearch").mockResolvedValue({ items: [], pagination: makePagination(0) });
+    const search = vi.spyOn(reviewerManagementApi, "adminSearch").mockImplementation(async (query) => locatorPage(query.pageNumber, false));
     const view = render(<MemoryRouter initialEntries={[`/admin/escalations?taskId=${locatorTask.id}`]}><EscalationsPage /></MemoryRouter>);
     expect(await screen.findByText(/unavailable or has been resolved/)).toBeVisible();
+    expect(search.mock.calls.map(([query]) => query.pageNumber)).toEqual([1, 2]);
+    expect(screen.queryByText(unrelatedTask.requestNumber)).not.toBeInTheDocument();
     view.unmount();
     search.mockClear();
     render(<MemoryRouter initialEntries={["/admin/escalations?taskId=invalid"]}><EscalationsPage /></MemoryRouter>);
@@ -796,4 +847,146 @@ test("escalation locator ignores a previous session response", async () =>
     await act(async () => resolve({ items: [locatorTask], pagination: makePagination(21) }));
     expect(screen.queryByText("REQ-LOCATOR")).not.toBeInTheDocument();
     expect(search).toHaveBeenCalledTimes(2);
+});
+
+test.each([
+    { entry: 1, target: 1, requests: [1] },
+    { entry: 2, target: 2, requests: [2] },
+    { entry: 2, target: 1, requests: [2, 1, 1] },
+])("escalation cold navigation validates page $entry and highlights the exact task on page $target", async ({ entry, target, requests }) =>
+{
+    const search = vi.spyOn(reviewerManagementApi, "adminSearch").mockImplementation(async (query) =>
+        locatorPage(query.pageNumber, query.pageNumber === target));
+    const route = `/admin/escalations?taskId=${locatorTask.id.toUpperCase()}&page=${entry}`;
+    render(<MemoryRouter initialEntries={[route]}><EscalationsPage /></MemoryRouter>);
+    await findHighlightedRow();
+    expect(screen.getByText(new RegExp(`Page ${target} of 2`))).toBeVisible();
+    expect(search.mock.calls.map(([query]) => query.pageNumber)).toEqual(requests);
+});
+
+test("manual pagination clears task focus and browser Back restores and revalidates it", async () =>
+{
+    let targetPage = 2;
+    const search = vi.spyOn(reviewerManagementApi, "adminSearch").mockImplementation(async (query) =>
+        locatorPage(query.pageNumber, query.pageNumber === targetPage));
+    render(<MemoryRouter initialEntries={["/admin/escalations", focusedUrl]}><LocatorNavigation /></MemoryRouter>);
+
+    await findHighlightedRow();
+    expect(screen.getByLabelText("Current query")).toHaveTextContent(`taskId=${locatorTask.id}&page=2`);
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    expect(await screen.findByRole("row", { name: new RegExp(`^${unrelatedTask.requestNumber}`) })).toBeVisible();
+    expect(screen.getByLabelText("Current query")).toHaveTextContent(/^\?page=1$/);
+
+    targetPage = 1;
+    search.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Browser Back" }));
+    await findHighlightedRow();
+    expect(screen.getByLabelText("Current query")).toHaveTextContent(`taskId=${locatorTask.id}&page=1`);
+    expect(search.mock.calls.map(([query]) => query.pageNumber)).toEqual([2, 1, 1]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Browser Back" }));
+    expect(await screen.findByRole("row", { name: new RegExp(`^${locatorTask.requestNumber}`) })).toBeVisible();
+    expect(screen.getByLabelText("Current query")).toBeEmptyDOMElement();
+    expect(screen.queryByText("Escalated task")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Browser Forward" }));
+    await findHighlightedRow();
+});
+
+test("escalation locator revalidates and relocates a task that moves during URL correction", async () =>
+{
+    const search = vi.spyOn(reviewerManagementApi, "adminSearch")
+        .mockResolvedValueOnce(locatorPage(1, false))
+        .mockResolvedValueOnce(locatorPage(2, true))
+        .mockResolvedValueOnce(locatorPage(2, false))
+        .mockResolvedValueOnce(locatorPage(1, true))
+        .mockResolvedValueOnce(locatorPage(1, true));
+    render(<MemoryRouter initialEntries={[focusedUrl]}><LocatorNavigation /></MemoryRouter>);
+
+    await findHighlightedRow();
+    expect(screen.getByLabelText("Current query")).toHaveTextContent(/page=1$/);
+    expect(search.mock.calls.map(([query]) => query.pageNumber)).toEqual([1, 2, 2, 1, 1]);
+});
+
+test("escalation locator reports a target that disappears during URL correction", async () =>
+{
+    const search = vi.spyOn(reviewerManagementApi, "adminSearch")
+        .mockResolvedValueOnce(locatorPage(1, false))
+        .mockResolvedValueOnce(locatorPage(2, true))
+        .mockResolvedValueOnce(locatorPage(2, false))
+        .mockResolvedValueOnce(locatorPage(1, false));
+    render(<MemoryRouter initialEntries={[focusedUrl]}><EscalationsPage /></MemoryRouter>);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/unavailable or has been resolved/);
+    expect(screen.queryByText("Escalated task")).not.toBeInTheDocument();
+    expect(screen.queryByText(unrelatedTask.requestNumber)).not.toBeInTheDocument();
+    expect(search.mock.calls.map(([query]) => query.pageNumber)).toEqual([1, 2, 2, 1]);
+});
+
+test("escalation locator distinguishes a follow-up request failure from an unavailable task", async () =>
+{
+    const search = vi.spyOn(reviewerManagementApi, "adminSearch")
+        .mockResolvedValueOnce(locatorPage(1, false))
+        .mockResolvedValueOnce(locatorPage(2, true))
+        .mockRejectedValueOnce(new Error("Network error"))
+        .mockResolvedValueOnce(locatorPage(2, true));
+    render(<MemoryRouter initialEntries={[focusedUrl]}><EscalationsPage /></MemoryRouter>);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Could not complete this action. Please try again.");
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+    await findHighlightedRow();
+    expect(search.mock.calls.map(([query]) => query.pageNumber)).toEqual([1, 2, 2, 2]);
+});
+
+test("escalation locator cancels a stale scan when filters exclude the task", async () =>
+{
+    let resolve!: (result: Awaited<ReturnType<typeof reviewerManagementApi.adminSearch>>) => void;
+    const search = vi.spyOn(reviewerManagementApi, "adminSearch")
+        .mockResolvedValueOnce(locatorPage(1, false))
+        .mockImplementationOnce(() => new Promise((done) =>
+        {
+            resolve = done;
+        }))
+        .mockResolvedValue({ items: [], pagination: makePagination(0) });
+    render(<MemoryRouter initialEntries={[focusedUrl]}><LocatorNavigation /></MemoryRouter>);
+
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
+    const signal = search.mock.calls[1]![1];
+    fireEvent.change(screen.getByLabelText("Task status"), { target: { value: "WAITING" } });
+    expect(await screen.findByRole("alert")).toHaveTextContent(/unavailable or has been resolved/);
+    expect(screen.getByLabelText("Current query")).toHaveTextContent(`taskId=${locatorTask.id}&status=WAITING`);
+    expect(signal?.aborted).toBe(true);
+    expect(search.mock.calls[2]?.[0].search).toContainEqual({ name: "status", condition: "EQUAL", value: "WAITING" });
+
+    await act(async () => resolve(locatorPage(2, true)));
+    expect(screen.getByRole("alert")).toHaveTextContent(/unavailable or has been resolved/);
+    expect(screen.queryByText("Escalated task")).not.toBeInTheDocument();
+    expect(search).toHaveBeenCalledTimes(3);
+});
+
+test("escalation locator limits repeated queue movements and retry starts a new lookup", async () =>
+{
+    const search = vi.spyOn(reviewerManagementApi, "adminSearch")
+        .mockResolvedValueOnce(locatorPage(1, false))
+        .mockResolvedValueOnce(locatorPage(2, true))
+        .mockResolvedValueOnce(locatorPage(2, false))
+        .mockResolvedValueOnce(locatorPage(1, true))
+        .mockResolvedValueOnce(locatorPage(1, false))
+        .mockResolvedValueOnce(locatorPage(2, true))
+        .mockResolvedValueOnce(locatorPage(1, false))
+        .mockResolvedValueOnce(locatorPage(2, true))
+        .mockResolvedValueOnce(locatorPage(2, true));
+    render(<MemoryRouter initialEntries={[focusedUrl]}><LocatorNavigation /></MemoryRouter>);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/queue.*chang/i);
+    expect(screen.getByLabelText("Current query")).toHaveTextContent(/page=1$/);
+    expect(screen.queryByText("Escalated task")).not.toBeInTheDocument();
+    expect(search.mock.calls.map(([query]) => query.pageNumber)).toEqual([1, 2, 2, 1, 1, 2]);
+
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+    await findHighlightedRow();
+    expect(screen.getByLabelText("Current query")).toHaveTextContent(/page=2$/);
+    expect(search.mock.calls.map(([query]) => query.pageNumber)).toEqual([1, 2, 2, 1, 1, 2, 1, 2, 2]);
 });
