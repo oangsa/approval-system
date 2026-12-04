@@ -228,3 +228,29 @@ Verification used a dedicated Cloud worktree with Node.js 24.22.3, npm 11.19.1, 
 | LF-normalized source manifest and `git diff --check` | Passed, 100 manifest entries. |
 
 An independent agent reviewed the implementation and E2E diff. The local and browser suites cover committed navigation changes and session cancellation. Navigation pending in an unrelated lazy route was outside the exercised scenarios. Independent teammate review remains pending.
+
+
+## PR #100 pending-navigation P2 remediation — 2026-12-04
+
+This round starts from reviewed HEAD `0e1e6797c7daa1473c8ca2bb4652dffef54f9dcb` in the dedicated `/workspace/approval-pr100` worktree, on the existing feature branch targeting `sprint-3-staging`. The [latest P2 review](https://github.com/oangsa/approval-system/pull/100#pullrequestreview-6185810606) identified a gap in E-05: a late locator response could override a selected destination while its loader was pending. The historical limitation above remains accurate for the earlier revision.
+
+The real route wrapper now forwards `useNavigation().state !== "idle"` as a required property. A layout-effect guard records the latest committed operation/admin/pending state and aborts the active controller before passive cleanup. Every asynchronous continuation verifies controller identity, cancellation and current committed state. Loading and submitting suspend lookup; idle restarts current-route verification. Automatic replacements still use `replace: true`, revalidate the exact UUID and retain their two-correction budget. The API, minimal administrator projection, schema, migrations and dependencies are unchanged.
+
+| Command or check | Actual result | Local evidence |
+| --- | --- | --- |
+| Baseline LOC-16A regression, before production edits | Failed as expected: the delayed page-two result cancelled pending `/dashboard` navigation; 1 failed, 26 filtered out. This reproduces P2 rather than inferring it from code. | `artifacts/pr100-locator-red.log` |
+| Focused notification/component suite after fix | Passed, 35/35. Existing 26 tests retained; nine new controlled data-router regressions cover LOC-16A–D, loading/submitting, late success/failure, LOC-17 resume, LOC-18 replacement and correction budget, LOC-19 filters. | `artifacts/pr100-locator-green.log` |
+| Development tooling | Node.js 24.22.3, npm 11.19.1; frozen `npm ci` in this worktree with writable `/workspace/.npm-cache`; no manifest/lockfile changes. | Task command output |
+| PostgreSQL migration and seed | Passed on task-created disposable PostgreSQL 17 at loopback port 55433, database `workflow_test`; migrations 0000–0023 unchanged. | `artifacts/pr100-migrate.log`, `artifacts/pr100-seed.log` |
+| `NODE_ENV=test RUN_BUILT_HTTP_SMOKE=1 npm run test:integration` | Passed, 314/314 across 30 files, zero skips. | `artifacts/pr100-integration.log` |
+| `npm run test:release` | Passed, 14/14, zero skips. | `artifacts/pr100-release.log` |
+| Focused real-browser E2E-11 and E2E-15 | Passed, 2/2 on freshly recreated, migrated and seeded test database. | `artifacts/pr100-focused-e2e.log`, `artifacts/pr100-focused-reset.log` |
+| `npm run check` | Passed, exit 0: typecheck, lint, all 816 application tests across 97 files, and all workspace builds. Final build ran after browser completion to preserve served assets. | `artifacts/pr100-check.log` |
+| Full browser suite | Passed, 62/62, zero skips, exit 0 (3.4 minutes), on independently recreated/migrated/seeded test database. | `artifacts/pr100-full-e2e.log`, `artifacts/pr100-full-reset.log` |
+| Independent subagent review | No blocking findings in the final diff, including evidence documents; independently reran 35/35 component tests and verified all 101 manifest hashes. | `artifacts/pr100-independent-review-locator.log` |
+
+Browser verification uses installed `/usr/bin/chromium` through an ignored local Playwright configuration, preserving repository assertions, routes, workers and timeouts. The pinned browser download was denied by network policy at `cdn.playwright.dev`; these results do not establish execution with Playwright's pinned Chromium. No production test route or network-delay workaround was added.
+
+The UI-15 reference in the parent test specification now includes LOC-01–19. The existing O12 → UI-15 → E2E-11 mapping in `docs/specs/traceability.md` remains valid. README installation/runtime guidance was cross-checked and requires no change. The LF-normalized source manifest was refreshed and verified across 101 paths, including the essential route wrapper.
+
+Hosted CI on the new HEAD and independent teammate approval remain pending. Production Cloud Scheduler provisioning/live invocation and the historical GitGuardian alert disposition remain separate release/security verification gates; this bounded lifecycle fix does not establish those outcomes. Usage-window balance/reset and scheduling APIs are unavailable in this session, so no quota-triggered continuation automation was created or claimed.

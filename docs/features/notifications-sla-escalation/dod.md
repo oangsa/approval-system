@@ -1,6 +1,6 @@
 # Definition of Done — Issue #15: Notifications, SLA & Admin Escalation
 
-**Status:** PR #100 escalation locator remediation awaits independent teammate review. Revision-specific verification is recorded in [verification.md](verification.md), with regression requirements in [STS](sts.md).\
+**Status:** PR #100 pending-navigation P2 remediation passed local validation and independent subagent review; hosted CI and independent teammate approval remain pending. Revision-specific verification is recorded in [verification.md](verification.md), with regression requirements in [STS](sts.md).\
 **Authorities:** [SDS](sds.md), [API Contract](api-contract.md), [Data Contract](data-contract.md), [UI Contract](ui-contract.md), [Acceptance Criteria](acceptance-criteria.md), [STS](sts.md), [Scheduler Runbook](scheduler-runbook.md)
 
 ---
@@ -22,7 +22,7 @@
   - `NotificationBell` in `AppShell` header (45s visible polling, pause when hidden, immediate refresh on visibility return, `X-Pagination.totalCount` badge).
   - `/notifications` page (All/Unread toggle, Mark all read, per-item mark read, `Asia/Bangkok` timestamps, safe routing links with `TASK_ESCALATED` -> `/admin/escalations?taskId=...`, skeleton/empty/error states, EN/TH localization, dark/light themes, keyboard/responsive/reduced-motion compliance).
 - [x] **PR #98 Integration & Escalations (B04):** Merged PR #98 (`b4ceadb`) from `origin/sprint-3-staging`; wired `TASK_REASSIGNED` in `AssignmentRepository.Reassign`, `now` clock injection into `AssignmentUnitOfWork` for `AssignmentRepository.AdminSearch`, active delegate reminders in `SlaRepository`, authorized paginated `?taskId` locator and highlight in `EscalationsPage.tsx`, and `e2e/notifications-sla-escalation.spec.ts` (`E2E-11`, `E2E-15`).
-- [ ] **Verification & Test Suite:** Record final typecheck, lint, build, unit/API/contract/component, release, PostgreSQL and browser results in `verification.md`. Preserve initial failures and existing skips; do not describe the full suite as passed when a component test failed.
+- [x] **Verification & Test Suite:** Current P2 round passed typecheck, lint, build, 816 application tests, 14 release tests, 314 PostgreSQL tests and 62 browser tests; actual results and historical failures are preserved in `verification.md`.
 - [ ] **Delivery & Governance Gates:** `ai_use.md` updated per `AGENTS.md`, scoped atomic commits reviewed, teammate PR review on `sprint-3-staging`, and reviewed promotion to `dev` and `main`.
 
 ## Historical acceptance and release evidence
@@ -34,3 +34,13 @@ Baseline 6e9165a hosted CI success is historical evidence from the supplied revi
 - [x] **Local revision verification** — UI-15, E2E-11, static checks, application tests, PostgreSQL integration and the full browser suite passed. See [verification.md](verification.md) for command results and [PR #100](https://github.com/oangsa/approval-system/pull/100) for hosted checks.
 - [ ] **Independent review** — Obtain teammate approval for the remediation of the December 4 finding on PR #100. [Review finding](https://github.com/oangsa/approval-system/pull/100#pullrequestreview-6182484195)
 - [ ] **Release** — Complete Cloud Scheduler provisioning and live invocation, plus reviewed branch promotions.
+
+
+## Pending-navigation P2 remediation (December 4)
+
+- [x] Reproduce the pending-destination race against `0e1e679` using a controlled data-router regression before changing production code.
+- [x] Integrate the real route pending state, commit-time cancellation, current-operation guards and idle restart; preserve exact UUID verification and the two-correction budget.
+- [x] Extend UI-15 through LOC-19 and pass focused notification tests (35/35), PostgreSQL integration (314/314), release tests (14/14), and focused E2E-11/E2E-15 (2/2).
+- [x] Complete final full static/application/browser checks and independent subagent review: 816 application tests and 62/62 full browser tests passed, no blocking review findings; see the appended current-round evidence in `verification.md`.
+- [ ] Obtain hosted CI success and renewed independent teammate approval from @oangsa on the published remediation HEAD. Prior approvals/checks do not establish approval of this P2 fix.
+- [ ] Complete the separate production Scheduler/live invocation and historical credential-alert verification gates before release.
