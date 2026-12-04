@@ -34,6 +34,8 @@ The filesystem sandbox prevented Vite/esbuild from resolving the worktree config
 | `npm test -- --maxWorkers=2` | Failed: 745 passed, 2 failed, 747 total across 91 files | `artifacts/issue15-vitest-final.log`: existing `adminRequestTypes.test.tsx:217` 5000 ms timeout and `requestTypeFilter.test.tsx` timing/mock failure. Issue #15 suites passed in this run. Assertions and timeout limits were not relaxed. |
 | Isolated rerun of those two component files, one worker | 7 passed, 1 failed | `artifacts/issue15-unrelated-isolated.log`: request-type filter passed; admin editor timeout remained reproducible. These unrelated source/test files were not changed. |
 | `RUN_BUILT_HTTP_SMOKE=1 npm run test:integration` | Passed: 28 files, 293 tests, zero skips, exit 0 | `artifacts/issue15-postgres-final.log`; fresh migrated/seeded integration database, actual independent-connection races, migrations, runtime grants, ownership, HTTP listener and restart checks |
+| `npm run db:test:up`, `npm run db:test:migrate`, `npm run db:test:seed`, `npm run db:test:down` | Passed against isolated PostgreSQL 17. Fresh databases were used for each full browser and integration run. |
+| `RUN_BUILT_HTTP_SMOKE=1 npm run test:integration` | Clean serial rerun passed, 314 tests across 30 files. The initial run had 313 passes and one API-restart timeout. A decisions-only rerun passed the restart test and hit a duplicate fixture from the reused database. The fresh full rerun passed both cases. |
 | `npm run test:e2e -- e2e/notifications-sla-escalation.spec.ts` | Passed: 2/2, zero skips, exit 0 | `artifacts/issue15-e2e-final.log`; separate fresh browser database. E2E-11 includes authenticated document-response privacy assertions; E2E-15 covers delayed old-account results. This was the feature browser file, not the full browser suite. |
 | `npm run test:release`, Git Bash first on process `PATH` | Passed: 14/14, zero skips, exit 0 | `artifacts/issue15-release-git-bash.log`; includes exact internal proxy routing. These tests use release command fixtures and do not deploy anything. |
 | `npm run sla:process --workspace @workflow/api -- --batch-size=500`, twice | Passed, exit 0 both times | `artifacts/issue15-cli-smoke.log`; guarded browser test database explicitly supplied as the process database. First run: 1 processed, 1 reminder, 3 escalations. Immediate retry: all zero. |
@@ -91,6 +93,8 @@ Inspection of the retained `trace.zip` confirmed that `page.goto("/notifications
 | --- | --- | --- |
 | `npm run lint` | Passed, exit 0 | Full workspace ESLint after `E2E-15` capture fix |
 | `npm run typecheck` | Passed, exit 0 | Full workspace React Router typegen and TypeScript (after one transient Windows sandbox `EPERM` `mkdir` retry) |
+| `npm run db:test:up`, `npm run db:test:migrate`, `npm run db:test:seed`, `npm run db:test:down` | Passed against isolated PostgreSQL 17. Fresh databases were used for each full browser and integration run. |
+| `RUN_BUILT_HTTP_SMOKE=1 npm run test:integration` | Clean serial rerun passed, 314 tests across 30 files. The initial run had 313 passes and one API-restart timeout. A decisions-only rerun passed the restart test and hit a duplicate fixture from the reused database. The fresh full rerun passed both cases. |
 | `npm run test:e2e -- e2e/notifications-sla-escalation.spec.ts` | Passed: 2/2, zero skips, exit 0 | `artifacts/issue15-capture-e2e.log`; isolated browser PostgreSQL on `127.0.0.1:55433`, ports `15173`/`15174` |
 | `npm run test:e2e -- e2e/notifications-sla-escalation.spec.ts -g E2E-15 --repeat-each=5` | Passed: 5/5, zero skips, exit 0 | `artifacts/issue15-capture-e2e-repeat.log`; verified across consecutive runs spanning one-second JWT `iat` boundaries |
 | `source-manifest.sha256` | Verified, 86/86 | Updated LF-normalized SHA-256 for `e2e/notifications-sla-escalation.spec.ts`; all other 85 tracked files unchanged |
@@ -203,3 +207,24 @@ With owner authorization to diagnose, resolve, commit and push:
 - **`RequestTypeFilter.tsx` / `requestTypeFilter.test.tsx`:** Traced the failure to the unguarded mount-time 300 ms debounce `useEffect`, which called `setTerm("")` and `setPage(1)` even when `input.trim() === term`, resetting page 2 back to page 1 mid-interaction, unmounting the option button before `fireEvent.click` bubbled to React's root listener, and scheduling a passive search effect that ran after `afterEach(() => vi.resetAllMocks())` returned `undefined`. Guarded the debounce effect when `input.trim() === term` (matching `RequestTypesListPage`), moved `vi.resetAllMocks()` to `beforeEach`, and added a 350 ms regression proving pagination is preserved when search input is unchanged.
 - **`RequestTypeEditorPage.tsx` / `FieldEditorCard.tsx` / `ConditionBuilder.tsx` / `RequestTypePreview.tsx` / `adminRequestTypes.test.tsx`:** Instrumented and CPU-profiled the 5000 ms timeout (~8.87 s baseline). Isolated the cost to full-editor React dev JSX rerenders on each keystroke, unconditional `RequestTypePreview` state cloning, Windows `userEvent` `setTimeout(..., 0)` timer ticks, and repeated full-document `getByRole` label/style walks across ~44 controls. Memoized `FieldEditorCard` and `ConditionBuilder` on target field metadata, skipped no-op default-value state updates in `RequestTypePreview`, and eliminated redundant per-keystroke timer/role-scan overhead in `adminRequestTypes.test.tsx` without relaxing the 5000 ms timeout or weakening assertions (`ConditionBuilder` test now completes in ~1.95 s under full parallel load).
 - **Verification:** `npm run typecheck`, `npm run lint`, full `npm test` (`97/97` files, `798/798` tests including `405/405` web), and `npm run build` all passed with exit code `0`.
+
+## PR #100 exact-task remediation — 2026-12-04
+
+The December 4 P1 finding applies to reviewed revision `471f0c9`. The locator fix is in `3281716` and the browser regression is in `9ded4b6`. The focused route verifies the exact task UUID against each page response, including after replacing a stale page hint. It reports an unavailable task or a retryable failure when appropriate. Explicit pagination returns to queue browsing. The existing administrator search supplies the routing-only projection. [Review finding](https://github.com/oangsa/approval-system/pull/100#pullrequestreview-6182484195)
+
+Verification used a dedicated Cloud worktree with Node.js 24.22.3, npm 11.19.1, disposable PostgreSQL 17 and Playwright Chromium. Published revision and hosted results are tracked on [PR #100](https://github.com/oangsa/approval-system/pull/100).
+
+| Command or check | Result |
+| --- | --- |
+| `npm run test:web -- apps/web/tests/components/notifications.test.tsx` | Passed, 26 tests. Covers LOC-01–15, including movement and disappearance during page correction. |
+| `npm run test:web -- apps/web/tests/components/notificationBell.test.tsx apps/web/tests/unit/reviewerManagementService.test.ts` | Passed, 17 tests across 2 files. |
+| `npm run typecheck`, `npm run lint`, `npm run build` | Passed. |
+| `npm test` | Passed, 807 tests across 97 files. |
+| `npm run test:release` | Passed, 14 tests. |
+| `npm run db:test:up`, `npm run db:test:migrate`, `npm run db:test:seed`, `npm run db:test:down` | Passed against isolated PostgreSQL 17. Fresh databases were used for each full browser and integration run. |
+| `RUN_BUILT_HTTP_SMOKE=1 npm run test:integration` | Clean serial rerun passed, 314 tests across 30 files. The initial run had 313 passes and one API-restart timeout. A decisions-only rerun passed the restart test and hit a duplicate fixture from the reused database. The fresh full rerun passed both cases. |
+| `npm run test:e2e -- e2e/notifications-sla-escalation.spec.ts` | Passed, 2 tests (E2E-11 and E2E-15) on a freshly migrated and seeded database. |
+| `npm run test:e2e` | Passed, 62 tests on a freshly migrated and seeded database. Includes E2E-07, E2E-11 and E2E-15. |
+| LF-normalized source manifest and `git diff --check` | Passed, 100 manifest entries. |
+
+An independent agent reviewed the implementation and E2E diff. The local and browser suites cover committed navigation changes and session cancellation. Navigation pending in an unrelated lazy route was outside the exercised scenarios. Independent teammate review remains pending.
