@@ -1,6 +1,6 @@
 # Issue #17 UI Contract — PDF Export, Dark Mode, Thai/English i18n & Responsive Polish
 
-**Status:** Preimplementation UI contract (Task T1); no UI implementation or passing verification asserted.  
+**Status:** Implemented on the Issue #17 feature working tree; actual execution and remaining integration/review gates are recorded in [verification.md](verification.md).
 **Authorities:** [ui-specs.md](../../specs/ui-specs.md), [styling-contract.md](../../specs/generics/styling-contract.md), [filter-search-guideline.md](../../specs/generics/filter-search-guideline.md), [reporting-dashboard-timeline ui-contract](../reporting-dashboard-timeline/ui-contract.md), `D17-01`–`D17-04`.
 
 ---
@@ -40,7 +40,7 @@
   - First visit (no `workflow_lang` cookie) detects initial language from `Accept-Language` (SSR) / `navigator.languages` (client): chooses `th` if the first supported tag is `th*`, `en` if `en*`, otherwise falls back to `en`.
   - Manual override persists in `workflow_lang` cookie (`Path=/; SameSite=Lax`), updates `<html lang>`, and survives page reloads and navigation.
 - **Coverage & Fallback:**
-  - Typed dictionary (`en` canonical, `th satisfies Record<keyof typeof en, string>`) + React Context (`I18nProvider`); **no external i18n library**.
+  - Typed dictionary (`en` canonical, `th satisfies Record<keyof typeof en, string>`) + React Context (`PreferencesProvider` + `useI18n`); **no external i18n library**.
   - Translates all navigation labels, page titles, buttons, form labels/hints/validation messages, status/priority badges, table headers, pagination/empty/no-match states, confirmation dialogs, error messages (mapping `ApiFailure.code` and `details[].code` with safe English fallback), and `aria-label` attributes.
   - Dynamic request-type names, descriptions, field labels, and select option labels resolve through `resolveLocalizedText(value, locale)` with automatic English fallback when Thai is omitted/blank.
   - Long Thai and English strings wrap cleanly (`min-w-0`, `wrap-anywhere` / `break-words`) without clipping buttons, filter chips, or cards.
@@ -63,7 +63,7 @@
     - `WITHDRAWN`: neutral/dim gray (`Ban`)
   - Task statuses `WAITING` (neutral) and `ACTIONABLE` (amber) are visually distinct; overdue indicator adds a warning/destructive chip without replacing the formal request status; `PriorityBadge` remains visually distinct from request status.
 - **Responsive Shell & Collections (`UI-02`, `UI-07`, `UI §4.2`):**
-  - Desktop (`>=1024px`): expanded sidebar (~248px), sticky top header, content max-width (`max-w-7xl` / ~1440px).
+  - Desktop (`>=1024px`): independently collapsible sidebar (expanded ~248px), sticky top header, content max-width (`max-w-7xl` / ~1440px).
   - Tablet (`768–1023px`): narrower sidebar/rail and responsive 1–2 column forms.
   - Mobile (`<768px`): focus-managed modal drawer opened by header menu button (`Escape` & close button return focus to trigger), single-column forms/wizard/detail tabs, and **compact accessible cards** for Requests (`/requests`) and Review Queue (`/reviews`) derived from the same server query/actions as desktop tables. Zero whole-page horizontal overflow across `390px`, `820px`, and `1440px` viewports.
 - **Keyboard, Focus & Reduced Motion (`UI §3`, `UI-21`, `OPS-06`):**

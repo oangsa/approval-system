@@ -1,6 +1,6 @@
 # Issue #17 Data Contract — PDF Aggregates & Preference State
 
-**Status:** Preimplementation data contract (Task T1); no schema migration or implementation asserted.  
+**Status:** Implemented on the Issue #17 feature working tree; actual execution and remaining integration/review gates are recorded in [verification.md](verification.md).
 **Authorities:** [specifications.md](../../specs/specifications.md) §8, [api-specs.md](../../specs/api-specs.md) §§2.1, 6.8, [reporting-dashboard-timeline data contract](../reporting-dashboard-timeline/data-contract.md), `D17-01`–`D17-04`.
 
 ---
@@ -8,7 +8,7 @@
 ## 1. Persistence & Migration Boundary
 
 - **No New Migrations:** Issue `#17` introduces **zero** Drizzle schema changes, **zero** SQL migrations, and **zero** seed changes.
-- **Database Reads:** `POST /api/v1/reports/requests/pdf` executes inside the existing read-only `repeatable read` transaction via `ReportingUnitOfWork` and `ReportingRepository.Search()`, reusing existing tables and indexes (`requests`, `request_types`, `departments`, `approval_cycles`, `approval_stages`, `approval_slots`, `users`, `user_roles`, `refresh_sessions`).
+- **Database Reads:** `POST /api/v1/reports/requests/pdf` executes inside the existing read-only `repeatable read` transaction via `ReportingUnitOfWork` and `ReportingRepository.Search()`, reusing existing tables and indexes (`requests`, `request_types`, `departments`, `approval_cycles`, `approval_stages`, `approval_slots`, `users`, `user_roles`, `session_families`).
 - **No Preference Storage in PostgreSQL:** Theme (`system | light | dark`) and language (`en | th`) are not stored in `users` or any database table (`D17-02`).
 
 ---
@@ -17,21 +17,19 @@
 
 To guarantee that PDF exports cannot leak confidential request payloads or bypass row-level/role visibility:
 
-### 2.1 Allowed Input Contract (`IReportPdfInput`)
+### 2.1 Allowed Input Contract (`IReportPdfDocumentInput`)
 
 ```ts
-export interface IReportPdfInput
+export interface IReportPdfDocumentInput
 {
-    dimension: ReportDimension;
-    rows: readonly ReportAggregateRow[];
-    pagination: IPagination;
     query: ReportSearch;
+    result: IPageResult<ReportAggregateRow>;
     generatedAt: Date;
 }
 ```
 
-- `rows`: Only validated `ReportAggregateRow` objects (`{ dimension, key, label, count }`) returned by `ReportingService.Search()` for the authenticated actor.
-- `pagination`: `{ currentPage, pageSize, totalPages, totalCount, hasPrevious, hasNext }` matching `X-Pagination` of `POST /api/v1/reports/requests/search`.
+- `result.items`: Only validated `ReportAggregateRow` objects (`{ dimension, key, label, count }`) returned by `ReportingService.Search()` for the authenticated actor.
+- `result.pagination`: `{ currentPage, pageSize, totalPages, totalCount, hasPrevious, hasNext }` matching `X-Pagination` of `POST /api/v1/reports/requests/search`.
 - `query`: Validated `ReportSearch` criteria (`dimension`, `pageNumber`, `pageSize`, `search`, `searchTerm`, `orderBy`). Filter timestamps (`createdAt`) are converted for display in `Asia/Bangkok` only; raw SQL predicates are never passed.
 - `generatedAt`: Server `Date` instant formatted in `Asia/Bangkok` (`YYYY-MM-DD HH:mm Asia/Bangkok` or equivalent explicit Bangkok label).
 
@@ -61,6 +59,6 @@ The PDF renderer interface MUST NOT accept or read:
   - `workflow_theme` ∈ `{"system", "light", "dark"}` (default `"system"`).
   - `workflow_lang` ∈ `{"en", "th"}` (default from `Accept-Language` / `navigator.languages`, else `"en"`).
 - **Dictionary Shape:**
-  - `enDictionary`: canonical `const` key-value map (`Record<string, string>` literal keys).
-  - `thDictionary`: `satisfies Record<keyof typeof enDictionary, string>` ensuring compile-time completeness.
+  - `en`: canonical `const` key-value map (`Record<string, string>` literal keys).
+  - `th`: `satisfies Record<keyof typeof en, string>` ensuring compile-time completeness.
 - **Session Isolation:** On logout, `401` session expiration, or user-identity change (`generation` increment in `tokenStore`), in-memory React state, cached queries, and in-flight `AbortController` requests (including PDF downloads) are cleared immediately; non-sensitive `workflow_theme` and `workflow_lang` cookies remain user-device UI preferences only.

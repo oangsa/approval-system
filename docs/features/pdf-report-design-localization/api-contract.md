@@ -1,6 +1,6 @@
 # Issue #17 API Contract — PDF Report Export & Preference Cookies
 
-**Status:** Preimplementation contract (Task T1); no execution asserted.  
+**Status:** Implemented on the Issue #17 feature working tree; actual execution and remaining integration/review gates are recorded in [verification.md](verification.md).
 **Authorities:** [api-specs.md](../../specs/api-specs.md) §§2.1–2.5, 4, 5.9, 6.8–6.10, `D17-01`–`D17-04`.
 
 ---

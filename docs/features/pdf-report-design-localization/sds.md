@@ -1,8 +1,8 @@
 # Issue #17 System Design Specification (SDS) — PDF Report Export, Responsive Design, Dark Mode & Localization
 
-**Status:** Preimplementation design (Task T1); no implementation or passing verification is asserted.  
-**Branch:** `feature/17-sprint-3-full-stack-pdf-reports-responsive-ui-dark-mode-i18n`  
-**Capabilities:** `R17` (`FR-040`, `AC-040`), `O21` (`FR-050`, `AC-050`), `O24` (`FR-051`, `AC-051`), `O25` (`FR-052`, `AC-052`)  
+**Status:** Implemented on the Issue #17 feature working tree; actual execution and remaining integration/review gates are recorded in [verification.md](verification.md).
+**Branch:** `feature/17-sprint-3-full-stack-pdf-reports-responsive-ui-dark-mode-i18n`
+**Capabilities:** `R17` (`FR-040`, `AC-040`), `O21` (`FR-050`, `AC-050`), `O24` (`FR-051`, `AC-051`), `O25` (`FR-052`, `AC-052`)
 **Authorities:** [specifications.md](../../specs/specifications.md), [srs.md](../../specs/srs.md), [system-sds.md](../../specs/system-sds.md), [api-specs.md](../../specs/api-specs.md) §§2.2–2.5, 4, 6.8, [ui-specs.md](../../specs/ui-specs.md) §§1–6, 12.3, 13–15, [styling-contract.md](../../specs/generics/styling-contract.md), [filter-search-guideline.md](../../specs/generics/filter-search-guideline.md), [test.md](../../specs/test.md), [traceability.md](../../specs/traceability.md), [sprint-3.md](../../sprints/sprint-3.md).
 
 > **Scope Boundary:** Issues `#14–#16` (reviewer reassignment/delegation/bulk decisions, admin user management/self-registration/password recovery, and notifications/SLA escalation) are **out of scope** for Issue `#17`. Issue `#17` builds cleanly on the existing codebase without adding `#14–#16` features or altering database schemas/migrations.
@@ -14,7 +14,7 @@
 1. **`D17-01` — Current-Page PDF Export & Shared Search Reuse:** `POST /api/v1/reports/requests/pdf` reuses `reportSearchSchema` (`@workflow/contracts`) and `ReportingService.Search()` to export the **current** filtered, searched, sorted, and paged report view. The Reports page trigger label is `Download current page as PDF` (plus Thai equivalent).
 2. **`D17-02` — Non-Sensitive SSR-Readable Preference Cookies:** Theme (`system | light | dark`, default `system`) and language (`en | th`) are stored exclusively in non-sensitive, client- and SSR-readable HTTP cookies (`workflow_theme`, `workflow_lang`). No database table, column, migration, or server-side user-preference endpoint is added.
 3. **`D17-03` — PDFKit + Embedded Noto Sans Thai + Aggregates-Only Renderer:** Backend PDF generation uses **PDFKit** (`pdfkit`) with an embedded **Noto Sans Thai** TrueType font asset so Thai and Latin text render deterministically without glyph boxes. The PDF renderer accepts **aggregates only** (`ReportAggregateRow[]`, `IPagination`, validated `ReportSearch` summary, and `generatedAt` formatted in `Asia/Bangkok`) and never receives raw requests, revisions, dynamic fields, comments, attachments, or requester PII.
-4. **`D17-04` — Typed Dictionary + React Context + Timezone Discipline:** Frontend localization uses a strict typed dictionary (`en` canonical object; `th satisfies Record<keyof typeof en, string>`) and React Context (`I18nProvider`) with **no external i18n library**. Instants display in `Asia/Bangkok`; calendar-only `YYYY-MM-DD` values remain unconverted. No new database migrations are created.
+4. **`D17-04` — Typed Dictionary + React Context + Timezone Discipline:** Frontend localization uses a strict typed dictionary (`en` canonical object; `th satisfies Record<keyof typeof en, string>`) and React Context (`PreferencesProvider` + `useI18n`) with **no external i18n library**. Instants display in `Asia/Bangkok`; calendar-only `YYYY-MM-DD` values remain unconverted. No new database migrations are created.
 
 ---
 
@@ -23,15 +23,15 @@
 ### 2.1 Clean Architecture Layers
 
 - **Domain (`apps/api/src/Domains/Reporting/Ports.ts`):**
-  - Define an aggregate-only PDF rendering contract (`IReportPdfInput` and `IReportPdfRenderer` or `Render(input: IReportPdfInput): Promise<Buffer>`).
-  - `IReportPdfInput` contains only `dimension`, `rows: ReportAggregateRow[]`, `pagination: IPagination`, `query: ReportSearch`, and `generatedAt: Date`. No domain dependency on `pdfkit` or HTTP objects.
+  - Define an aggregate-only PDF rendering contract (`IReportPdfDocumentInput` and `IReportPdfRenderer.Render(input): Promise<Uint8Array>`).
+  - `IReportPdfDocumentInput` contains only `query: ReportSearch`, `result: IPageResult<ReportAggregateRow>` (aggregate items and pagination), and `generatedAt: Date`. No domain dependency on `pdfkit` or HTTP objects.
   - Reuse `reportScope(actor)` (`ReportingRules.ts`) and `IReportingUnitOfWork` unchanged.
 - **Application (`apps/api/src/Applications/Reporting/ReportingService.ts`):**
   - `ReportingService.Search(actor, query)` remains the single source of truth for identity re-verification (`CurrentActor`), role scoping (`reportScope`), repeatable-read read-only transaction, filtering, grouping, sorting, and pagination.
   - Add `ReportingService.ExportPdf(actor, query)` (or compose `Search` + `IReportPdfRenderer.Render`) that:
     1. Calls `this.Search(actor, query)` to obtain `{ items, pagination }` under identical authorization and repeatable-read snapshot rules.
-    2. Captures `this.now()` as `generatedAt` and passes only `{ dimension: query.dimension, rows: items, pagination, query, generatedAt }` to `IReportPdfRenderer`.
-- **Infrastructure (`apps/api/src/Infrastructures/Reporting/PdfKitReportRenderer.ts`):**
+    2. Captures `this.now()` as `generatedAt` and passes only `{ query, result: { items, pagination }, generatedAt }` to `IReportPdfRenderer`.
+- **Infrastructure (`apps/api/src/Infrastructures/Reporting/ReportPdfRenderer.ts`):**
   - Implements `IReportPdfRenderer` using `pdfkit` (`PDFDocument`) and bundled Noto Sans Thai font files (e.g., `apps/api/assets/fonts/NotoSansThai-Regular.ttf` and `NotoSansThai-Bold.ttf`, resolved relative to package root / build output with explicit existence check at startup or render time).
   - Renders:
     - Monochrome document header: product title (`Workflow and Approval System — Request Report`), dimension label, `Generated at: <Asia/Bangkok formatted timestamp> (Asia/Bangkok)`.
@@ -70,7 +70,7 @@
 - **`apps/web/app/root.tsx`:**
   - Add a public, non-sensitive `loader` that parses only `Cookie` (`workflow_theme`, `workflow_lang`) and `Accept-Language` (zero private user/session/API data).
   - Render `<html lang={initialLang} className={initialTheme === "dark" ? "dark" : undefined} suppressHydrationWarning={initialTheme === "system"}>` (or deterministic pre-hydration sync script in `<head>` that checks `document.documentElement.classList.toggle("dark", matchMedia("(prefers-color-scheme: dark)").matches)` ONLY when `initialTheme === "system"` so the first paint matches OS preference without flashing light mode or mismatching React hydration).
-- **`ThemeProvider` (`apps/web/app/modules/preferences/themeContext.tsx`):**
+- **`PreferencesProvider` (`apps/web/app/modules/preferences/preferencesContext.tsx`):**
   - Exposes `{ theme, resolvedTheme, setTheme }`:
     - `theme`: `"system" | "light" | "dark"`
     - `resolvedTheme`: `"light" | "dark"`
@@ -82,13 +82,13 @@
 
 ### 3.3 Localization Engine (`O25`, `D17-04`)
 
-- **Typed Dictionary (`apps/web/app/modules/i18n/dictionary.ts`):**
-  - `export const enDictionary = { ... } as const;` (canonical English source).
-  - `export const thDictionary = { ... } as const satisfies Record<keyof typeof enDictionary, string>;`
+- **Typed Dictionary (`apps/web/app/lib/i18n/en.ts`, `th.ts`, and domain message catalogs):**
+  - `export const en = { ... } as const;` (canonical English source).
+  - `export const th = { ... } as const satisfies Record<keyof typeof en, string>;`
   - Compiler enforces 100% key parity between `en` and `th` at `typecheck` time without any third-party i18n dependency.
-  - Lightweight pure helper `formatMessage(template, params)` for safe `{{param}}` interpolation (e.g., `Page {{current}} of {{total}}`), plus typed API error mapper translating stable `ApiFailure.code` and `details[].code` (e.g., `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `VALIDATION_ERROR`, `FORM_FIELD_NOT_APPLICABLE`, `FORM_DEFINITION_CHANGED`, `BUDGET_LIMIT_EXCEEDED`, `CONFIGURATION_INCOMPLETE`, `AMBIGUOUS_APPROVAL_POLICY`, `SELF_APPROVAL_FORBIDDEN`, `APPROVAL_TASK_STALE`, `INVALID_REQUEST_TRANSITION`, `IDEMPOTENCY_CONFLICT`, `FILE_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE`, `RATE_LIMITED`, `SERVICE_UNAVAILABLE`, `INTERNAL_ERROR`) with English server fallback when an unmapped code occurs.
-- **Context (`apps/web/app/modules/i18n/i18nContext.tsx`):**
-  - `I18nProvider` initialized from SSR-resolved `initialLocale`, exposing `{ locale, setLocale, t, formatInstant, formatDateOnly, localizeText }`.
+  - Lightweight pure helper `interpolate(template, params)` for safe `{param}` interpolation (e.g., `Page {current} of {total}`), plus typed API error mapper translating stable `ApiFailure.code` and `details[].code` (e.g., `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `VALIDATION_ERROR`, `FORM_FIELD_NOT_APPLICABLE`, `FORM_DEFINITION_CHANGED`, `BUDGET_LIMIT_EXCEEDED`, `CONFIGURATION_INCOMPLETE`, `AMBIGUOUS_APPROVAL_POLICY`, `SELF_APPROVAL_FORBIDDEN`, `APPROVAL_TASK_STALE`, `INVALID_REQUEST_TRANSITION`, `IDEMPOTENCY_CONFLICT`, `FILE_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE`, `RATE_LIMITED`, `SERVICE_UNAVAILABLE`, `INTERNAL_ERROR`) with English server fallback when an unmapped code occurs.
+- **Context (`apps/web/app/modules/preferences/preferencesContext.tsx`, consumed through `apps/web/app/lib/i18n/index.ts`):**
+  - One `PreferencesProvider` owns theme and language. `useI18n()` exposes `{ locale, setLocale, t }`; `formatInstantBangkok`, `formatCalendarDateIso`, and `formatCurrency` are shared functions, and configured metadata uses `resolveLocalizedText` from contracts.
   - `setLocale(next)` updates state, persists `workflow_lang` cookie, and updates `document.documentElement.lang`.
   - `localizeText(value)` delegates to `@workflow/contracts`'s `resolveLocalizedText(value, locale)` for dynamic request types, fields, and select options (automatic English fallback).
   - `formatInstant(isoUtc, style?)` formats UTC ISO instants strictly in `timeZone: "Asia/Bangkok"` using `locale === "th" ? "th-TH" : "en-GB"` (or consistent readable format), replacing scattered `toLocaleString(undefined, ...)` calls so UI dates match the user's selected language in Bangkok time.
@@ -117,3 +117,11 @@
 - **Accessibility & Motion (`apps/web/app/app.css` & components):**
   - Enforce visible `focus-visible:ring-2` outlines on all interactive controls, keyboard-accessible sort buttons, `aria-invalid` + `aria-describedby` field errors, dialog focus trap and focus return on close, and `prefers-reduced-motion: reduce` support disabling non-essential CSS transitions/animations without delaying submit/decision/download completion.
   - Ensure all existing screens (`LandingPage`, `LoginPage`, `DashboardPage`, `RequestListPage`, `RequestWizard`, `RequestDetailTabs`, `DiscussionFilesPanel`, `AuditTimeline`, `ReviewQueuePage`, `ReviewTaskPage`, `DecisionDialog`, `ReportsPage`, `Admin` request-type/policy/assignment/budget pages, `Settings`, `Unauthorized`, `ErrorBoundary`) consume `useI18n` and `StatusBadge` cleanly and clear user-scoped state on `generation` change or logout.
+
+## Implementation reconciliation — 2026-12-03
+
+The canonical `en` and `th` objects compose typed shared, requester, administration, and report/review catalogs. Each Thai catalog satisfies the matching English key set; the composed Thai dictionary also satisfies `Record<keyof typeof en, string>`. This keeps one typed translation API while allowing independent feature ownership. No new i18n dependency, preference API, schema migration, or authorization path was introduced.
+
+The root loader serializes only preferences and a client-detection flag. Public metadata uses the same root locale. Authenticated data stays client-driven; session-generation and abort guards remain authoritative. Record-loading effects in the request-type and policy editors do not depend on display language, preserving unsaved edits when the user changes language.
+
+`StatusBadge` accepts a ref/tab index so it remains the focus target when an owner action disappears. Network/malformed failures retain localized contextual recovery guidance; HTTP failures map stable codes and field details, preserving support IDs. `AppShell` keeps desktop collapse separate from its native modal mobile drawer. Production images copy API font assets with the workspace and resolve external PDFKit at runtime.

@@ -1,7 +1,7 @@
 # Issue #17 Implementation Plan
 
-**Status:** Phase 0 / T1 specification & planning complete; product implementation and test execution are **Not Run**.  
-**Branch:** `feature/17-sprint-3-full-stack-pdf-reports-responsive-ui-dark-mode-i18n`  
+**Status:** T1 contracts and T2–T4 implementation are present. Integrated verification and evidence handoff are tracked in [verification.md](verification.md). Independent review is reserved for the user’s other agent; promotion and final integration of separately owned #14–#16 remain external gates.
+**Branch:** `feature/17-sprint-3-full-stack-pdf-reports-responsive-ui-dark-mode-i18n`
 **Scope:** `R17` (`FR-040`), `O21` (`FR-050`), `O24` (`FR-051`), `O25` (`FR-052`) under `D17-01`–`D17-04`. Out of scope: `#14–#16`.
 
 ---
@@ -11,8 +11,8 @@
 | Packet | Scope | Dependencies | Deliverable & Verification Target |
 | --- | --- | --- | --- |
 | `T1` | Feature specifications (`sds.md`, `api-contract.md`, `data-contract.md`, `ui-contract.md`, `acceptance-criteria.md`, `sts.md`, `dod.md`, `plan.md`, `verification.md`) and planned entries in `docs/specs/test.md` and `docs/specs/traceability.md`. | Frozen specs + existing Sprint 2/3 baseline | All contracts reviewed and saved under `docs/` without claiming passes. |
-| `T2` | Backend PDF export (`pdfkit` + bundled `Noto Sans Thai` font asset, `IReportPdfRenderer` port, `PdfKitReportRenderer`, `ReportingService.ExportPdf`, `POST /api/v1/reports/requests/pdf`, OpenAPI, CORS preflight, build font copying). | `T1` | `CT-01`, `PDF-UNIT-01..03`, `BIN-01..09`, `EP-075`, `API-07`, `API-10`, `SEC-10`, `FT-050` backend PostgreSQL checks. |
-| `T3` | SSR cookie preferences (`workflow_theme`, `workflow_lang`), `root.tsx` SSR loader + flash-free system theme script, `ThemeProvider`, typed `en`/`th` dictionary (`satisfies Record<keyof typeof en, string>`), `I18nProvider`, API error-code mapper, `Asia/Bangkok` instant formatting vs calendar-only `YYYY-MM-DD`, Header & `/settings` & public switchers. | `T1` | `PREF-01`, `I18N-01..05`, `UI-03`, `UI-04`, `SEC-14`. |
+| `T2` | Backend PDF export (`pdfkit` + bundled `Noto Sans Thai` font asset, `IReportPdfRenderer` port, `ReportPdfRenderer`, `ReportingService.ExportPdf`, `POST /api/v1/reports/requests/pdf`, OpenAPI, CORS preflight, runtime font packaging). | `T1` | `CT-01`, `PDF-UNIT-01..03`, `BIN-01..09`, `EP-075`, `API-07`, `API-10`, `SEC-10`, `FT-050` backend PostgreSQL checks. |
+| `T3` | SSR cookie preferences (`workflow_theme`, `workflow_lang`), `root.tsx` SSR loader + flash-free system theme script, `PreferencesProvider`, typed `en`/`th` dictionary (`satisfies Record<keyof typeof en, string>`), API error-code mapper, `Asia/Bangkok` instant formatting vs calendar-only `YYYY-MM-DD`, Header & `/settings` & public switchers. | `T1` | `PREF-01`, `I18N-01..05`, `UI-03`, `UI-04`, `SEC-14`. |
 | `T4` | Reports `Download current page as PDF` button + Blob download/abort/error handling, shared `StatusBadge` (light/dark + Lucide icons), full-app localization wiring, responsive `AppShell`/cards/forms/dialogs across `390/820/1440px`, keyboard focus & `prefers-reduced-motion: reduce`, account-switch/logout isolation. | `T2`, `T3` | `UI-02`, `UI-16`, `UI-19..21`, `UI-23`, `UI-24`, `FT-040`, `FT-051`, `FT-052`. |
 | `T5` | Full integrated Playwright E2E (`E2E-12..15`, `OPS-05`, `OPS-06`), full workspace regression (`npm run check`, `test:integration`, `test:e2e`), truthful `verification.md`, independent PR review, and staged promotion workflow. | `T2`, `T3`, `T4` | `I17-AC11`, `I17-AC12` and release evidence. |
 
@@ -34,3 +34,14 @@
 | `I17-AC10` | `FR-040`, `AC-040`, `BR-072`, `BR-073`, `UI-AC-05`, `UI-AC-10`, `SEC-14` | `T3`, `T4` | `SEC-14`, `PREF-01`, `UI-20`, `E2E-15` |
 | `I17-AC11` | `NFR-007`, `NFR-010`, `test.md` §8 | `T5` | Full `npm run check`, `test:integration`, `test:e2e` |
 | `I17-AC12` | Root `AGENTS.md` | `T5` | Independent teammate review & staged promotion |
+
+## Continuation handoff — 2026-12-03
+
+Recovered backend commit `6ba0c1e` and preserved the uncommitted Wave 1 frontend. Completed the existing-screen localization consumers, shared semantic badges and controls, desktop collapse, browser scenarios, and packaging verification. The actual branch remains the existing feature branch above; it was not renamed or rebased to the shorter planning example. No new commit, push, PR change, merge, or deployment is authorized by this record.
+
+The supplied original plan’s T2/T3/T4/T5/T6/T7/T8 numbering is more granular than this repository’s five execution packets. Treat the scope and acceptance criteria as authoritative, rather than inferring extra business scope from a packet number. Test results are tied to the working tree, not falsely attributed to the old backend-only HEAD. Future integration of #14–#16 must reuse these foundations after their owning changes are available.
+
+
+## Authorized continuation — 2026-12-04
+
+The user explicitly authorized continuing Issue #17, coordinating subagents, committing feature by feature and pushing completed work. This supersedes the previous handoff's lack of commit/push authorization for this continuation only. Completed work is on the existing feature branch; no branch rename, rebase, merge, deployment or review approval was performed. The current commands, outcomes, failed attempts and remaining acceptance gates are recorded in [verification.md](verification.md).

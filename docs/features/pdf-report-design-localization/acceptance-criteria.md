@@ -1,8 +1,8 @@
 # Issue #17 Acceptance Criteria — PDF Report Export, Responsive Design, Dark Mode & Localization
 
-**Feature Scope:** `R17` Responsive & Polished UX (`FR-040`, `AC-040`), `O21` PDF Report Export (`FR-050`, `AC-050`), `O24` Dark Mode (`FR-051`, `AC-051`), `O25` Thai / English UI (`FR-052`, `AC-052`)  
-**Branch:** `feature/17-sprint-3-full-stack-pdf-reports-responsive-ui-dark-mode-i18n`  
-**Status:** Planned (Phase 0 / T1 specification); verification results are tracked in [verification.md](verification.md) with all checks currently `Not Run`.  
+**Feature Scope:** `R17` Responsive & Polished UX (`FR-040`, `AC-040`), `O21` PDF Report Export (`FR-050`, `AC-050`), `O24` Dark Mode (`FR-051`, `AC-051`), `O25` Thai / English UI (`FR-052`, `AC-052`)
+**Branch:** `feature/17-sprint-3-full-stack-pdf-reports-responsive-ui-dark-mode-i18n`
+**Status:** Implementation and verification in progress on the feature working tree. Actual results and outstanding review/integration gates are tracked in [verification.md](verification.md); this is not a closure or release approval.
 **Authorities:** [Product Specifications](../../specs/specifications.md), [SRS](../../specs/srs.md), [API Specs](../../specs/api-specs.md) §6.8, [UI Specs](../../specs/ui-specs.md), [Styling Contract](../../specs/generics/styling-contract.md), [Filter & Search Guideline](../../specs/generics/filter-search-guideline.md), [Test Spec](../../specs/test.md), [Traceability](../../specs/traceability.md), [Sprint 3 Plan](../../sprints/sprint-3.md).
 
 > **Out of Scope:** Capabilities owned by Issues `#14–#16` (reviewer reassignment, delegation, bulk approval, admin user/role/department management, self-registration, recovery codes/admin-assisted reset, persistent notification inbox/bell, SLA deadlines, and scheduled escalation) are excluded from Issue `#17`. No schema migrations are introduced by Issue `#17`.

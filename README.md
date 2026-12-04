@@ -175,3 +175,11 @@ Feature design, numbered acceptance criteria and test mapping: [request submissi
 ### Comments and private attachments (Issue #13)
 
 The request detail **Discussion / Files** tab posts discussion comments and manages private attachments; wizard Step 4 **Items & Attachments** uploads files for every request type. Binaries live in a private Google Cloud Storage bucket accessed only through the API with Application Default Credentials (no JSON keys, public URLs or signed URLs). Configure `ATTACHMENT_STORAGE_DRIVER` (`memory` for local/tests, `gcs` for deployment), `GCS_PROJECT_ID` and `GCS_BUCKET_NAME`. Run `npm run attachments:cleanup` on a schedule to reconcile stale uploads and delete orphaned objects. `npm run test:storage` runs the opt-in live GCS suite and needs `GCS_TEST_BUCKET` (an isolated bucket, never production) plus ADC. See [verification](docs/features/comments-private-attachments/verification.md) and [ADR-13](docs/adr/ADR-13-gcs-private-attachment-storage.md).
+
+### PDF reports and display preferences (Issue #17)
+
+On Reports, **Download current page as PDF** exports the active filtered, sorted page under the same server authorization as the displayed aggregates. It does not export every matching page or include private request payloads. The API uses PDFKit with bundled Noto Sans Thai regular/bold fonts and their OFL license under `apps/api/assets/fonts`; production images include these assets without runtime font downloads.
+
+Theme and language controls are available before sign-in, in the authenticated header/account disclosure, and in Settings. System follows OS theme changes; Light/Dark and English/ไทย overrides persist in non-sensitive `workflow_theme` and `workflow_lang` cookies. Preferences survive logout and do not change API enum values. Instants use Bangkok time with the Gregorian calendar; date-only form values remain `YYYY-MM-DD`.
+
+The typed translation catalogs live under `apps/web/app/lib/i18n`. Add both English and Thai keys and preserve interpolation parameters. Configured metadata uses `resolveLocalizedText` with English fallback. See the [per-file localization inventory](apps/web/I18N_INVENTORY.md) and [actual verification ledger](docs/features/pdf-report-design-localization/verification.md) for coverage and remaining integration/review gates.
