@@ -159,7 +159,7 @@ test("E2E-12 collaboration comments, private attachments, non-decision invariant
 
         const outsiderToken = await login(outsider, "requester-b@example.test");
         await outsider.goto(`/requests/${requestId}?tab=discussion`);
-        await expect(outsider.getByRole("alert")).toContainText("This request is unavailable.");
+        await expect(outsider.getByRole("alert")).toContainText("The requested item is unavailable.");
         await expect(outsider.locator("body")).not.toContainText(title);
         await expect(outsider.locator("body")).not.toContainText(ownerComment);
         await expect(outsider.locator("body")).not.toContainText("cycle1-evidence.pdf");

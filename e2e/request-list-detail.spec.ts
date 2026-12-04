@@ -165,7 +165,7 @@ test("REQ-E2E-01 and REQ-E2E-02: requester list and persisted detail", async ({ 
             expect(metadata).toEqual(expect.arrayContaining([expect.objectContaining({ revisionNumber: 1 })]));
             expect(response.headers()["x-pagination"]).toBeTruthy();
             await expect(page.getByLabel("Select revision")).toBeVisible();
-            await expect(page.getByRole("tabpanel")).toContainText("REQUEST SUBMITTED");
+            await expect(page.getByRole("tabpanel")).toContainText("Request submitted");
         }
         if (commentsResponse && attachmentsResponse)
         {
@@ -242,7 +242,7 @@ test("REQ-E2E-01 and REQ-E2E-02: requester list and persisted detail", async ({ 
     await expect(page.getByText("No requests match your filters.")).toBeVisible();
     await expect(page.getByText(title)).toHaveCount(0);
     await page.goto(detailUrl);
-    await expect(page.getByRole("alert")).toContainText("This request is unavailable.");
+    await expect(page.getByRole("alert")).toContainText("The requested item is unavailable.");
     await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
     await expect(page.getByText(title)).toHaveCount(0);
     expect(futureCalls).toEqual([]);

@@ -111,13 +111,13 @@ test("Lab 7 separate requester and reviewer sessions reject exactly ten and pres
         const decisionResponse = reviewer.waitForResponse((value) => value.url().endsWith("/decisions") && value.request().method() === "POST");
         await dialog.getByRole("button", { name: "Confirm rejection" }).click();
         expect((await decisionResponse).status()).toBe(201);
-        await expect(reviewer.getByRole("status").filter({ hasText: "Decision recorded" })).toContainText("REJECTED");
+        await expect(reviewer.getByRole("status").filter({ hasText: "Decision recorded" })).toContainText("Rejected");
         await reviewer.screenshot({ path: testInfo.outputPath("B-L7-03-rejected.png"), fullPage: true });
         await requester.goto(`/requests/${submitted.id}?tab=history`);
         await expect(requester.getByRole("tabpanel", { name: "History" })).toContainText("1234567890");
         await requester.reload();
         await expect(requester.getByRole("tabpanel", { name: "History" })).toContainText("1234567890");
-        await expect(requester.getByRole("tabpanel", { name: "History" })).toContainText("DECISION REJECT");
+        await expect(requester.getByRole("tabpanel", { name: "History" })).toContainText("Decision: rejected");
         await requester.screenshot({ path: testInfo.outputPath("B-L7-04-requester-history.png"), fullPage: true });
         await writeFile(testInfo.outputPath("B-L7-browser-observations.json"), JSON.stringify({ observedUtc: new Date().toISOString(), method: "automated Playwright; real frontend/API/disposable PostgreSQL; separate browser contexts", title, requestId: submitted.id, invalidStatus: 422, invalidBody, selfApprovalStatus: 403, deniedBody, invalidAndDeniedStateUnchanged: true, validReason: "1234567890", acceptedStatus: 201, requesterHistoryAfterRefresh: "DECISION REJECT and 1234567890 verified" }, null, 2));
     }
@@ -137,14 +137,14 @@ test("Lab 7 preserves approval without a reason on a separate request", async ({
     const accepted = page.waitForResponse((response) => response.url().endsWith("/decisions") && response.request().method() === "POST");
     await dialog.getByRole("button", { name: "Confirm approval" }).click();
     expect((await accepted).status()).toBe(201);
-    await expect(page.getByRole("status").filter({ hasText: "Decision recorded" })).toContainText("APPROVED");
+    await expect(page.getByRole("status").filter({ hasText: "Decision recorded" })).toContainText("Approved");
     await page.screenshot({ path: testInfo.outputPath("B-L7-05-approval-without-reason.png"), fullPage: true });
     await logout(page, "Reviewer");
     await login(page, "requester-a@example.test");
     await page.goto(`/requests/${item.requestId}?tab=history`);
-    await expect(page.getByRole("tabpanel", { name: "History" })).toContainText("DECISION APPROVE");
+    await expect(page.getByRole("tabpanel", { name: "History" })).toContainText("Decision: approved");
     await page.reload();
-    await expect(page.getByRole("tabpanel", { name: "History" })).toContainText("DECISION APPROVE");
+    await expect(page.getByRole("tabpanel", { name: "History" })).toContainText("Decision: approved");
 });
 
 test("Lab 7 historical short rejection is readable through real HTTP and requester browser reload", async ({ page }, testInfo) =>
@@ -192,7 +192,7 @@ test("Lab 7 historical short rejection is readable through real HTTP and request
         await expect(history.getByText("No", { exact: true })).toBeVisible();
         await page.reload();
         await expect(history.getByText("No", { exact: true })).toBeVisible();
-        await expect(history).toContainText("DECISION REJECT");
+        await expect(history).toContainText("Decision: rejected");
         await history.getByText("No", { exact: true }).scrollIntoViewIfNeeded();
         await page.screenshot({ path: testInfo.outputPath("B-L7-06-historical-short-history.png") });
         expect(await stored()).toEqual(before);
@@ -225,7 +225,7 @@ for (const decision of ["Approve", "Reject"])
         const accepted = page.waitForResponse((response) => response.url().endsWith("/decisions") && response.request().method() === "POST");
         await dialog.getByRole("button", { name: decision === "Approve" ? "Confirm approval" : "Confirm rejection" }).click();
         expect((await accepted).status()).toBe(201);
-        await expect(page.getByRole("status").filter({ hasText: "Decision recorded" })).toContainText(decision === "Approve" ? "APPROVED" : "REJECTED");
+        await expect(page.getByRole("status").filter({ hasText: "Decision recorded" })).toContainText(decision === "Approve" ? "Approved" : "Rejected");
         await expect(page.getByText("Browser decision reason", { exact: true })).toBeVisible();
         await expect(page.getByRole("button", { name: "Approve", exact: true })).not.toBeVisible();
         await expect(page.getByRole("status").filter({ hasText: "Decision recorded" })).toContainText("Current stage: No active stage");
@@ -238,7 +238,7 @@ for (const decision of ["Approve", "Reject"])
         await login(page, "requester-a@example.test");
         await page.goto(`/requests/${item.requestId}?tab=history`);
         await expect(page.getByRole("tabpanel", { name: "History" })).toContainText("Browser decision reason");
-        await expect(page.getByRole("tabpanel", { name: "History" })).toContainText(decision === "Approve" ? "DECISION APPROVE" : "DECISION REJECT");
+        await expect(page.getByRole("tabpanel", { name: "History" })).toContainText(decision === "Approve" ? "Decision: approved" : "Decision: rejected");
         await page.reload();
         await expect(page.getByRole("tabpanel", { name: "History" })).toContainText("Browser decision reason");
         await page.setViewportSize({ width: 390, height: 844 });
@@ -290,7 +290,7 @@ test("lost accepted response retries with the same key and pending blocks repeat
     await expect(dialog.getByRole("button", { name: "Saving…" })).toBeDisabled();
     await expect(dialog.getByRole("button", { name: "Cancel" })).toBeDisabled();
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("status").filter({ hasText: "Decision recorded" })).toContainText("REJECTED");
+    await expect(page.getByRole("status").filter({ hasText: "Decision recorded" })).toContainText("Rejected");
     expect(keys).toHaveLength(2);
     expect(keys[0]).toBe(keys[1]);
     await expect(page.getByText("Retry unchanged reason", { exact: true })).toBeVisible();

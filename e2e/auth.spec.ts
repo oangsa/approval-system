@@ -40,7 +40,7 @@ test("IA-E2E-01: a real login reaches the protected shell with the current ident
     await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
     await page.getByRole("button", { name: "Requester A" }).click();
     await expect(page.getByRole("region", { name: "Account details" })).toContainText("requester-a@example.test");
-    await expect(page.getByRole("region", { name: "Account details" })).toContainText("REQUESTER");
+    await expect(page.getByRole("region", { name: "Account details" })).toContainText("Requester");
 });
 
 test("IA-E2E-04: wrong credentials show a generic error and never reach the shell", async ({ page }) =>
@@ -92,7 +92,7 @@ test("IA-E2E-03: switching accounts never renders the previous identity", async 
     const menu = page.getByRole("region", { name: "Account details" });
     await expect(menu).toContainText("admin@example.test");
     await expect(menu).not.toContainText("requester-a@example.test");
-    await expect(menu).toContainText("ADMINISTRATOR");
+    await expect(menu).toContainText("Administrator");
 });
 
 test("IA-WEB-05: the mobile drawer is keyboard operable and manages focus", async ({ page }) =>
@@ -261,7 +261,11 @@ test("IA-WEB-05: expanded desktop sidebar and native mobile modal preserve keybo
     const navigation = page.getByRole("navigation", { name: "Primary" });
     const trigger = page.getByRole("button", { name: "Open navigation menu" });
     await expect(trigger).toBeHidden();
-    await expect(page.getByRole("button", { name: /collapse navigation|expand navigation/i })).toHaveCount(0);
+    const collapse = page.getByRole("button", { name: "Collapse navigation" });
+    await expect(collapse).toHaveAttribute("aria-expanded", "true");
+    await collapse.click();
+    await expect(page.getByRole("button", { name: "Expand navigation" })).toHaveAttribute("aria-expanded", "false");
+    await page.getByRole("button", { name: "Expand navigation" }).click();
     await expect(navigation.getByRole("link", { name: "Dashboard" })).toBeVisible();
     await expect(navigation.getByRole("link", { name: "Settings" })).toBeVisible();
     await page.emulateMedia({ reducedMotion: "reduce" });

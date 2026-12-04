@@ -69,7 +69,7 @@ test("DW-AC-01–04 incomplete saves, reload/resume, navigation warning and inpu
         else await route.fulfill({ response });
     });
     await page.getByRole("button", { name: "Save Draft" }).click();
-    await expect(page.getByRole("alert")).toContainText("Network request failed");
+    await expect(page.getByRole("alert")).toContainText("The request could not be completed. Your inputs are preserved.");
     await expect(page.getByLabel("Title (required)", { exact: true })).toHaveValue(title);
     await page.getByRole("button", { name: "Save Draft" }).click();
     await expect(page.getByRole("status")).toContainText("Draft saved");
@@ -134,7 +134,7 @@ test("E2E-06 optional withdrawal confirmation, lost-response replay, stale revie
             else await route.fulfill({ response });
         });
         await dialog.getByRole("button", { name: "Confirm withdrawal" }).click();
-        await expect(dialog.getByRole("alert")).toContainText("Network request failed");
+        await expect(dialog.getByRole("alert")).toContainText("Withdrawal failed. Retry the unchanged action safely; your reason is preserved.");
         await dialog.getByRole("button", { name: "Confirm withdrawal" }).click();
         await expect(page.getByText("Withdrawn", { exact: true })).toBeVisible();
         expect(keys).toHaveLength(2);
@@ -153,7 +153,7 @@ test("E2E-06 optional withdrawal confirmation, lost-response replay, stale revie
         await page.reload();
         await expect(page.getByText("Withdrawn", { exact: true })).toBeVisible();
         await page.getByRole("tab", { name: "History", exact: true }).click();
-        await expect(page.getByRole("tabpanel", { name: "History" })).toContainText("REQUEST WITHDRAWN");
+        await expect(page.getByRole("tabpanel", { name: "History" })).toContainText("Request withdrawn");
         await page.screenshot({ path: testInfo.outputPath("withdrawn-history.png"), fullPage: true });
     }
     finally
@@ -318,7 +318,7 @@ test("B03 unchanged save reads server state, rejects peer edits and submission w
     const submitted = await page.request.post(`${apiUrl.origin}/api/v1/requests/${draft.id}/submit`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: { expectedVersion: peer.version } });
     expect(submitted.status()).toBe(200);
     await page.getByRole("button", { name: "Save Draft" }).click();
-    await expect(page.getByRole("alert")).toContainText("no longer an editable draft");
+    await expect(page.getByRole("alert")).toContainText("This action is not allowed for the current request status.");
     await expect(page.getByText(/Draft saved/)).not.toBeVisible();
     await expect(page.getByLabel("Title (required)", { exact: true })).toHaveValue(peer.title);
     await expect(page.getByRole("button", { name: "Save Draft" })).toBeDisabled();
