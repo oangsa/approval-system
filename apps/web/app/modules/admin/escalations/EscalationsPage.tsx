@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigationType, useSearchParams } from "react-router";
 import { AlertTriangle } from "lucide-react";
 import type { AdminApprovalTaskSummary, DelegationCandidate } from "@workflow/contracts";
@@ -22,7 +22,12 @@ interface IPageCorrections
     expectedRoute: string | null;
 }
 
-export function EscalationsPage()
+interface IEscalationsPageProps
+{
+    navigationPending: boolean;
+}
+
+export function EscalationsPage({ navigationPending }: IEscalationsPageProps)
 {
     const { user, generation } = useSession();
     const admin = !!user?.roles.includes("ADMINISTRATOR");
@@ -36,6 +41,15 @@ export function EscalationsPage()
     const key = `${locationKey}:${routeKey}`;
     const [state, setState] = useState<{ key: string; data: Awaited<ReturnType<typeof searchAdminTasks>> | null; error: string } | null>(null);
     const corrections = useRef<IPageCorrections | null>(null);
+    const activeController = useRef<AbortController | null>(null);
+    const committed = useRef({ key, admin, navigationPending });
+    // Invalidate continuations during the commit, before passive cleanup can run.
+    useLayoutEffect(() =>
+    {
+        committed.current = { key, admin, navigationPending };
+        activeController.current?.abort();
+        return () => activeController.current?.abort();
+    }, [key, admin, navigationPending]);
     const [selected, setSelected] = useState<AdminApprovalTaskSummary | null>(null);
     const [reviewer, setReviewer] = useState<DelegationCandidate | null>(null);
     const [term, setTerm] = useState(params.get("search") ?? "");
@@ -52,6 +66,8 @@ export function EscalationsPage()
             return;
         }
 
+        if (navigationPending) return;
+
         const previous = corrections.current;
         // Only an automatic replacement continues the correction budget. Back and Forward start a new search.
         const navigation = previous?.key === key ? previous : {
@@ -62,13 +78,20 @@ export function EscalationsPage()
         corrections.current = navigation;
 
         const controller = new AbortController();
+        activeController.current = controller;
         const { signal } = controller;
+        const isCurrent = () => !signal.aborted && activeController.current === controller
+            && committed.current.key === key && committed.current.admin && !committed.current.navigationPending;
+        if (!isCurrent()) return;
         setState({ key, data: null, error: "" });
-        const showError = (error: string) => setState({ key, data: null, error });
+        const showError = (error: string) =>
+        {
+            if (isCurrent()) setState({ key, data: null, error });
+        };
 
         void Promise.resolve().then(async () =>
         {
-            if (signal.aborted) return;
+            if (!isCurrent()) return;
 
             const route = new URLSearchParams(serialized);
             let query: ReturnType<typeof buildAdminTaskQuery>;
@@ -84,7 +107,7 @@ export function EscalationsPage()
             const taskId = route.get("taskId")?.toLowerCase();
             const requestedPage = query.pageNumber;
             let data = await searchAdminTasks(query, signal, generation);
-            if (signal.aborted) return;
+            if (!isCurrent()) return;
 
             const containsTask = (result: typeof data) => result.items.some((task) => task.id.toLowerCase() === taskId);
             if (!taskId || containsTask(data))
@@ -96,9 +119,10 @@ export function EscalationsPage()
             // The page in the URL is a hint. Start at the beginning and skip the page already checked.
             for (let page = 1; page <= data.pagination.totalPages && page <= maxSearchPage; page++)
             {
+                if (!isCurrent()) return;
                 if (page === requestedPage) continue;
                 data = await searchAdminTasks({ ...query, pageNumber: page }, signal, generation);
-                if (signal.aborted) return;
+                if (!isCurrent()) return;
                 if (!containsTask(data)) continue;
 
                 if (navigation.count >= maxPageCorrections)
@@ -107,6 +131,7 @@ export function EscalationsPage()
                     return;
                 }
                 route.set("page", String(page));
+                if (!isCurrent()) return;
                 navigation.count++;
                 navigation.expectedRoute = `${operation}:${route.toString()}`;
                 // The replacement runs its own UUID verification before the matching page is shown.
@@ -121,10 +146,10 @@ export function EscalationsPage()
             showError("This escalated task is unavailable or has been resolved.");
         }).catch((failure: unknown) =>
         {
-            if (!signal.aborted) showError(reviewerFailure(failure));
+            if (isCurrent()) showError(reviewerFailure(failure));
         });
         return () => controller.abort();
-    }, [admin, key, navigationType, operation, routeKey, serialized, generation, setParams]);
+    }, [admin, navigationPending, key, navigationType, operation, routeKey, serialized, generation, setParams]);
     const current = state?.key === key ? state : null;
     function update(name: string, value: string)
     {

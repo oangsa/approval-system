@@ -54,7 +54,7 @@ The current local results and baseline comparison are recorded in the latest sec
 | UI-17-WITHDRAW | Withdrawal visible/markable in inbox and bell without unauthorized request link; other destinations preserved | notifications.test.tsx; notificationBell.test.tsx |
 | UI-17-LOCALE | All eight nonempty canonical title/message pairs translate in EN/TH, preserve request/stage parameters; custom history falls back | languageNotification.test.tsx; languagePreference.test.tsx |
 | UI-17-OVERRIDE | Explicit choice overrides browser both ways, persists, updates subscribers/selector/document language safely with SSR/hydration | languagePreference.test.tsx; shell.test.tsx; languageNotification.test.tsx; e2e/auth.spec.ts (320/390px EN/TH, persistence and desktop controls) |
-| UI-15-DEEP-LINK | Exact UUID validation and recovery across navigation, queue updates, errors and reassignment. See LOC-01 through LOC-15 below. | notifications.test.tsx |
+| UI-15-DEEP-LINK | Exact UUID validation and recovery across navigation, queue updates, errors and reassignment. See LOC-01 through LOC-19 below. | notifications.test.tsx |
 | UI-17-READ-RECOVERY | No fabricated timestamps/counts; busy through reconciliation; cached error/Retry; logout late success/failure; superseding refresh | notificationBell.test.tsx; notifications.test.tsx |
 | SEC-15 boundary | Domain verifier failures map to unchanged 401/403/503 HTTP behavior | slaJob.test.ts |
 
@@ -64,7 +64,7 @@ The final full Playwright run passes 62/62 with no skips after a clean database 
 
 ## PR #100 locator review regression
 
-The UI-15 subcases below use mocked administrator-search responses. Executed results are recorded in [verification.md](verification.md).
+The UI-15 subcases below use mocked administrator-search responses. LOC-16–19 render the actual escalation route wrapper under `createMemoryRouter` / `RouterProvider`, with controlled search promises and destination/queue loaders (no timing sleeps). Executed results are recorded in [verification.md](verification.md).
 
 | Subcase | Required assertion |
 | --- | --- |
@@ -83,5 +83,13 @@ The UI-15 subcases below use mocked administrator-search responses. Executed res
 | LOC-13 | A non-admin or a malformed UUID triggers no administrator search. |
 | LOC-14 | Reassignment refreshes assignee and version while preserving the deadline. |
 | LOC-15 | Continued task movement stops after two automatic page corrections and shows a retryable error. |
+| LOC-16A | Hold the page-two search and Dashboard loader, then click the Dashboard link. While Dashboard is loading and the committed route is still the escalation page, resolve the old matching result. The pending destination and current query remain unchanged; Dashboard commits after its loader resolves. |
+| LOC-16B | Begin `loading` navigation with a real Link or `submitting` navigation with a data-router POST while a page-two search is active. Its AbortSignal becomes aborted before the destination commits and no replacement search starts. |
+| LOC-16C | For both pending states, resolve the cancelled page-two request successfully despite its aborted signal. No stale row, highlight or query replacement occurs; the chosen Dashboard destination commits. |
+| LOC-16D | For both pending states, reject the cancelled page-two request. The failure is consumed without a stale error banner or unhandled rejection; the chosen destination still commits. |
+| LOC-17 | Hold the destination loader, navigate away during lookup, then supersede it with the current focused escalation URL. A fresh search verifies that URL and highlights the exact task; the old lookup and destination settling later cannot replace it. |
+| LOC-18 | Hold queue loaders during automatic page replacements. No lookup runs while pending; on idle the exact UUID is searched again before highlighting. A separate repeated-movement case crosses two pending replacements and then reports the retryable limit instead of making a third correction. |
+| LOC-19 | Hold a WAITING filter loader while an old page-two scan completes with the matching task. The new filter remains the pending destination, then its own result is verified; no old page parameter, row or highlight is restored. |
+
 
 E2E-11 uses PostgreSQL fixtures to place the notification target beyond page one. It verifies the highlighted row after reload, manual pagination and Back, then reopens the notification and reloads a stale hint after queue reordering. Reassignment checks the exact slot UUID, replacement reviewer, incremented version and unchanged deadline. After the replacement reviewer completes the task, reloading the escalation URL reports it unavailable. The test retains its confidentiality and duplicate-reminder assertions.

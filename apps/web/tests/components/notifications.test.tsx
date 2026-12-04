@@ -1,11 +1,12 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router";
+import { createMemoryRouter, Link, MemoryRouter, Route, RouterProvider, Routes, useLocation, useNavigate } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { z } from "zod";
 import { paginationSchema, type AdminApprovalTaskSummary, type Notification, type UserSummary } from "@workflow/contracts";
 import { notificationsApi } from "../../app/api/notifications";
 import * as configurationService from "../../app/services/configurationService";
 import { reviewerManagementApi } from "../../app/api/reviewerManagement";
+import EscalationsRoute from "../../app/routes/admin/escalations/index";
 import { EscalationsPage } from "../../app/modules/admin/escalations/EscalationsPage";
 import { NotificationBell } from "../../app/modules/notifications/NotificationBell";
 import { NotificationProvider } from "../../app/modules/notifications/NotificationProvider";
@@ -325,7 +326,7 @@ test("UI-15 EscalationsPage supports TASK_ESCALATED destination, hides overdue o
             <NotificationProvider>
                 <Routes>
                     <Route path="/notifications" element={<NotificationsPage />} />
-                    <Route path="/admin/escalations" element={<EscalationsPage />} />
+                    <Route path="/admin/escalations" element={<EscalationsPage navigationPending={false} />} />
                 </Routes>
             </NotificationProvider>
         </MemoryRouter>,
@@ -755,7 +756,7 @@ function LocatorNavigation()
         <output aria-label="Current query">{location.search}</output>
         <button type="button" onClick={() => void navigate(-1)}>Browser Back</button>
         <button type="button" onClick={() => void navigate(1)}>Browser Forward</button>
-        <EscalationsPage />
+        <EscalationsPage navigationPending={false} />
     </>;
 }
 
@@ -771,7 +772,7 @@ test("escalation locator scans later pages and preserves filters", async () =>
         if (search.mock.calls.length === 3) return reload;
         return { items: query.pageNumber === 2 ? [locatorTask] : [], pagination: makePagination(21, query.pageNumber, 20) };
     });
-    render(<MemoryRouter initialEntries={[`/admin/escalations?taskId=${locatorTask.id}&status=ACTIONABLE`]}><EscalationsPage /></MemoryRouter>);
+    render(<MemoryRouter initialEntries={[`/admin/escalations?taskId=${locatorTask.id}&status=ACTIONABLE`]}><EscalationsPage navigationPending={false} /></MemoryRouter>);
     await waitFor(() => expect(search).toHaveBeenCalledTimes(3));
     expect(search.mock.calls[2]![0].pageNumber).toBe(2);
     expect(search.mock.calls[2]![0].search).toContainEqual({ name: "status", condition: "EQUAL", value: "ACTIONABLE" });
@@ -788,13 +789,13 @@ test("escalation locator scans later pages and preserves filters", async () =>
 test("escalation locator reports exhausted and invalid targets", async () =>
 {
     const search = vi.spyOn(reviewerManagementApi, "adminSearch").mockImplementation(async (query) => locatorPage(query.pageNumber, false));
-    const view = render(<MemoryRouter initialEntries={[`/admin/escalations?taskId=${locatorTask.id}`]}><EscalationsPage /></MemoryRouter>);
+    const view = render(<MemoryRouter initialEntries={[`/admin/escalations?taskId=${locatorTask.id}`]}><EscalationsPage navigationPending={false} /></MemoryRouter>);
     expect(await screen.findByText(/unavailable or has been resolved/)).toBeVisible();
     expect(search.mock.calls.map(([query]) => query.pageNumber)).toEqual([1, 2]);
     expect(screen.queryByText(unrelatedTask.requestNumber)).not.toBeInTheDocument();
     view.unmount();
     search.mockClear();
-    render(<MemoryRouter initialEntries={["/admin/escalations?taskId=invalid"]}><EscalationsPage /></MemoryRouter>);
+    render(<MemoryRouter initialEntries={["/admin/escalations?taskId=invalid"]}><EscalationsPage navigationPending={false} /></MemoryRouter>);
     expect(await screen.findByRole("alert")).toBeVisible();
     expect(search).not.toHaveBeenCalled();
 });
@@ -803,12 +804,12 @@ test("escalation search respects access, cancellation and normal pagination", as
 {
     const search = vi.spyOn(reviewerManagementApi, "adminSearch").mockImplementation(async (query) => ({ items: [], pagination: makePagination(21, query.pageNumber) }));
     sessionState.user.roles = ["REVIEWER"];
-    const denied = render(<MemoryRouter initialEntries={[`/admin/escalations?taskId=${locatorTask.id}`]}><EscalationsPage /></MemoryRouter>);
+    const denied = render(<MemoryRouter initialEntries={[`/admin/escalations?taskId=${locatorTask.id}`]}><EscalationsPage navigationPending={false} /></MemoryRouter>);
     expect(screen.getByText("Administrator access required.")).toBeVisible();
     expect(search).not.toHaveBeenCalled();
     denied.unmount();
     sessionState.user.roles = ["ADMINISTRATOR"];
-    const normal = render(<MemoryRouter initialEntries={["/admin/escalations"]}><EscalationsPage /></MemoryRouter>);
+    const normal = render(<MemoryRouter initialEntries={["/admin/escalations"]}><EscalationsPage navigationPending={false} /></MemoryRouter>);
     fireEvent.click(await screen.findByRole("button", { name: "Next" }));
     await waitFor(() => expect(search.mock.calls.map(([query]) => query.pageNumber)).toEqual([1, 2]));
     normal.unmount();
@@ -818,7 +819,7 @@ test("escalation search respects access, cancellation and normal pagination", as
     {
         resolve = done;
     }));
-    const pending = render(<MemoryRouter initialEntries={[`/admin/escalations?taskId=${locatorTask.id}`]}><EscalationsPage /></MemoryRouter>);
+    const pending = render(<MemoryRouter initialEntries={[`/admin/escalations?taskId=${locatorTask.id}`]}><EscalationsPage navigationPending={false} /></MemoryRouter>);
     await waitFor(() => expect(search).toHaveBeenCalledTimes(1));
     const signal = search.mock.calls[0]![1]!;
     pending.unmount();
@@ -836,12 +837,12 @@ test("escalation locator ignores a previous session response", async () =>
         resolve = done;
     }))
         .mockResolvedValue({ items: [], pagination: makePagination(0) });
-    const page = <MemoryRouter initialEntries={[`/admin/escalations?taskId=${locatorTask.id}`]}><EscalationsPage /></MemoryRouter>;
+    const page = <MemoryRouter initialEntries={[`/admin/escalations?taskId=${locatorTask.id}`]}><EscalationsPage navigationPending={false} /></MemoryRouter>;
     const view = render(page);
     await waitFor(() => expect(search).toHaveBeenCalledTimes(1));
     const signal = search.mock.calls[0]![1]!;
     sessionState.generation++;
-    view.rerender(<MemoryRouter initialEntries={[`/admin/escalations?taskId=${locatorTask.id}`]}><EscalationsPage /></MemoryRouter>);
+    view.rerender(<MemoryRouter initialEntries={[`/admin/escalations?taskId=${locatorTask.id}`]}><EscalationsPage navigationPending={false} /></MemoryRouter>);
     await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
     expect(signal.aborted).toBe(true);
     await act(async () => resolve({ items: [locatorTask], pagination: makePagination(21) }));
@@ -858,7 +859,7 @@ test.each([
     const search = vi.spyOn(reviewerManagementApi, "adminSearch").mockImplementation(async (query) =>
         locatorPage(query.pageNumber, query.pageNumber === target));
     const route = `/admin/escalations?taskId=${locatorTask.id.toUpperCase()}&page=${entry}`;
-    render(<MemoryRouter initialEntries={[route]}><EscalationsPage /></MemoryRouter>);
+    render(<MemoryRouter initialEntries={[route]}><EscalationsPage navigationPending={false} /></MemoryRouter>);
     await findHighlightedRow();
     expect(screen.getByText(new RegExp(`Page ${target} of 2`))).toBeVisible();
     expect(search.mock.calls.map(([query]) => query.pageNumber)).toEqual(requests);
@@ -915,7 +916,7 @@ test("escalation locator reports a target that disappears during URL correction"
         .mockResolvedValueOnce(locatorPage(2, true))
         .mockResolvedValueOnce(locatorPage(2, false))
         .mockResolvedValueOnce(locatorPage(1, false));
-    render(<MemoryRouter initialEntries={[focusedUrl]}><EscalationsPage /></MemoryRouter>);
+    render(<MemoryRouter initialEntries={[focusedUrl]}><EscalationsPage navigationPending={false} /></MemoryRouter>);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/unavailable or has been resolved/);
     expect(screen.queryByText("Escalated task")).not.toBeInTheDocument();
@@ -930,7 +931,7 @@ test("escalation locator distinguishes a follow-up request failure from an unava
         .mockResolvedValueOnce(locatorPage(2, true))
         .mockRejectedValueOnce(new Error("Network error"))
         .mockResolvedValueOnce(locatorPage(2, true));
-    render(<MemoryRouter initialEntries={[focusedUrl]}><EscalationsPage /></MemoryRouter>);
+    render(<MemoryRouter initialEntries={[focusedUrl]}><EscalationsPage navigationPending={false} /></MemoryRouter>);
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Could not complete this action. Please try again.");
@@ -989,4 +990,241 @@ test("escalation locator limits repeated queue movements and retry starts a new 
     await findHighlightedRow();
     expect(screen.getByLabelText("Current query")).toHaveTextContent(/page=2$/);
     expect(search.mock.calls.map(([query]) => query.pageNumber)).toEqual([1, 2, 2, 1, 1, 2, 1, 2, 2]);
+});
+
+
+function deferred<T>()
+{
+    let resolve!: (value: T) => void;
+    let reject!: (reason: unknown) => void;
+    const promise = new Promise<T>((done, fail) =>
+    {
+        resolve = done;
+        reject = fail;
+    });
+    return { promise, resolve, reject };
+}
+
+test("LOC-16A pending Dashboard navigation wins over a late page-two locator response", async () =>
+{
+    const lookup = deferred<ReturnType<typeof locatorPage>>();
+    const destination = deferred<null>();
+    const search = vi.spyOn(reviewerManagementApi, "adminSearch")
+        .mockResolvedValueOnce(locatorPage(1, false))
+        .mockImplementationOnce(() => lookup.promise)
+        .mockResolvedValue(locatorPage(2, true));
+    const router = createMemoryRouter([
+        { path: "/admin/escalations", element: <><Link to="/dashboard">Open Dashboard</Link><EscalationsRoute /></> },
+        { path: "/dashboard", loader: () => destination.promise, element: <h1>Dashboard destination</h1> },
+    ], { initialEntries: [focusedUrl] });
+    const view = render(<RouterProvider router={router} />);
+    try
+    {
+        await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
+        fireEvent.click(screen.getByRole("link", { name: "Open Dashboard" }));
+        expect(router.state.navigation.state).toBe("loading");
+        expect(router.state.navigation.location?.pathname).toBe("/dashboard");
+        expect(router.state.location.pathname).toBe("/admin/escalations");
+        await act(async () => lookup.resolve(locatorPage(2, true)));
+        expect(router.state.navigation.location?.pathname).toBe("/dashboard");
+        expect(router.state.location.search).toBe(new URL(focusedUrl, "http://localhost").search);
+        expect(search).toHaveBeenCalledTimes(2);
+        expect(search.mock.calls[1]![1]?.aborted).toBe(true);
+        expect(screen.queryByText("Escalated task")).not.toBeInTheDocument();
+        await act(async () => destination.resolve(null));
+        expect(await screen.findByRole("heading", { name: "Dashboard destination" })).toBeVisible();
+        expect(router.state.location.pathname).toBe("/dashboard");
+    }
+    finally
+    {
+        destination.resolve(null);
+        view.unmount();
+        router.dispose();
+    }
+});
+
+
+const locatorRouters: ReturnType<typeof createMemoryRouter>[] = [];
+
+afterEach(() =>
+{
+    for (const router of locatorRouters) router.dispose();
+    locatorRouters.length = 0;
+});
+
+function renderPendingLocator(options: {
+    queueLoader?: (url: string) => Promise<null> | null;
+    destination?: Promise<null>;
+} = {})
+{
+    const router = createMemoryRouter([
+        {
+            path: "/admin/escalations",
+            loader: options.queueLoader ? ({ request }) => options.queueLoader!(request.url) : undefined,
+            element: <><Link to="/dashboard">Open Dashboard</Link><EscalationsRoute /></>,
+        },
+        {
+            path: "/dashboard",
+            loader: () => options.destination ?? null,
+            action: () => options.destination ?? null,
+            element: <h1>Dashboard destination</h1>,
+        },
+    ], { initialEntries: [focusedUrl] });
+    locatorRouters.push(router);
+    render(<RouterProvider router={router} />);
+    return router;
+}
+
+test.each([
+    { pendingState: "loading", outcome: "success" },
+    { pendingState: "loading", outcome: "failure" },
+    { pendingState: "submitting", outcome: "success" },
+    { pendingState: "submitting", outcome: "failure" },
+])("LOC-16B/C/D $pendingState navigation aborts lookup and ignores late $outcome", async ({ pendingState, outcome }) =>
+{
+    const lookup = deferred<ReturnType<typeof locatorPage>>();
+    const destination = deferred<null>();
+    const search = vi.spyOn(reviewerManagementApi, "adminSearch")
+        .mockResolvedValueOnce(locatorPage(1, false))
+        .mockImplementationOnce(() => lookup.promise);
+    const router = renderPendingLocator({ destination: destination.promise });
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
+    const signal = search.mock.calls[1]![1]!;
+    if (pendingState === "loading")
+    {
+        fireEvent.click(screen.getByRole("link", { name: "Open Dashboard" }));
+    }
+    else
+    {
+        await act(async () =>
+        {
+            void router.navigate("/dashboard", { formMethod: "post", formData: new FormData() });
+        });
+    }
+    expect(router.state.navigation.state).toBe(pendingState);
+    expect(router.state.location.pathname).toBe("/admin/escalations");
+    expect(signal.aborted).toBe(true);
+    await act(async () =>
+    {
+        if (outcome === "success") lookup.resolve(locatorPage(2, true));
+        else lookup.reject(new Error("Obsolete lookup failure"));
+    });
+    expect(router.state.navigation.state).toBe(pendingState);
+    expect(router.state.navigation.location?.pathname).toBe("/dashboard");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText("Escalated task")).not.toBeInTheDocument();
+    expect(search).toHaveBeenCalledTimes(2);
+    await act(async () => destination.resolve(null));
+    expect(await screen.findByRole("heading", { name: "Dashboard destination" })).toBeVisible();
+});
+
+test("LOC-17 superseded pending navigation restarts verification of the current escalation URL", async () =>
+{
+    const lookup = deferred<ReturnType<typeof locatorPage>>();
+    const destination = deferred<null>();
+    const search = vi.spyOn(reviewerManagementApi, "adminSearch")
+        .mockResolvedValueOnce(locatorPage(1, false))
+        .mockImplementationOnce(() => lookup.promise)
+        .mockResolvedValue(locatorPage(1, true));
+    const router = renderPendingLocator({ destination: destination.promise });
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
+    const signal = search.mock.calls[1]![1]!;
+    fireEvent.click(screen.getByRole("link", { name: "Open Dashboard" }));
+    expect(signal.aborted).toBe(true);
+    expect(router.state.navigation.state).toBe("loading");
+    await act(async () =>
+    {
+        await router.navigate(focusedUrl);
+    });
+    await findHighlightedRow();
+    expect(search.mock.calls.map(([query]) => query.pageNumber)).toEqual([1, 2, 1]);
+    await act(async () =>
+    {
+        lookup.resolve(locatorPage(2, true));
+        destination.resolve(null);
+    });
+    expect(router.state.location.pathname + router.state.location.search).toBe(focusedUrl);
+    expect(router.state.navigation.state).toBe("idle");
+    expect(search).toHaveBeenCalledTimes(3);
+    await findHighlightedRow();
+});
+
+test("LOC-18 pending automatic replacement revalidates the exact UUID after its loader settles", async () =>
+{
+    const correction = deferred<null>();
+    const search = vi.spyOn(reviewerManagementApi, "adminSearch")
+        .mockResolvedValueOnce(locatorPage(1, false))
+        .mockResolvedValueOnce(locatorPage(2, true))
+        .mockResolvedValueOnce(locatorPage(2, true));
+    const router = renderPendingLocator({ queueLoader: (url) => new URL(url).searchParams.has("page") ? correction.promise : null });
+    await waitFor(() => expect(router.state.navigation.state).toBe("loading"));
+    expect(router.state.historyAction).toBe("POP");
+    expect(router.state.navigation.location?.search).toContain("page=2");
+    expect(search).toHaveBeenCalledTimes(2);
+    expect(search.mock.calls[1]![1]?.aborted).toBe(true);
+    expect(screen.queryByText("Escalated task")).not.toBeInTheDocument();
+    await act(async () => correction.resolve(null));
+    await findHighlightedRow();
+    expect(router.state.historyAction).toBe("REPLACE");
+    expect(router.state.location.search).toContain("page=2");
+    expect(search.mock.calls.map(([query]) => query.pageNumber)).toEqual([1, 2, 2]);
+});
+
+test("LOC-18 pending automatic replacements preserve the two-correction budget", async () =>
+{
+    const first = deferred<null>();
+    const second = deferred<null>();
+    const search = vi.spyOn(reviewerManagementApi, "adminSearch")
+        .mockResolvedValueOnce(locatorPage(1, false))
+        .mockResolvedValueOnce(locatorPage(2, true))
+        .mockResolvedValueOnce(locatorPage(2, false))
+        .mockResolvedValueOnce(locatorPage(1, true))
+        .mockResolvedValueOnce(locatorPage(1, false))
+        .mockResolvedValueOnce(locatorPage(2, true));
+    let corrections = 0;
+    const router = renderPendingLocator({ queueLoader: (url) =>
+    {
+        if (!new URL(url).searchParams.has("page")) return null;
+        corrections++;
+        return corrections === 1 ? first.promise : second.promise;
+    } });
+    await waitFor(() => expect(router.state.navigation.state).toBe("loading"));
+    expect(search).toHaveBeenCalledTimes(2);
+    await act(async () => first.resolve(null));
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(4));
+    expect(router.state.navigation.state).toBe("loading");
+    expect(router.state.navigation.location?.search).toContain("page=1");
+    await act(async () => second.resolve(null));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The routing queue changed while locating this task. Please retry.");
+    expect(corrections).toBe(2);
+    expect(router.state.navigation.state).toBe("idle");
+    expect(search.mock.calls.map(([query]) => query.pageNumber)).toEqual([1, 2, 2, 1, 1, 2]);
+    expect(screen.queryByText("Escalated task")).not.toBeInTheDocument();
+});
+
+test("LOC-19 pending filter navigation cannot be replaced by an obsolete matching task", async () =>
+{
+    const lookup = deferred<ReturnType<typeof locatorPage>>();
+    const filter = deferred<null>();
+    const search = vi.spyOn(reviewerManagementApi, "adminSearch")
+        .mockResolvedValueOnce(locatorPage(1, false))
+        .mockImplementationOnce(() => lookup.promise)
+        .mockResolvedValue({ items: [], pagination: makePagination(0) });
+    const router = renderPendingLocator({ queueLoader: (url) => new URL(url).searchParams.has("status") ? filter.promise : null });
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
+    const signal = search.mock.calls[1]![1]!;
+    fireEvent.change(screen.getByLabelText("Task status"), { target: { value: "WAITING" } });
+    expect(router.state.navigation.state).toBe("loading");
+    expect(router.state.navigation.location?.search).toContain("status=WAITING");
+    expect(signal.aborted).toBe(true);
+    await act(async () => lookup.resolve(locatorPage(2, true)));
+    expect(router.state.navigation.location?.search).toContain("status=WAITING");
+    expect(search).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText("Escalated task")).not.toBeInTheDocument();
+    await act(async () => filter.resolve(null));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/unavailable or has been resolved/);
+    expect(router.state.location.search).toContain("status=WAITING");
+    expect(router.state.location.search).not.toContain("page=");
+    expect(search).toHaveBeenCalledTimes(3);
+    expect(search.mock.calls[2]![0].search).toContainEqual({ name: "status", condition: "EQUAL", value: "WAITING" });
 });
