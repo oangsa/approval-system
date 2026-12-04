@@ -712,12 +712,26 @@ const locatorTask: AdminApprovalTaskSummary = {
 
 test("escalation locator scans later pages and preserves filters", async () =>
 {
-    const search = vi.spyOn(reviewerManagementApi, "adminSearch").mockImplementation(async (query) => ({
-        items: query.pageNumber === 2 ? [locatorTask] : [], pagination: makePagination(21, query.pageNumber, 20),
-    }));
+    let finishReload!: (result: Awaited<ReturnType<typeof reviewerManagementApi.adminSearch>>) => void;
+    const reload = new Promise<Awaited<ReturnType<typeof reviewerManagementApi.adminSearch>>>((resolve) =>
+    {
+        finishReload = resolve;
+    });
+    const search = vi.spyOn(reviewerManagementApi, "adminSearch").mockImplementation(async (query) =>
+    {
+        if (search.mock.calls.length === 3) return reload;
+        return { items: query.pageNumber === 2 ? [locatorTask] : [], pagination: makePagination(21, query.pageNumber, 20) };
+    });
     render(<MemoryRouter initialEntries={[`/admin/escalations?taskId=${locatorTask.id}&status=ACTIONABLE`]}><EscalationsPage /></MemoryRouter>);
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(3));
+    expect(search.mock.calls[2]![0].pageNumber).toBe(2);
+    expect(search.mock.calls[2]![0].search).toContainEqual({ name: "status", condition: "EQUAL", value: "ACTIONABLE" });
+    await act(async () =>
+    {
+        finishReload({ items: [locatorTask], pagination: makePagination(21, 2, 20) });
+    });
+    expect(await screen.findByText(/Page 2 of 2/)).toBeVisible();
     expect((await screen.findAllByText("Escalated task")).length).toBeGreaterThan(0);
-    expect(screen.getByText(/Page 2 of 2/)).toBeVisible();
     expect(search.mock.calls.slice(0, 2).map(([query]) => query.pageNumber)).toEqual([1, 2]);
     expect(search.mock.calls[1]![0].search).toContainEqual({ name: "status", condition: "EQUAL", value: "ACTIONABLE" });
 });
