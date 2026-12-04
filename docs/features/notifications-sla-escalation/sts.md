@@ -45,7 +45,7 @@ The B01-B07/N01-N04 dispositions and actual commands are in [verification.md](ve
 
 Before the final withdrawal-policy correction, the full PostgreSQL suite passed all 293 tests with RUN_BUILT_HTTP_SMOKE=1 and no skips. After that correction, its rerun passed 292/293 with one built API startup-readiness failure; the isolated restart test then passed with unchanged limits. All five notification PostgreSQL tests passed after the policy change. The root unit/API/contract/component run passed 745 of 747 tests; its two failures and isolated rerun are retained in verification.md. This STS does not claim the overall suite passed. Audit B02 is resolved: the owner approved both ACTIONABLE and WAITING withdrawal recipients on 2026-12-03; the red/green PostgreSQL regression checks both groups, deduplication, requester/decided-slot exclusion and replay.
 
-## Current PR #100 remediation subcases (2026-12-03)
+## Historical PR #100 remediation subcases (2026-12-03)
 
 The current local results and baseline comparison are recorded in the latest section of [verification.md](verification.md); earlier numerical statements above are historical.
 
@@ -54,10 +54,34 @@ The current local results and baseline comparison are recorded in the latest sec
 | UI-17-WITHDRAW | Withdrawal visible/markable in inbox and bell without unauthorized request link; other destinations preserved | notifications.test.tsx; notificationBell.test.tsx |
 | UI-17-LOCALE | All eight nonempty canonical title/message pairs translate in EN/TH, preserve request/stage parameters; custom history falls back | languageNotification.test.tsx; languagePreference.test.tsx |
 | UI-17-OVERRIDE | Explicit choice overrides browser both ways, persists, updates subscribers/selector/document language safely with SSR/hydration | languagePreference.test.tsx; shell.test.tsx; languageNotification.test.tsx; e2e/auth.spec.ts (320/390px EN/TH, persistence and desktop controls) |
-| UI-15-DEEP-LINK | First/later pages, missing/invalid target, non-admin, stale navigation/session, normal pagination and reassignment | notifications.test.tsx; real-page E2E-11 in notifications-sla-escalation.spec.ts |
+| UI-15-DEEP-LINK | Exact UUID validation and recovery across navigation, queue updates, errors and reassignment. See LOC-01 through LOC-15 below. | notifications.test.tsx |
 | UI-17-READ-RECOVERY | No fabricated timestamps/counts; busy through reconciliation; cached error/Retry; logout late success/failure; superseding refresh | notificationBell.test.tsx; notifications.test.tsx |
 | SEC-15 boundary | Domain verifier failures map to unchanged 401/403/503 HTTP behavior | slaJob.test.ts |
 
 The full web suite is not green: 403/405 pass; both failures also reproduce on an unchanged 6e9165a snapshot. Full PostgreSQL integration passes 314/314 with built HTTP smoke enabled and no skips. Hosted CI on the edited tree and teammate signoff remain pending.
 
 The final full Playwright run passes 62/62 with no skips after a clean database reset, migration and seed. It includes E2E-11/E2E-15, the new bilingual responsive-header regression and all original overflow assertions. Typecheck, lint and workspace build pass on this final source tree; the LF-normalized source manifest verifies 100/100 paths.
+
+## PR #100 locator review regression
+
+The UI-15 subcases below use mocked administrator-search responses. Executed results are recorded in [verification.md](verification.md).
+
+| Subcase | Required assertion |
+| --- | --- |
+| LOC-01 | The first page highlights the exact task UUID. |
+| LOC-02 | A later page highlights the exact task and preserves filters, sort and page size. |
+| LOC-03 | Browser Back restores and revalidates the task-focused URL. |
+| LOC-04 | Reload with the correct page hint highlights the exact task. |
+| LOC-05 | Reload with a stale page hint finds the task on its current page. |
+| LOC-06 | A task found on page two that moves to page one before verification is found again and highlighted there. |
+| LOC-07 | A task that disappears before verification yields the unavailable state. |
+| LOC-08 | A fully exhausted scan yields the unavailable state. |
+| LOC-09 | A failed follow-up request shows an error and Retry revalidates the task. |
+| LOC-10 | Rapid navigation or filter changes prevent obsolete responses from rendering. |
+| LOC-11 | Logout or account switch aborts old searches and discards previous-generation responses. |
+| LOC-12 | Explicit pagination clears task focus and renders the requested queue page. |
+| LOC-13 | A non-admin or a malformed UUID triggers no administrator search. |
+| LOC-14 | Reassignment refreshes assignee and version while preserving the deadline. |
+| LOC-15 | Continued task movement stops after two automatic page corrections and shows a retryable error. |
+
+E2E-11 uses PostgreSQL fixtures to place the notification target beyond page one. It verifies the highlighted row after reload, manual pagination and Back, then reopens the notification and reloads a stale hint after queue reordering. Reassignment checks the exact slot UUID, replacement reviewer, incremented version and unchanged deadline. After the replacement reviewer completes the task, reloading the escalation URL reports it unavailable. The test retains its confidentiality and duplicate-reminder assertions.

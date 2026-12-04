@@ -58,7 +58,9 @@
 
 Integrated with PR #98 (`b4ceadb`):
 
-- **Route & Navigation:** Administrator-only navigation item and route `/admin/escalations`, consuming `POST /api/v1/admin/approval-tasks/search` (`AdminApprovalTaskSummary[]`), with `?taskId=...` locating the task by sequentially scanning the existing authorized 20-row search pages using the current filters and order. The matching page displays the `Escalated task` badge; an invalid UUID is rejected before search, and an exhausted search reports the task as unavailable or resolved. Navigation and session changes cancel the scan.
+- **Route & Navigation:** Administrator-only navigation item and route `/admin/escalations`, consuming `POST /api/v1/admin/approval-tasks/search` (`AdminApprovalTaskSummary[]`). A valid `taskId` activates task-focused navigation. The page in the URL is a hint. The queue checks that page first, then scans the remaining authorized pages with the same filters, sort and page size. The matching row displays the `Escalated task` badge.
+- **History & Filters:** Automatic page corrections replace the current history entry and trigger a fresh UUID check. Back, Forward and reload each verify the linked UUID. Filter changes retain task focus within the new results. Selecting a page explicitly clears `taskId` and resumes ordinary queue browsing.
+- **Recovery:** Invalid UUIDs produce a validation error before search. After an exhausted search the queue reports that the task is unavailable or resolved in the current routing search. Search failures and repeated queue movement show a retryable error. Navigation and session changes cancel stale searches.
 - **Default & Filtered Queue:**
   - Default view queries overdue `ACTIONABLE` slots in active `PENDING` cycles (`status = ACTIONABLE`, `overdue = true`), ordered by `dueAt asc`.
   - Supports filters for `status` (`ACTIONABLE` / `WAITING`), `overdue`, `stageNumber` (`1` / `2`), `assignedReviewerId`, `dueAt` range, and `requestNumber` search. `WAITING` slots display `dueAt` as unset (`—`) and never show an overdue indicator.
