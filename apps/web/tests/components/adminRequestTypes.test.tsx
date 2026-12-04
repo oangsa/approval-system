@@ -227,7 +227,8 @@ test("UI-12 editor supports add/reorder, live shared-evaluator preview, 422/409 
 
     // Edit name, hit 422 and 409 while preserving editable input, then succeed on save.
     await user.clear(nameInput);
-    await user.type(nameInput, "Procurement Edited");
+    await user.click(nameInput);
+    await user.paste("Procurement Edited");
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Cyclic dependency");
     expect(nameInput).toHaveValue("Procurement Edited");
@@ -247,51 +248,52 @@ test("UI-12 editor supports add/reorder, live shared-evaluator preview, 422/409 
     await waitFor(() => expect(requestTypeApi.publish).toHaveBeenCalledWith(typeId, { expectedVersion: 2 }, expect.any(String), 1));
 });
 
-test("UI-12 ConditionBuilder preserves IN typing, surfaces incompatible operators, and Disable keeps unsaved draft edits", async () =>
+const detailWithDecimalAndSelect: AdminRequestTypeDetail = {
+    ...detailItem,
+    draft: {
+        name: { en: "Procurement" },
+        monetary: true,
+        supportsLineItems: false,
+        fields: [
+            {
+                key: "amountCap",
+                kind: "DECIMAL",
+                label: { en: "Amount cap" },
+                required: false,
+            },
+            {
+                key: "category",
+                kind: "SELECT",
+                label: { en: "Category" },
+                required: true,
+                constraints: {
+                    options: [
+                        { value: "IT", label: { en: "IT" } },
+                        { value: "OTHER", label: { en: "Other" } },
+                    ],
+                },
+            },
+            {
+                key: "urgentFlag",
+                kind: "BOOLEAN",
+                label: { en: "Urgent?" },
+                required: false,
+            },
+            {
+                key: "note",
+                kind: "TEXT",
+                label: { en: "Note" },
+                required: false,
+                visibleWhen: {
+                    all: [{ fieldKey: "amountCap", operator: "GT", value: "100.00" }],
+                },
+            },
+        ],
+    },
+};
+
+test("UI-12 ConditionBuilder preserves IN typing and surfaces incompatible operators", async () =>
 {
-    const detailWithDecimalAndSelect: AdminRequestTypeDetail = {
-        ...detailItem,
-        draft: {
-            name: { en: "Procurement" },
-            monetary: true,
-            supportsLineItems: false,
-            fields: [
-                {
-                    key: "amountCap",
-                    kind: "DECIMAL",
-                    label: { en: "Amount cap" },
-                    required: false,
-                },
-                {
-                    key: "category",
-                    kind: "SELECT",
-                    label: { en: "Category" },
-                    required: true,
-                    constraints: {
-                        options: [
-                            { value: "IT", label: { en: "IT" } },
-                            { value: "OTHER", label: { en: "Other" } },
-                        ],
-                    },
-                },
-                {
-                    key: "urgentFlag",
-                    kind: "BOOLEAN",
-                    label: { en: "Urgent?" },
-                    required: false,
-                },
-                {
-                    key: "note",
-                    kind: "TEXT",
-                    label: { en: "Note" },
-                    required: false,
-                    visibleWhen: {
-                        all: [{ fieldKey: "amountCap", operator: "GT", value: "100.00" }],
-                    },
-                },
-            ],
-        },
-    };
     vi.mocked(requestTypeApi.readAdmin).mockResolvedValue(detailWithDecimalAndSelect);
     vi.mocked(requestTypeApi.disable).mockResolvedValue({ ...summaryItem, isEnabled: false, version: 2 });
     vi.mocked(requestTypeApi.patchDraft).mockResolvedValue({
@@ -311,7 +313,7 @@ test("UI-12 ConditionBuilder preserves IN typing, surfaces incompatible operator
     const user = userEvent.setup();
     render(<RouterProvider router={createMemoryRouter([{ path: "/admin/request-types/:id", Component: RequestTypeEditorPage }], { initialEntries: [`/admin/request-types/${typeId}`] })} />);
 
-    const nameInput = await screen.findByLabelText("English name (required)");
+    await screen.findByLabelText("English name (required)");
 
     // Changing DECIMAL amountCap to TEXT surfaces GT (incompatible) instead of silently showing EQ.
     const amountKind = document.getElementById("fields[0].kind") as HTMLSelectElement;
@@ -360,22 +362,12 @@ test("UI-12 ConditionBuilder preserves IN typing, surfaces incompatible operator
     await user.click(secondTextValue);
     await user.paste("Chiang Mai, Thailand");
 
-    // Disable preserves unsaved edits and updates version in place.
-    await user.clear(nameInput);
-    await user.click(nameInput);
-    await user.paste("Unsaved Name");
-    await user.click(screen.getByRole("button", { name: "Disable" }));
-    await user.click(screen.getByRole("button", { name: "Confirm disable" }));
-    await waitFor(() => expect(requestTypeApi.disable).toHaveBeenCalledWith(typeId, { expectedVersion: 1 }, expect.any(String), 1));
-    expect(nameInput).toHaveValue("Unsaved Name");
-    expect(requestTypeApi.readAdmin).toHaveBeenCalledTimes(1);
-
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     await waitFor(() => expect(requestTypeApi.patchDraft).toHaveBeenCalledWith(
         typeId,
         expect.objectContaining({
-            expectedVersion: 2,
-            name: { en: "Unsaved Name" },
+            expectedVersion: 1,
+            name: { en: "Procurement" },
             fields: expect.arrayContaining([
                 expect.objectContaining({
                     key: "note",
@@ -392,6 +384,46 @@ test("UI-12 ConditionBuilder preserves IN typing, surfaces incompatible operator
         expect.any(String),
         1,
     ));
+});
+
+test("UI-12 Disable keeps unsaved draft edits and updates the version", async () =>
+{
+    vi.mocked(requestTypeApi.readAdmin).mockResolvedValue(detailWithDecimalAndSelect);
+    vi.mocked(requestTypeApi.disable).mockResolvedValue({ ...summaryItem, isEnabled: false, version: 2 });
+    vi.mocked(requestTypeApi.patchDraft).mockResolvedValue({
+        ...summaryItem,
+        name: { en: "Unsaved Name" },
+        monetary: true,
+        supportsLineItems: false,
+        fields: detailWithDecimalAndSelect.draft!.fields,
+        version: 3,
+        publishedVersionId: versionId,
+        publishedVersionNumber: 1,
+        updatedAt: "2026-11-25T02:00:00.000Z",
+    });
+    const user = userEvent.setup();
+    render(<RouterProvider router={createMemoryRouter([{ path: "/admin/request-types/:id", Component: RequestTypeEditorPage }], { initialEntries: [`/admin/request-types/${typeId}`] })} />);
+    const nameInput = await screen.findByLabelText("English name (required)");
+    await user.clear(nameInput);
+    await user.click(nameInput);
+    await user.paste("Unsaved Name");
+    const noteOperator = document.getElementById("fields[3].visibleWhen.all.0.operator") as HTMLSelectElement;
+    await user.selectOptions(noteOperator, "GTE");
+    await user.click(screen.getByRole("button", { name: "Disable" }));
+    await user.click(screen.getByRole("button", { name: "Confirm disable" }));
+    await waitFor(() => expect(requestTypeApi.disable).toHaveBeenCalledWith(typeId, { expectedVersion: 1 }, expect.any(String), 1));
+    expect(nameInput).toHaveValue("Unsaved Name");
+    expect(noteOperator).toHaveValue("GTE");
+    expect(requestTypeApi.readAdmin).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(requestTypeApi.patchDraft).toHaveBeenCalledWith(typeId, expect.objectContaining({
+        expectedVersion: 2,
+        name: { en: "Unsaved Name" },
+        fields: expect.arrayContaining([expect.objectContaining({
+            key: "note",
+            visibleWhen: { all: [{ fieldKey: "amountCap", operator: "GTE", value: "100.00" }] },
+        })]),
+    }), expect.any(String), 1));
 });
 
 test("B03 RequestTypePreview treats inherited Object.prototype field keys such as constructor as unset", async () =>

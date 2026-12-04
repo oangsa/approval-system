@@ -97,12 +97,16 @@ test("I18N-05: switching language updates localized request-type and field label
     expect(screen.getByText("Request equipment or vendor purchases")).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: /^Next$/ }));
-    await user.type(screen.getByRole("textbox", { name: "Title (required)" }), "Laptop procurement");
-    await user.type(screen.getByRole("textbox", { name: "Justification (required)" }), "New engineer onboarding");
+    await user.click(screen.getByRole("textbox", { name: "Title (required)" }));
+    await user.paste("Laptop procurement");
+    await user.click(screen.getByRole("textbox", { name: "Justification (required)" }));
+    await user.paste("New engineer onboarding");
 
     await user.click(screen.getByRole("button", { name: /^Next$/ }));
-    await user.type(screen.getByRole("textbox", { name: "Vendor Name (required)" }), "Acme Supply");
-    await user.type(screen.getByRole("textbox", { name: "Cost Center" }), "CC-2026");
+    await user.click(screen.getByRole("textbox", { name: "Vendor Name (required)" }));
+    await user.paste("Acme Supply");
+    await user.click(screen.getByRole("textbox", { name: "Cost Center" }));
+    await user.paste("CC-2026");
     await user.selectOptions(screen.getByRole("combobox", { name: "Category" }), "hw");
 
     await user.click(screen.getByRole("button", { name: "ไทย" }));
