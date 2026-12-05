@@ -34,6 +34,7 @@ export function ReportsPage()
     useEffect(() => setTerm(params.get("search") ?? ""), [serialized]);
     useEffect(() =>
     {
+        setPdfState(null);
         return () =>
         {
             pdfAttemptRef.current += 1;

@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { http as mockHttp, HttpResponse } from "msw";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useNavigate } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { ReportSearch } from "@workflow/contracts";
 import { ApiFailure } from "../../app/api/errors";
@@ -192,6 +192,49 @@ test("UI-19 retains filters and loaded table on PDF error with Support ID and re
     await waitFor(() => expect(exportPdf).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
     expect(screen.getByText("Approved")).toBeVisible();
+});
+
+test("UI-19 allows downloading after returning to an aborted filter scope", async () =>
+{
+    vi.spyOn(reportingApi, "search").mockResolvedValue({ items: [{ dimension: "STATUS", key: "DRAFT", label: "Draft", count: 2 }], pagination });
+    let rejectFirst!: (error: unknown) => void;
+    let resolveSecond!: () => void;
+    const exportPdf = vi.spyOn(reportingApi, "exportPdf")
+        .mockImplementationOnce(() => new Promise<void>((_resolve, reject) =>
+        {
+            rejectFirst = reject;
+        }))
+        .mockImplementationOnce(() => new Promise<void>((resolve) =>
+        {
+            resolveSecond = resolve;
+        }));
+    function BackButton()
+    {
+        const navigate = useNavigate();
+        return <button type="button" onClick={() => navigate(-1)}>Back</button>;
+    }
+    render(<MemoryRouter initialEntries={["/reports?dimension=STATUS"]}><BackButton /><ReportsPage /></MemoryRouter>);
+    await screen.findByText("Draft");
+    const button = screen.getByRole("button", { name: "Download current page as PDF" });
+    fireEvent.click(button);
+    expect(button).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Sort"), { target: { value: "count desc" } });
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(button).toBeEnabled();
+    fireEvent.click(button);
+    expect(exportPdf).toHaveBeenCalledTimes(2);
+    await act(async () =>
+    {
+        rejectFirst(new Error("stale failure"));
+    });
+    expect(button).toBeDisabled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await act(async () =>
+    {
+        resolveSecond();
+    });
+    expect(button).toBeEnabled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
 test("UI-19 aborts and discards in-flight PDF export when filters or session generation change", async () =>
