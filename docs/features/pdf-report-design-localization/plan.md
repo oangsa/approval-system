@@ -1,8 +1,8 @@
 # Issue #17 Implementation Plan
 
-**Status:** T1 contracts and T2–T4 implementation are present. Integrated verification and evidence handoff are tracked in [verification.md](verification.md). Independent review is reserved for the user’s other agent; promotion and final integration of separately owned #14–#16 remain external gates.
+**Status:** T1–T4 and the available Sprint 3 consumer integration are implemented. Fresh local workspace, real-PostgreSQL, initialization, release-harness and browser gates passed; see [verification.md](verification.md). Independent teammate review, CI and reviewed promotion remain external gates.
 **Branch:** `feature/17-sprint-3-full-stack-pdf-reports-responsive-ui-dark-mode-i18n`
-**Scope:** `R17` (`FR-040`), `O21` (`FR-050`), `O24` (`FR-051`), `O25` (`FR-052`) under `D17-01`–`D17-04`. Out of scope: `#14–#16`.
+**Scope:** `R17` (`FR-040`), `O21` (`FR-050`), `O24` (`FR-051`), `O25` (`FR-052`) under `D17-01`–`D17-04`. Business capabilities owned by `#14–#16` are reused from staging; their localization and responsive consumer integration are covered by Issue #17.
 
 ---
 
@@ -45,3 +45,16 @@ The supplied original plan’s T2/T3/T4/T5/T6/T7/T8 numbering is more granular t
 ## Authorized continuation — 2026-12-04
 
 The user explicitly authorized continuing Issue #17, coordinating subagents, committing feature by feature and pushing completed work. This supersedes the previous handoff's lack of commit/push authorization for this continuation only. Completed work is on the existing feature branch; no branch rename, rebase, merge, deployment or review approval was performed. The current commands, outcomes, failed attempts and remaining acceptance gates are recorded in [verification.md](verification.md).
+
+
+## Authorized staging integration — 2026-12-05
+
+The user authorized continuing the supplied Issue #17 plan, pulling latest Sprint 3 staging, resolving conflicts, committing and pushing the existing feature branch. Origin's actual branch is sprint-3-staging, fetched at 49aa61f. Existing Issue #17 work at 82972d0 is preserved. The merge incorporates delivered #14–#16 business features and requires their consumers to reuse Issue #17 localization, theme, responsive and safe-error foundations; implementing additional business scope remains excluded.
+
+Checkpoint: merge resolved and committed as bab7b80. Both parents’ behavior and documentation are preserved; bounded static merge review returned no findings. Real-PostgreSQL regression passed 31 files / 323 tests including built HTTP smoke on disposable port 55439. New screen localization is in progress and unstaged. Next: finish account and workflow consumer integration, run fresh workspace/browser gates, review changes, commit coherently, push the feature branch. The prior December 4 results do not establish passes on this merged revision. Independent teammate review and reviewed promotion remain external gates.
+
+Implementation handoff: the initial Terra/medium agent completed merge resolution and 37 focused tests, but declined the account packet as beyond reliable execution capacity. Account localization was reassigned to gpt-6.2-sol/high with no account edits lost. A separate Terra/medium workflow localization packet had two focused runs with 75 passes and two failures (timezone/preference test compatibility, then catalog-key collisions); its last corrections were unverified. That affected packet was reassigned to gpt-6.2-sol/high for completion and relevant acceptance checks. These were implementation-quality/capacity escalations; no permission or environment blocker was bypassed.
+
+Verification checkpoint — 2026-12-05: incoming screen integration is complete and reviewed. The merge is committed as bab7b80; localization source and related tests are staged, with the final reassignment timezone label and two browser-spec corrections still unstaged. A complete workspace run passed 104 files / 879 tests and all builds before that final display correction. Real-PG (31 files / 323 tests), release harness (14 tests) and fresh initialization (1 test) passed. Initial browser run passed 77/80; corrected header/delegation scenarios passed, then the SLA scenario passed after replacing its obsolete raw-enum display assertion. Deadline component tests passed 40/40. Current complete workspace rerun writes artifacts/issue17/dec05-check-verified.log. Next: finish that run; run artifacts/issue17/verify-browser-dec05.ps1 for the final 80-case browser suite; inspect representative screenshots; stage final source fixes and commit; run artifacts/issue17/finalize-verification-dec05.mjs with the source SHA, review/commit evidence, push the existing feature branch and confirm remote SHA/clean tree. Latest staging remains 49aa61f and is already an ancestor of HEAD. Docker CLI exists but its Linux daemon is unavailable. Independent teammate acceptance and CI image checks remain external gates.
+
+Final local checkpoint — 2026-12-05: verified source b83e893a5db133bae071e51f1c528d3984a08ff3. All intended merge and localization work is complete; final results are in verification.md. Delivery uses the existing feature branch, with scoped source and evidence commits. Independent teammate acceptance, CI image checks and reviewed branch promotion remain pending.
