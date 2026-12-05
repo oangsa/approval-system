@@ -349,3 +349,53 @@ test("report labels and filter accessibility switch languages without changing t
     fireEvent.click(screen.getByRole("button", { name: "English" }));
     expect(screen.getByText("Approved", { selector: "td" })).toBeVisible();
 });
+
+test("UI-21-RPT preserves invalid dates, localizes feedback and applies corrected filters", async () =>
+{
+    HTMLDialogElement.prototype.showModal = function ()
+    {
+        this.setAttribute("open", "");
+    };
+    HTMLDialogElement.prototype.close = function ()
+    {
+        this.removeAttribute("open");
+    };
+    const search = vi.spyOn(reportingApi, "search").mockResolvedValue({ items: [], pagination });
+    render(<PreferencesProvider initialLanguage="en" detectClientLanguage={false}><MemoryRouter><LanguageControl /><ReportsPage /></MemoryRouter></PreferencesProvider>);
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    const from = screen.getByLabelText("Created from (Bangkok)");
+    const to = screen.getByLabelText("Created through (Bangkok)");
+    fireEvent.change(from, { target: { value: "2026-11-10" } });
+    fireEvent.change(to, { target: { value: "2026-11-01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+    const alert = screen.getByRole("alert");
+    expect(from).toHaveAttribute("aria-invalid", "true");
+    expect(to).toHaveAttribute("aria-invalid", "true");
+    expect(from).toHaveAttribute("aria-describedby", alert.id);
+    expect(to).toHaveAttribute("aria-describedby", alert.id);
+    await waitFor(() => expect(from).toHaveFocus());
+    fireEvent.click(screen.getByRole("button", { name: "ไทย" }));
+    expect(alert).not.toHaveTextContent("Start date must be on or before end date.");
+    expect(from).toHaveValue("2026-11-10");
+    expect(to).toHaveValue("2026-11-01");
+    expect(search).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "English" }));
+    expect(alert).toHaveTextContent("Start date must be on or before end date.");
+    fireEvent.change(to, { target: { value: "2026-11-11" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+test("UI-19-FILTER displays status operators without altering the query", async () =>
+{
+    const search = vi.spyOn(reportingApi, "search").mockResolvedValue({ items: [], pagination });
+    const view = render(<MemoryRouter initialEntries={["/reports?status=APPROVED&statusCondition=NOTEQUAL"]}><ReportsPage /></MemoryRouter>);
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(1));
+    expect(screen.getByLabelText("Applied filters")).toHaveTextContent("Status: Is not Approved");
+    expect(search.mock.calls[0]?.[0].search).toContainEqual({ name: "status", condition: "NOTEQUAL", value: "APPROVED" });
+    view.unmount();
+    render(<MemoryRouter initialEntries={["/reports?status=APPROVED"]}><ReportsPage /></MemoryRouter>);
+    expect(screen.getByLabelText("Applied filters")).toHaveTextContent("Status: Is Approved");
+});

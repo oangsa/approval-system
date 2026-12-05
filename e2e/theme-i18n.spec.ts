@@ -170,3 +170,70 @@ test("OPS-05: report values, filter names and PDF errors change language", async
     await expect(page.getByRole("button", { name: "ลองดาวน์โหลด PDF อีกครั้ง" })).toBeVisible();
     await expect(page).toHaveURL(/status=APPROVED/);
 });
+
+test("UI-21-RPT: report date errors retain filters and follow the active language", async ({ page, context }, testInfo) =>
+{
+    await context.addCookies([{ name: "workflow_lang", value: "en", url: testInfo.project.use.baseURL! }]);
+    await loginIssue17(page);
+    let searches = 0;
+    await page.route("**/api/v1/reports/requests/search", (route) =>
+    {
+        searches += 1;
+        return route.fulfill({ json: [], headers: { "Access-Control-Expose-Headers": "X-Pagination", "X-Pagination": JSON.stringify({ currentPage: 1, pageSize: 20, totalPages: 1, totalCount: 0, hasPrevious: false, hasNext: false }) } });
+    });
+    await page.goto("/reports?status=APPROVED&statusCondition=NOTEQUAL");
+    await expect(page.getByLabel("Applied filters")).toContainText("Status: Is not Approved");
+    await expect.poll(() => searches).toBe(1);
+    await page.getByRole("button", { name: "Filters" }).click();
+    const from = page.getByLabel("Created from (Bangkok)");
+    const to = page.getByLabel("Created through (Bangkok)");
+    await from.fill("2026-11-10");
+    await to.fill("2026-11-01");
+    await page.getByRole("button", { name: "Apply filters" }).click();
+    await expect(from).toBeFocused();
+    await expect(from).toHaveAttribute("aria-invalid", "true");
+    await expect(to).toHaveAttribute("aria-invalid", "true");
+    const errorId = await from.getAttribute("aria-describedby");
+    expect(errorId).toBeTruthy();
+    await expect(to).toHaveAttribute("aria-describedby", errorId!);
+    await expect(page.locator(`[id="${errorId}"]`)).toHaveText(en["reports.DateRange"]);
+    await page.getByRole("group", { name: "Language", exact: true }).getByRole("button", { name: "ไทย" }).evaluate((button: HTMLButtonElement) => button.click());
+    await expect(page.locator(`[id="${errorId}"]`)).toHaveText(th["reports.DateRange"]);
+    const thaiFrom = page.getByLabel(th["reports.CreatedFromBangkok"]);
+    const thaiTo = page.getByLabel(th["reports.CreatedThroughBangkok"]);
+    await expect(thaiFrom).toHaveValue("2026-11-10");
+    await expect(thaiTo).toHaveValue("2026-11-01");
+    await expect(thaiFrom).toHaveAttribute("aria-describedby", errorId!);
+    await expect(thaiTo).toHaveAttribute("aria-describedby", errorId!);
+    expect(searches).toBe(1);
+    await thaiTo.fill("2026-11-11");
+    await page.getByRole("button", { name: th["reports.ApplyFilters"] }).click();
+    await expect(page.getByRole("dialog")).not.toBeVisible();
+    await expect.poll(() => searches).toBe(2);
+    await expect(page).toHaveURL(/statusCondition=NOTEQUAL/);
+});
+
+
+test("UI-21-RPT: incomplete native date does not apply a broader report", async ({ page, context }, testInfo) =>
+{
+    await context.addCookies([{ name: "workflow_lang", value: "en", url: testInfo.project.use.baseURL! }]);
+    await loginIssue17(page);
+    let searches = 0;
+    await page.route("**/api/v1/reports/requests/search", (route) =>
+    {
+        searches += 1;
+        return route.fulfill({ json: [], headers: { "Access-Control-Expose-Headers": "X-Pagination", "X-Pagination": JSON.stringify({ currentPage: 1, pageSize: 20, totalPages: 1, totalCount: 0, hasPrevious: false, hasNext: false }) } });
+    });
+    await page.goto("/reports?status=APPROVED");
+    await expect.poll(() => searches).toBe(1);
+    await page.getByRole("button", { name: "Filters" }).click();
+    const from = page.getByLabel("Created from (Bangkok)");
+    await from.focus();
+    await page.keyboard.press("1");
+    await expect.poll(() => from.evaluate((input: HTMLInputElement) => input.validity.badInput)).toBe(true);
+    await expect(from).toHaveValue("");
+    await page.getByRole("button", { name: "Apply filters" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    expect(searches).toBe(1);
+    await expect(page).toHaveURL(/status=APPROVED/);
+});
