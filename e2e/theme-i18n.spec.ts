@@ -144,9 +144,21 @@ test("OPS-05: report values, filter names and PDF errors change language", async
     await loginIssue17(page);
     await page.route("**/api/v1/reports/requests/search", (route) => route.fulfill({
         json: [{ dimension: "OUTCOME", key: "APPROVED", label: "APPROVED", count: 3 }],
-        headers: { "X-Pagination": JSON.stringify({ currentPage: 1, pageSize: 20, totalPages: 1, totalCount: 1, hasPrevious: false, hasNext: false }) },
+        headers: {
+            "Access-Control-Expose-Headers": "X-Pagination",
+            "X-Pagination": JSON.stringify({ currentPage: 1, pageSize: 20, totalPages: 1, totalCount: 1, hasPrevious: false, hasNext: false }),
+        },
     }));
-    await page.route("**/api/v1/reports/requests/pdf", (route) => route.fulfill({ status: 500, json: { code: "INTERNAL_ERROR", message: "failure", requestId: "browser-test" } }));
+    await page.route("**/api/v1/reports/requests/pdf", (route) => route.fulfill({
+        status: 500,
+        json: {
+            statusCode: 500,
+            code: "INTERNAL_ERROR",
+            message: "Internal server error",
+            error: "Internal Server Error",
+            requestId: "00000000-0000-4000-8000-000000000001",
+        },
+    }));
     await page.goto("/reports?dimension=OUTCOME&status=APPROVED");
     await expect(page.getByRole("cell", { name: "Approved" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Remove Status filter" })).toBeVisible();
