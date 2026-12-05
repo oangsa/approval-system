@@ -1,5 +1,34 @@
 # Issue #17 Verification Ledger
 
+## PR #101 remediation — 2026-12-05
+
+Verified source revision: 4b653d98da6c4e66672307e2027423fe0d2b4c0b. Subsequent documentation records these results without changing application code or tests.
+
+Implemented B01–B03 and N01/N03 from the supplied review: reset obsolete PDF state on scope changes while retaining abort/attempt guards; localize STATUS/OUTCOME, unassigned departments and filter accessibility names; generate filenames from the validated dimension/page; conditionally set Secure on HTTPS preference cookies; assert translated report values and safe PDF error content in Playwright. N02: the owner explicitly approved correcting Issue #17 Required branch metadata to the existing PR branch, and that update was made without renaming the branch or rewriting history.
+
+| Gate | Actual result | Evidence |
+| --- | --- | --- |
+| npm ci | Passed; locked dependencies installed | artifacts/issue17/pr101-npm-ci.log |
+| PDF lifecycle red/green | Before fix, A → B → A left the button disabled (recorded in implementation tool output). Expanded Back-navigation test now covers stale rejection during a new download and successful new completion | apps/web/tests/components/reports.test.tsx; implementation transcript |
+| Focused checks | Passed: 17 report/preference unit tests, 4 API tests and 1 HTTPS writer component test | Implementation agent results; also included in complete gate below |
+| npm run check | Passed: typecheck, lint, 105 files / 882 tests and all workspace builds before the browser-only mock correction | artifacts/issue17/pr101-check-final.log |
+| Final typecheck / lint | Passed again after the browser-only fixture correction | artifacts/issue17/pr101-typecheck-final.log; artifacts/issue17/pr101-lint-final.log |
+| npm run test:initialization | Passed: 1 test on recreated disposable database | artifacts/issue17/pr101-initialization.log |
+| RUN_BUILT_HTTP_SMOKE=1 npm run test:integration | Passed: 31 files / 323 tests including built HTTP smoke | artifacts/issue17/pr101-integration.log |
+| npm run test:release | Passed: 14 tests using fake cloud commands | artifacts/issue17/pr101-release-final.log |
+| npm run test:e2e | Passed: 81 Chromium tests | artifacts/issue17/pr101-e2e-final.log |
+| Supplemental independent agent review | Initial review found two test typing errors; both corrected. Fresh complete static review returned No findings | Review agent results in this chat |
+| git diff --check | Source/test/docs checks pass except trailing spaces in verbatim user-prompt lines in ai_use.md, intentionally preserved under AGENTS.md | Staged diff review |
+
+The first complete check stopped at TypeScript: an invalid OUTCOME test fixture and unchecked mock-call access. Replaced the fixture with a valid TYPE fallback and explicitly asserted the captured query is defined; reran the full gate successfully. Initial failure output is retained in artifacts/issue17/pr101-check.log. The first release-harness run passed 9/14 because Windows selected its WSL bash launcher and omitted the harness environment variables (PROJECT_ID was missing). Selecting Git Bash through the command-local PATH passed all 14 unchanged tests; initial output remains in artifacts/issue17/pr101-release.log. The initial full browser run passed 80/81. Its new OPS-05 mock omitted Access-Control-Expose-Headers for X-Pagination, causing the browser page client to reject pagination. A gpt-6.2-sol/high subagent corrected only the fixture after Terra/medium output had failed typecheck and then browser verification. The mock now exposes the required header and supplies a contract-valid PDF error; focused Chromium passed 1/1, then the full browser suite was rerun from fresh data. Original log: artifacts/issue17/pr101-e2e.log; preserved trace/screenshot: artifacts/issue17/pr101-browser-failure; focused log: artifacts/issue17/pr101-browser-fixture.log. No assertions, timeouts or suite inclusion were weakened.
+
+Environment: Windows, Node.js 24/npm, existing native PostgreSQL 18 cluster under artifacts/issue17/pg-current on loopback port 55439. The runner checked the server's actual data_directory before recreating only workflow_test, then applied existing migrations and synthetic seed data. No development/production database or new migration was involved. The lockfile was unchanged. npm ci reported 13 audit advisories; dependency changes are outside this remediation.
+
+Independent teammate approval and hosted CI on the pushed revision remain external gates. No merge, deployment, issue closure or self-approval was performed.
+
+## Previous staging integration evidence — 2026-12-05
+
+
 **Date:** 2026-12-05 (Asia/Bangkok)
 **Verified source revision:** b83e893a5db133bae071e51f1c528d3984a08ff3. The following documentation commit records these results without changing source or tests.
 **Branch:** feature/17-sprint-3-full-stack-pdf-reports-responsive-ui-dark-mode-i18n.
