@@ -677,3 +677,8 @@ Issue #11 test mapping and actual execution status are in [the feature STS](../f
 ## Issue #17 verification coverage
 
 [Issue #17 STS](../features/pdf-report-design-localization/sts.md) maps `R17` (`FT-040`), `O21` (`FT-050`), `O24` (`FT-051`), and `O25` (`FT-052`) along with `I17-AC01..12` to `CT-01`, `EP-075` (`POST /api/v1/reports/requests/pdf`), `API-07`, `API-10`, `SEC-10`, `SEC-14`, `UI-02..04`, `UI-16`, `UI-19..21`, `UI-23`, `UI-24`, `OPS-05`, `OPS-06`, `E2E-12..15`, plus Issue #17 unit/binary/preference/i18n suites `PDF-UNIT-01..03`, `BIN-01..09`, `PREF-01`, and `I18N-01..05`. Locked decisions `D17-01..04` govern current-page PDF export reusing `reportSearchSchema` and `ReportingService.Search()`, non-sensitive SSR-readable theme/language cookies without database storage, PDFKit + embedded Noto Sans Thai with aggregate-only inputs, and typed `en`/`th` dictionary + React Context with `Asia/Bangkok` instants and unchanged calendar-only `YYYY-MM-DD` dates. Issues `#14–#16` remain out of scope. Current execution results, initial failures, reruns and remaining external gates are recorded in [Issue #17 verification](../features/pdf-report-design-localization/verification.md).
+
+
+### Issue #17 PR #101 regression additions
+
+The feature STS adds I18N-06A/B (Thai wizard values and validation), I18N-07A–D (existing/pending validation, success, failure and upload feedback across language changes), UI-21-RPT (associated/focused report date errors and valid recovery), UI-20-WIZ (500/503 discovery support IDs and recovery), and UI-19-FILTER (localized status operators). PDF-UNIT-01–03 descriptions now reflect actual renderer assertions, including failure paths. These targets do not assert execution; see the feature verification ledger.

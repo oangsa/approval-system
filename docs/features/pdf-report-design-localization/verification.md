@@ -1,3 +1,55 @@
+# PR #101 remaining-findings remediation — 2026-12-05
+
+**Verified source and tests:** `3992637b954b4a14ac4357fcf710bb01d91cf784`. The following documentation-only commit records these results. **Branch:** `feature/17-sprint-3-full-stack-pdf-reports-responsive-ui-dark-mode-i18n`. This current record supersedes older evidence summaries below without rewriting their historical results.
+
+B04–B07 and N04 are addressed with targeted frontend fixes. Wizard Boolean values and configured/shared validation follow the selected language. Persistent and asynchronous feedback retains semantic data and support IDs until render; language changes preserve entered data and operations. Administrator inline errors and summaries share the same localized projection. Report date errors associate both invalid fields, focus the start date, preserve the dialog and draft, and reject invalid criteria; native incomplete dates remain blocked. Status chips distinguish equality and inequality without changing query serialization. N05/N06 are addressed through current evidence and precise PDF-UNIT-01–03 mappings. No backend, contract, migration, authorization or business workflow changes were made.
+
+## Environment
+
+Windows; Node.js 24.22.1; npm 11.19.1; native PostgreSQL 18 at the verified disposable cluster `artifacts/issue17/pg-current`, loopback port 55439, database `workflow_test`; Playwright 1.60.0 / Chromium. The cluster data directory was verified by SQL before recreating only the test database. Existing migrations and synthetic seeds were applied; no development or production database was reset. PostgreSQL 17 and Docker image validation remain hosted-environment checks. Fresh `docker info` could not connect to the Docker Desktop Linux engine pipe, so no local Docker image pass is claimed.
+
+## Dependency installation
+
+`npm ci` passed (exit 0). Its audit report lists the existing 13 advisories (10 moderate, 2 high, 1 critical); this remediation does not establish production applicability or resolve dependency advisories. Evidence: `artifacts/issue17/pr101-round2-npm-ci.log`.
+
+## Focused component and helper checks
+
+The plan's focused web command, extended with `requestWizardAttachments.test.tsx`, passed 6 files / 92 tests before the final inline-error regression. The complete administrator editor suite then passed 14/14, including the new inline-field case. Shared validation/i18n focused checks passed 10/10. All these tests are included again in the final full workspace run below. Evidence: `pr101-round2-focused.log`, `pr101-round2-inline-red.log`, `pr101-round2-inline-green.log` under `artifacts/issue17/`.
+
+## Full workspace check
+
+`npm run check` passed (exit 0): workspace/root typecheck, ESLint, **106 test files / 900 tests**, and API/web/contracts builds. Evidence: `artifacts/issue17/pr101-round2-check.log`. The initial check stopped after successful typecheck on 15 brace-style errors in five new callbacks; callbacks were reformatted under the unchanged ESLint rules and the entire command reran successfully. Initial output is retained in `pr101-round2-check-initial.log`. After the later browser-locator-only correction, `npx tsc -p tsconfig.json --noEmit` and `npx eslint e2e/theme-i18n.spec.ts` passed; logs are `pr101-round2-browser-typecheck.log` and `pr101-round2-browser-lint.log`. Application and unit/component source remained unchanged.
+
+## Release harness
+
+`npm run test:release` passed **14 tests**, no skips, using Git Bash selected through PATH and fake cloud commands. No publication was performed. Evidence: `artifacts/issue17/pr101-round2-release.log`.
+
+## Database migration, initialization and seed
+
+`npm run db:test:migrate`, `npm run test:initialization` (**1 test**) and `npm run db:test:seed` passed on the recreated disposable database. Evidence: `pr101-round2-migrate.log`, `pr101-round2-initialization.log`, `pr101-round2-seed.log`. An initial redundant pg_ctl start failed because the cluster was already running; SQL identity verification succeeded and the existing server was reused.
+
+## Real PostgreSQL integration
+
+`RUN_BUILT_HTTP_SMOKE=1 npm run test:integration` (PowerShell environment assignment) passed **31 files / 323 tests**, no skipped cases, including built HTTP smoke. Evidence: `artifacts/issue17/pr101-round2-integration.log`. This run completed while frontend remediation was in progress; backend source, contracts and PostgreSQL tests remain identical to the final source revision.
+
+## Browser regression
+
+After a fresh guarded recreation, migration and seed of the same disposable test database, `npm run test:e2e` passed **83 Chromium tests**, no skipped cases. This includes both new report-date cases and the existing full theme/language/responsive/session/PDF suite. Evidence: `pr101-round2-browser-migrate.log`, `pr101-round2-browser-seed.log`, `pr101-round2-e2e.log`. The initial complete run passed 82/83: the new language-switch test retained English Playwright label locators after the labels correctly became Thai. Captured context showed retained dates and translated feedback. Locators now use the Thai catalog after switching, retaining value/query assertions and adding both error-association assertions. Both focused date cases passed (2/2) before the separate complete rerun; initial and focused logs are `pr101-round2-e2e-initial.log` and `pr101-round2-e2e-focused.log`. A local edit helper initially rejected CRLF text matching; normalizing its input applied the correction. These are executed browser assertions, not a claim of exhaustive manual accessibility certification.
+
+## Review, failures and recovery
+
+Focused RED tests reproduced the original stale feedback, missing support IDs, report error associations and ambiguous status chips. Review caught a partial-native-date regression caused by noValidate; native validation was restored and a browser regression added. A localization reviewer reported that FieldEditorCard still received raw English messages. Its turn then stopped with a usage-limit error, so that review is not represented as a completed clean review. The orchestrator reproduced the finding, shared one memoized localized message projection with inline errors and the summary, and observed RED then GREEN on the dedicated regression.
+
+During delegated focused work, invalid/non-UUID support-ID fixtures, a missed JSX descriptor rendering, old required-message expectations, an ambiguous label selector, a long typed-input timeout and an incorrectly unwrapped helper-test schema were corrected; relevant suites reran. Earlier helper revisions lost format/type semantics; the affected helper alone was escalated from Terra/medium to Terra/high, preserving work and interfaces, then its focused checks passed. No assertion, timeout, lint rule or required test was weakened. The orchestrator inspected the final source/test diff and staged scope; supplemental agent checks do not replace independent teammate acceptance.
+
+## Diff hygiene and delivery gates
+
+Source, browser and documentation `git diff --check` passed. The full check reports only two intentional trailing spaces in the verbatim user prompts appended to `ai_use.md`; they are preserved under the exact-prompt recording requirement. No logs, database files, secrets or generated test outputs are committed.
+
+At this record's authoring time, the revised commits have not yet run hosted CI. The prior baseline `e34cdc1` had successful Verification run 47511312933; that does not establish a pass on the new revision. The revised PR check and final issue evidence record must provide the actual post-push status. Independent @oangsa teammate approval, clause-level manual acceptance and reviewed feature → sprint-3-staging → dev → main promotion remain pending. No merge, self-approval or deployment is authorized by this evidence.
+
+---
+
 # Issue #17 Verification Ledger
 
 ## PR #101 remediation — 2026-12-05
