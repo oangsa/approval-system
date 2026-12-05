@@ -123,11 +123,33 @@ test("EP-075 and API-10 export PDF binary stream, empty-state PDF, and CORS pref
 
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("application/pdf");
-    expect(response.headers.get("content-disposition")).toBe('attachment; filename="request-report.pdf"');
+    expect(response.headers.get("content-disposition")).toBe('attachment; filename="requests-report-department-page-1.pdf"');
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(response.headers.get("x-content-type-options")).toBe("nosniff");
     expect(response.headers.get("x-request-id")).toBe(requestId);
     expect(response.headers.get("access-control-expose-headers")?.toLowerCase()).toContain("content-disposition");
+
+    for (const [body, filename] of [
+        [{}, "requests-report-status-page-1.pdf"],
+        [{ dimension: "TYPE", pageNumber: 2 }, "requests-report-type-page-2.pdf"],
+        [{ dimension: "DEPARTMENT", pageNumber: 3 }, "requests-report-department-page-3.pdf"],
+        [{ dimension: "OUTCOME", pageNumber: 1 }, "requests-report-outcome-page-1.pdf"],
+    ] as const)
+    {
+        const result = await app.handle(new Request("http://localhost/api/v1/reports/requests/pdf", {
+            method: "POST", headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" }, body: JSON.stringify(body),
+        }));
+        expect(result.status).toBe(200);
+        expect(result.headers.get("content-disposition")).toBe(`attachment; filename="${filename}"`);
+    }
+    for (const body of [{ dimension: "INVALID" }, { pageNumber: 0 }])
+    {
+        const result = await app.handle(new Request("http://localhost/api/v1/reports/requests/pdf", {
+            method: "POST", headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" }, body: JSON.stringify(body),
+        }));
+        expect(result.status).toBe(422);
+        expect(result.headers.get("content-type")).not.toContain("application/pdf");
+    }
 
     const bytes = new Uint8Array(await response.arrayBuffer());
     expect(Number(response.headers.get("content-length"))).toBe(bytes.byteLength);

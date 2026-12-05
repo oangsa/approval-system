@@ -108,7 +108,7 @@ export function registerReportingRoutes(app: {
                 "Cache-Control": "no-store",
                 "X-Content-Type-Options": "nosniff",
                 "Content-Type": "application/pdf",
-                "Content-Disposition": 'attachment; filename="request-report.pdf"',
+                "Content-Disposition": `attachment; filename="requests-report-${query.dimension.toLowerCase()}-page-${query.pageNumber}.pdf"`,
                 "Content-Length": String(payload.byteLength),
             },
         });
