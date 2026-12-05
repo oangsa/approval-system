@@ -35,9 +35,9 @@ export function ConfigurationListPage({ kind }: IConfigurationListPageProps)
     const [retry, setRetry] = useState(0);
     const [result, setResult] = useState<IPageResult<Row> | null>(null);
     const [loading, setLoading] = useState(true);
-    const [error, setError] = useState("");
+    const [error, setError] = useState<{ cause: unknown } | null>(null);
     const [editor, setEditor] = useState<AssignmentRuleDTO | BudgetPolicyDTO | "new" | null>(null);
-    const [notice, setNotice] = useState("");
+    const [notice, setNotice] = useState(false);
     useEffect(() =>
     {
         const timer = setTimeout(() =>
@@ -50,7 +50,7 @@ export function ConfigurationListPage({ kind }: IConfigurationListPageProps)
     {
         if (!admin) return;
         const controller = new AbortController();
-        setLoading(true); setError("");
+        setLoading(true); setError(null);
         const name = kind === "approval-policies" ? "code" : "key";
         void searchConfiguration(kind, {
             pageNumber: page, pageSize: 20, orderBy, search: [
@@ -63,13 +63,13 @@ export function ConfigurationListPage({ kind }: IConfigurationListPageProps)
             if (!controller.signal.aborted) setResult({ ...next, items: next.items.filter((item): item is Row => "stages" in item || "reviewerUserIds" in item || "maxAmount" in item) });
         }).catch((failure: unknown) =>
         {
-            if (!controller.signal.aborted) setError(configurationError(failure, t("admin.policyFailed"), locale));
+            if (!controller.signal.aborted) setError({ cause: failure });
         }).finally(() =>
         {
             if (!controller.signal.aborted) setLoading(false);
         });
         return () => controller.abort();
-    }, [admin, generation, kind, term, active, departmentId, typeId, orderBy, page, retry, t, locale]);
+    }, [admin, generation, kind, term, active, departmentId, typeId, orderBy, page, retry]);
     if (!admin) return <p role="alert">{t("admin.adminAccessRequired")}</p>;
     function identity(item: Row)
     {
@@ -90,7 +90,7 @@ export function ConfigurationListPage({ kind }: IConfigurationListPageProps)
     }
     return <div className="min-w-0 space-y-6 wrap-anywhere">
         <PageHeader title={titles[kind]} description={kind === "budget-policies" ? t("admin.budgetDescription") : t("admin.configDescription")} actions={kind === "approval-policies" ? <Link className={actionStyles({ variant: "primary" })} to="/admin/approval-policies/new">{t("admin.newPolicy")}</Link> : <ActionButton type="button" variant="primary" onClick={() => setEditor("new")}>{kind === "reviewer-assignments" ? t("admin.newAssignment") : t("admin.newCeiling")}</ActionButton>} />
-        {notice && <p role="status" className="text-sm">{notice}</p>}
+        {notice && <p role="status" className="text-sm">{t("admin.configurationSaved")}</p>}
         <section className="flex flex-wrap gap-4 rounded-xl border bg-card p-4">
             {kind !== "budget-policies" && <label className="grid gap-2 text-sm">{kind === "approval-policies" ? t("admin.searchCode") : t("admin.searchKey")}<Input value={input} onChange={(event) => setInput(event.target.value)} /></label>}
             <label className="grid gap-2 text-sm">{t("admin.status")}<select className={fieldClassName} value={active} onChange={(event) =>
@@ -107,7 +107,7 @@ export function ConfigurationListPage({ kind }: IConfigurationListPageProps)
             }} />}
         </section>
         {kind === "approval-policies" && <p className="text-sm text-muted-foreground">{t("admin.priorityHint")}</p>}
-        <RequestCollection items={result?.items ?? []} pagination={result?.pagination ?? null} loading={loading} error={error} onRetry={() => setRetry((value) => value + 1)} columns={[t("admin.configuration"), t("admin.routing"), t("admin.state"), t("admin.actions")]} emptyMessage={t("admin.noConfiguration")} onPageChange={setPage}
+        <RequestCollection items={result?.items ?? []} pagination={result?.pagination ?? null} loading={loading} error={error ? configurationError(error.cause, t("admin.policyFailed"), locale) : ""} onRetry={() => setRetry((value) => value + 1)} columns={[t("admin.configuration"), t("admin.routing"), t("admin.state"), t("admin.actions")]} emptyMessage={t("admin.noConfiguration")} onPageChange={setPage}
             sort={{
                 orderBy, fields: { [t("admin.configuration")]: kind === "approval-policies" ? "code" : kind === "reviewer-assignments" ? "key" : "maxAmount", ...(kind === "approval-policies" ? { [t("admin.routing")]: "priority" } : {}) }, onChange: (next) =>
                 {
@@ -118,7 +118,7 @@ export function ConfigurationListPage({ kind }: IConfigurationListPageProps)
             renderMobileCard={(item) => <div className="space-y-3">{identity(item)}{scope(item)}<p className="text-sm">{details(item)}</p>{edit(item)}</div>} />
         {editor && kind !== "approval-policies" && <CollectionDialog title={kind === "reviewer-assignments" ? t("admin.assignment") : t("admin.ceiling")} description={t("admin.configDialogDescription")} onClose={() => setEditor(null)}><ConfigurationRecordForm kind={kind} initial={editor} onSaved={() =>
         {
-            setEditor(null); setRetry((value) => value + 1); setNotice(t("admin.configurationSaved"));
+            setEditor(null); setRetry((value) => value + 1); setNotice(true);
         }} /></CollectionDialog>}
     </div>;
 }
@@ -135,10 +135,10 @@ function ConfigurationRecordForm({ kind, initial, onSaved }: IConfigurationRecor
     const [maxAmount, setMaxAmount] = useState(existing && "maxAmount" in existing ? existing.maxAmount : "");
     const [isActive, setIsActive] = useState(existing?.isActive ?? true);
     const [busy, setBusy] = useState(false);
-    const [error, setError] = useState("");
+    const [error, setError] = useState<{ cause: unknown } | null>(null);
     async function save()
     {
-        setBusy(true); setError("");
+        setBusy(true); setError(null);
         try
         {
             if (kind === "reviewer-assignments")
@@ -151,7 +151,7 @@ function ConfigurationRecordForm({ kind, initial, onSaved }: IConfigurationRecor
         }
         catch (failure)
         {
-            setError(configurationError(failure, t("admin.policyFailed"), locale));
+            setError({ cause: failure });
         }
         finally
         {
@@ -176,7 +176,7 @@ function ConfigurationRecordForm({ kind, initial, onSaved }: IConfigurationRecor
         </>}
         <ConfigurationLookup kind="departments" label={t("admin.department")} values={departmentId ? [departmentId] : []} optional onChange={(ids) => setDepartmentId(ids[0] ?? null)} />
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={isActive} onChange={(event) => setIsActive(event.target.checked)} />{t("admin.active")}</label>
-        {error && <p role="alert" className="whitespace-pre-wrap text-sm text-destructive">{error}</p>}
+        {error && <p role="alert" className="whitespace-pre-wrap text-sm text-destructive">{configurationError(error.cause, t("admin.policyFailed"), locale)}</p>}
         <ActionButton type="submit" variant="primary">{busy ? t("admin.saving") : t("admin.saveConfiguration")}</ActionButton>
     </ManagedForm></div>;
 }

@@ -2,6 +2,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { LanguageControl } from "../../app/components/preferences/LanguageControl";
+import { PreferencesProvider } from "../../app/modules/preferences/preferencesContext";
 import { RequestEditPage } from "../../app/modules/requests/RequestEditPage";
 import { RequestOwnerActions } from "../../app/modules/requests/RequestOwnerActions";
 import { requestApi } from "../../app/api/requests";
@@ -429,4 +431,50 @@ test("B07 withdrawal dialog returns focus to trigger when surviving and calls fa
     fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Withdraw" })).not.toBeInTheDocument());
     expect(fallbackConflict).toHaveBeenCalledTimes(1);
+});
+
+
+test("saved draft feedback changes language while retaining the edited input", async () =>
+{
+    vi.mocked(requestApi.read).mockResolvedValue(draft);
+    vi.mocked(requestApi.version).mockResolvedValue(definition);
+    vi.mocked(requestApi.types).mockResolvedValue({ items: [definition], pagination: { currentPage: 1, pageSize: 100, totalCount: 1, totalPages: 1, hasNext: false, hasPrevious: false } });
+    let finish!: (value: typeof draft) => void;
+    vi.mocked(requestApi.patch).mockReturnValue(new Promise((resolve) =>
+    {
+        finish = resolve;
+    }));
+    const user = userEvent.setup();
+    render(<PreferencesProvider initialTheme="light" initialLanguage="en"><LanguageControl variant="full" /><RouterProvider router={createMemoryRouter([{ path: "/requests/:id/edit", Component: RequestEditPage }], { initialEntries: [`/requests/${id}/edit`] })} /></PreferencesProvider>);
+    const title = await screen.findByLabelText("Title (required)");
+    await user.clear(title);
+    await user.type(title, "Changed");
+    await user.click(screen.getByRole("button", { name: "Save Draft" }));
+    await user.click(screen.getByRole("button", { name: "ไทย" }));
+    finish({ ...draft, title: "Changed", version: 3 });
+    expect(await screen.findByText(/บันทึกร่างแล้ว/)).toBeVisible();
+    expect(screen.getByLabelText("ชื่อ (จำเป็น)")).toHaveValue("Changed");
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect(screen.getByText(/Draft saved/)).toBeVisible();
+    expect(requestApi.patch).toHaveBeenCalledTimes(1);
+});
+
+test("withdrawal reload status follows language and retains reason without another read", async () =>
+{
+    const pending = { ...draft, status: "PENDING" as const, availableActions: ["WITHDRAW"] };
+    vi.mocked(requestApi.withdraw).mockRejectedValueOnce(new ApiFailure({ kind: "http", status: 409, code: "REQUEST_STALE", message: "Stale" }));
+    vi.mocked(requestApi.read).mockResolvedValue({ ...pending, status: "WITHDRAWN", version: 4, availableActions: [] });
+    const user = userEvent.setup();
+    render(<PreferencesProvider initialTheme="light" initialLanguage="en"><LanguageControl variant="full" /><MemoryRouter><RequestOwnerActions detail={pending} /></MemoryRouter></PreferencesProvider>);
+    await user.click(screen.getByRole("button", { name: "Withdraw" }));
+    await user.type(screen.getByLabelText("Reason (optional)"), "Retain me");
+    await user.click(screen.getByRole("button", { name: "Confirm withdrawal" }));
+    await user.click(await screen.findByRole("button", { name: "Reload request" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Current server status: Withdrawn"));
+    await user.click(screen.getByRole("button", { name: "ไทย" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("สถานะปัจจุบันจากระบบ");
+    expect(screen.getByDisplayValue("Retain me")).toBeVisible();
+    expect(requestApi.read).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Current server status: Withdrawn");
 });

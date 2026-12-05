@@ -501,3 +501,77 @@ test("language changes preserve unsaved admin fields without rereading the recor
     expect(within(translatedMetadata).getByLabelText("ชื่อภาษาอังกฤษ (จำเป็น)")).toHaveValue("Unsaved localized name");
     expect(requestTypeApi.readAdmin).toHaveBeenCalledTimes(1);
 });
+
+
+test("request type validation feedback follows language while retaining draft", async () =>
+{
+    const user = userEvent.setup();
+    render(<PreferencesProvider initialLanguage="en"><LanguageControl /><RouterProvider router={createMemoryRouter([{ path: "/admin/request-types/new", Component: RequestTypeEditorPage }], { initialEntries: ["/admin/request-types/new"] })} /></PreferencesProvider>);
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Fix the highlighted validation");
+    await user.click(screen.getByRole("button", { name: "ไทย" }));
+    expect(screen.getByRole("alert")).not.toHaveTextContent("Fix the highlighted validation");
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Fix the highlighted validation");
+});
+
+
+test("pending administrator success follows language and keeps edits", async () =>
+{
+    vi.mocked(requestTypeApi.readAdmin).mockResolvedValue(detailWithDecimalAndSelect);
+    let resolve!: (value: AdminRequestTypeSummary) => void;
+    vi.mocked(requestTypeApi.disable).mockReturnValue(new Promise((done) =>
+    {
+        resolve = done;
+    }));
+    const user = userEvent.setup();
+    render(<PreferencesProvider initialLanguage="en"><LanguageControl /><RouterProvider router={createMemoryRouter([{ path: "/admin/request-types/:id", Component: RequestTypeEditorPage }], { initialEntries: [`/admin/request-types/${typeId}`] })} /></PreferencesProvider>);
+    const name = await screen.findByLabelText("English name (required)");
+    await user.clear(name);
+    await user.type(name, "Retained edit");
+    await user.click(screen.getByRole("button", { name: "Disable" }));
+    await user.click(screen.getByRole("button", { name: "Confirm disable" }));
+    await user.click(screen.getByRole("button", { name: "ไทย" }));
+    resolve({ ...summaryItem, isEnabled: false, version: 2 });
+    expect(await screen.findByRole("status")).toHaveTextContent("ปิดใช้งาน");
+    expect(within(screen.getByRole("region", { name: "ข้อมูลประเภทคำขอ" })).getByLabelText("ชื่อภาษาอังกฤษ (จำเป็น)")).toHaveValue("Retained edit");
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect(screen.getByRole("status")).toHaveTextContent("disabled");
+    expect(requestTypeApi.disable).toHaveBeenCalledTimes(1);
+    expect(requestTypeApi.readAdmin).toHaveBeenCalledTimes(1);
+});
+
+
+test("created draft navigation feedback follows language", async () =>
+{
+    vi.mocked(requestTypeApi.readAdmin).mockResolvedValue(detailItem);
+    const user = userEvent.setup();
+    render(<PreferencesProvider initialLanguage="en"><LanguageControl /><RouterProvider router={createMemoryRouter([{ path: "/admin/request-types/:id", Component: RequestTypeEditorPage }], { initialEntries: [{ pathname: `/admin/request-types/${typeId}`, state: { statusMessage: { key: "admin.draftCreated" } } }] })} /></PreferencesProvider>);
+    expect(await screen.findByText("Draft created.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "ไทย" }));
+    expect(screen.getByRole("status")).toHaveTextContent("สร้างฉบับร่างแล้ว");
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Draft created.");
+    expect(requestTypeApi.readAdmin).toHaveBeenCalledTimes(1);
+});
+
+
+test("inline field validation follows language without clearing the configured field", async () =>
+{
+    const user = userEvent.setup();
+    render(<PreferencesProvider initialLanguage="en" detectClientLanguage={false}><LanguageControl /><RouterProvider router={createMemoryRouter([{ path: "/admin/request-types/new", Component: RequestTypeEditorPage }], { initialEntries: ["/admin/request-types/new"] })} /></PreferencesProvider>);
+    await user.click(screen.getByRole("button", { name: "Add field" }));
+    const key = screen.getByLabelText("Field key (required)");
+    await user.clear(key);
+    await user.type(key, "BAD!");
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    const fieldSection = key.closest<HTMLElement>("section")!;
+    expect(fieldSection).toHaveTextContent("Field key must start with a lowercase letter");
+    await user.click(screen.getByRole("button", { name: "ไทย" }));
+    expect(fieldSection).not.toHaveTextContent("Field key must start with a lowercase letter");
+    expect(within(fieldSection).getAllByText(/คีย์ฟิลด์ต้องขึ้นต้น/)).toHaveLength(2);
+    expect(key).toHaveValue("BAD!");
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect(within(fieldSection).getAllByText(/Field key must start with a lowercase letter/)).toHaveLength(2);
+    expect(requestTypeApi.create).not.toHaveBeenCalled();
+});

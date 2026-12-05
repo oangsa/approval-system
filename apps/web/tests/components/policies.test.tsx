@@ -1,3 +1,6 @@
+import { LanguageControl } from "../../app/components/preferences/LanguageControl";
+import { PreferencesProvider } from "../../app/modules/preferences/preferencesContext";
+import { translate } from "../../app/lib/i18n";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -136,4 +139,38 @@ test("PRB-AC-04 existing assignment key is read-only and omitted from PATCH payl
     {
         spy.mockRestore();
     }
+});
+
+
+test("configuration failure follows language without repeating fetch", async () =>
+{
+    const user = userEvent.setup();
+    vi.mocked(searchConfiguration).mockRejectedValue(new ApiFailure({ kind: "http", status: 503, code: "SERVICE_UNAVAILABLE", message: "Unavailable", requestId: "config-id" }));
+    render(<PreferencesProvider initialLanguage="en"><LanguageControl /><RouterProvider router={createMemoryRouter([{ path: "/", element: <ConfigurationListPage kind="approval-policies" /> }])} /></PreferencesProvider>);
+    expect(await screen.findByText(/config-id/)).toHaveTextContent(translate("en", "errors.SERVICE_UNAVAILABLE"));
+    await user.click(screen.getByRole("button", { name: "ไทย" }));
+    expect(screen.getByText(/config-id/)).toHaveTextContent(translate("th", "errors.SERVICE_UNAVAILABLE"));
+    expect(searchConfiguration).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect(screen.getByText(/config-id/)).toHaveTextContent(translate("en", "errors.SERVICE_UNAVAILABLE"));
+    expect(searchConfiguration).toHaveBeenCalledTimes(1);
+});
+
+
+test("configuration pending failure uses current language without restarting", async () =>
+{
+    let reject!: (reason: unknown) => void;
+    vi.mocked(searchConfiguration).mockReturnValue(new Promise((_resolve, rejectPromise) =>
+    {
+        reject = rejectPromise;
+    }));
+    const user = userEvent.setup();
+    render(<PreferencesProvider initialLanguage="en"><LanguageControl /><RouterProvider router={createMemoryRouter([{ path: "/", element: <ConfigurationListPage kind="approval-policies" /> }])} /></PreferencesProvider>);
+    await user.click(screen.getByRole("button", { name: "ไทย" }));
+    reject(new ApiFailure({ kind: "http", status: 503, code: "SERVICE_UNAVAILABLE", message: "Unavailable", requestId: "pending-id" }));
+    expect(await screen.findByText(/pending-id/)).toHaveTextContent(translate("th", "errors.SERVICE_UNAVAILABLE"));
+    expect(searchConfiguration).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect(screen.getByText(/pending-id/)).toHaveTextContent(translate("en", "errors.SERVICE_UNAVAILABLE"));
+    expect(searchConfiguration).toHaveBeenCalledTimes(1);
 });

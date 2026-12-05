@@ -1,4 +1,4 @@
-import { ZodError } from "zod";
+import { ZodError, type z } from "zod";
 import { useEffect, useRef, useState } from "react";
 import { Link, useBeforeUnload, useBlocker, useLocation, useNavigate } from "react-router";
 import { AlertCircle, CheckCircle2, ChevronLeft, ChevronRight, LoaderCircle } from "lucide-react";
@@ -12,8 +12,9 @@ import { LineItemsEditor } from "~/components/forms/LineItemsEditor";
 import { ManagedForm } from "~/components/forms/ManagedForm";
 import { FieldRenderer, fieldClassName } from "~/components/forms/FieldRenderer";
 import { PriorityBadge } from "~/components/status/PriorityBadge";
-import { useI18n, type Locale } from "~/lib/i18n";
-import { presentLocalizedFailure, mapErrorDetail, formatErrorWithRequestId } from "~/lib/i18n/errors";
+import { useI18n, type Locale, type TranslationKey } from "~/lib/i18n";
+import { formatMessageFailure, presentLocalizedFailure, type IMessageFailure } from "~/lib/i18n/errors";
+import { formatFieldIssue, formatZodIssue } from "~/lib/i18n/validation";
 import { createTranslator } from "~/lib/i18n";
 import { useSession } from "~/modules/auth/sessionContext";
 import { readAttachments, RequestEditingSession } from "~/services/requestService";
@@ -44,6 +45,8 @@ function fieldInputId(field: string): string
 {
     return field.replace(/\[(\d+)\]/g, ".$1");
 }
+type WizardIssue = IFieldIssue & { zodIssue?: z.core.$ZodIssue; messageKey?: TranslationKey };
+
 interface IRequestWizardProps
 {
     initial?: { detail: RequestDetail; definition: PublishedRequestType; content: CreateRequest };
@@ -64,24 +67,26 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
     const [type, setType] = useState<PublishedRequestType | null>(initial?.definition ?? null);
     const [content, setContent] = useState<CreateRequest>(initial?.content ? { ...initial.content, fields: createFieldRecord(initial.content.fields) } : { typeId: "", formDefinitionVersionId: "", title: "", justification: "", priority: "MEDIUM", fields: createFieldRecord(), lineItems: [] });
     const [step, setStep] = useState(initial ? routeState?.requestWizardStep ?? 1 : 0);
-    const [issues, setIssues] = useState<IFieldIssue[]>([]);
-    const [error, setError] = useState("");
+    const [issues, setIssues] = useState<WizardIssue[]>([]);
+    const [errorState, setError] = useState<IMessageFailure | null>(null);
+    const error = formatMessageFailure(errorState, locale);
     const [staleForm, setStaleForm] = useState(false);
     const [staleDraft, setStaleDraft] = useState(false);
     const [unavailable, setUnavailable] = useState(false);
     const [busy, setBusy] = useState(false);
     const [dirty, setDirty] = useState(false);
-    const [savedMessage, setSavedMessage] = useState("");
+    const [savedMessage, setSavedMessage] = useState(false);
     const [result, setResult] = useState<RequestDetail | null>(null);
     const [savedId, setSavedId] = useState(initial?.detail.id ?? "");
     const [workingRevisionId, setWorkingRevisionId] = useState<string | null>(initial?.detail.workingRevision?.id ?? null);
     const [workingAttachments, setWorkingAttachments] = useState<AttachmentDTO[]>([]);
     const [attachmentsLoading, setAttachmentsLoading] = useState(false);
     const [attachmentsLoaded, setAttachmentsLoaded] = useState(false);
-    const [attachmentsError, setAttachmentsError] = useState("");
+    const [attachmentsErrorState, setAttachmentsError] = useState<IMessageFailure | null>(null);
+    const attachmentsError = formatMessageFailure(attachmentsErrorState, locale);
     const [attachmentsReload, setAttachmentsReload] = useState(0);
     const [attachmentOps, setAttachmentOps] = useState<IWorkingAttachmentOperationState>(IDLE_ATTACHMENT_OPERATIONS);
-    const [attachmentBlockFeedback, setAttachmentBlockFeedback] = useState("");
+    const [attachmentBlockFeedback, setAttachmentBlockFeedback] = useState(false);
     const [confirming, setConfirming] = useState(false);
     const [focusField, setFocusField] = useState<string | null>(null);
     const session = useRef(new RequestEditingSession(initial?.detail, initial?.content));
@@ -142,11 +147,11 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
             {
                 setTypes(values.items);
                 setPagination(values.pagination);
-                setError("");
+                setError(null);
             }
         }).catch((failure: unknown) =>
         {
-            if (!controller.signal.aborted) setError(presentLocalizedFailure(failure, t("requests.wLoadTypes"), locale).message);
+            if (!controller.signal.aborted) setError({ key: "requests.wLoadTypes", cause: failure });
         }).finally(() =>
         {
             if (!controller.signal.aborted) setLoading(false);
@@ -169,15 +174,15 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
         setWorkingAttachments([]);
         setAttachmentsLoading(false);
         setAttachmentsLoaded(false);
-        setAttachmentsError("");
+        setAttachmentsError(null);
         setAttachmentOps(IDLE_ATTACHMENT_OPERATIONS);
-        setAttachmentBlockFeedback("");
+        setAttachmentBlockFeedback(false);
     }, [sessionScope]);
     useEffect(() =>
     {
         if (!hasUnresolvedAttachments)
         {
-            setAttachmentBlockFeedback("");
+            setAttachmentBlockFeedback(false);
         }
     }, [hasUnresolvedAttachments]);
     useEffect(() =>
@@ -191,7 +196,7 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
         const controller = new AbortController();
         const fetchStartedAtSeq = attachmentMutationSeqRef.current;
         setAttachmentsLoading(true);
-        setAttachmentsError("");
+        setAttachmentsError(null);
         void readAttachments(savedId, { revisionId: workingRevisionId, pageNumber: 1, pageSize: 100 }, controller.signal, generation)
             .then((response) =>
             {
@@ -203,7 +208,7 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
                         return;
                     }
                     setWorkingAttachments(response.items);
-                    setAttachmentsError("");
+                    setAttachmentsError(null);
                     setAttachmentsLoaded(true);
                 }
             })
@@ -211,8 +216,7 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
             {
                 if (!controller.signal.aborted && sessionScopeRef.current === sessionScope)
                 {
-                    const view = presentLocalizedFailure(failure, t("requests.wLoadAttachments"), locale);
-                    setAttachmentsError(formatErrorWithRequestId(view.message, view.requestId, locale));
+                    setAttachmentsError({ key: "requests.wLoadAttachments", cause: failure });
                     setAttachmentsLoaded(false);
                 }
             })
@@ -240,7 +244,7 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
     {
         setContent((current) => ({ ...current, ...changes }));
         setDirty(true);
-        setSavedMessage("");
+        setSavedMessage(false);
         setIssues([]);
     }
     function payload(): CreateRequest
@@ -254,7 +258,7 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
         if (field.startsWith("lineItems") || field === "monetaryAmount") return type?.supportsLineItems ? 3 : 2;
         return 1;
     }
-    function showIssues(values: IFieldIssue[]): boolean
+    function showIssues(values: WizardIssue[]): boolean
     {
         setIssues(values);
         if (!values.length) return false;
@@ -263,34 +267,34 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
         setFocusField(fieldInputId(first.field));
         return true;
     }
-    function validate(all: boolean): IFieldIssue[]
+    function validate(all: boolean): WizardIssue[]
     {
         const values = payload();
         const parsed = createRequestSchema.safeParse(values);
-        const errors: IFieldIssue[] = parsed.success ? [] : parsed.error.issues.map((issue) => ({ field: issue.path.join("."), code: "VALIDATION_ERROR", message: issue.message }));
-        if (!values.title?.trim()) errors.push({ field: "title", code: "REQUIRED", message: t("requests.wTitleRequired") });
-        if (!values.justification?.trim()) errors.push({ field: "justification", code: "REQUIRED", message: t("requests.wJustificationRequired") });
+        const errors: WizardIssue[] = parsed.success ? [] : parsed.error.issues.map((issue) => ({ field: issue.path.join("."), code: "VALIDATION_ERROR", message: issue.message, zodIssue: issue }));
+        if (!values.title?.trim()) errors.push({ field: "title", code: "REQUIRED", message: "", messageKey: "requests.wTitleRequired" });
+        if (!values.justification?.trim()) errors.push({ field: "justification", code: "REQUIRED", message: "", messageKey: "requests.wJustificationRequired" });
         if (type) errors.push(...validateFields(type, values.fields ?? {}, true));
-        if (type?.supportsLineItems && !values.lineItems?.length) errors.push({ field: "lineItems", code: "REQUIRED", message: t("requests.wItemRequired") });
+        if (type?.supportsLineItems && !values.lineItems?.length) errors.push({ field: "lineItems", code: "REQUIRED", message: "", messageKey: "requests.wItemRequired" });
         for (const [index, item] of (values.lineItems ?? []).entries())
         {
-            if (!item.description.trim()) errors.push({ field: `lineItems.${index}.description`, code: "REQUIRED", message: t("requests.wItemDescriptionRequired") });
+            if (!item.description.trim()) errors.push({ field: `lineItems.${index}.description`, code: "REQUIRED", message: "", messageKey: "requests.wItemDescriptionRequired" });
         }
-        if (type?.monetary && !type.supportsLineItems && !values.monetaryAmount) errors.push({ field: "monetaryAmount", code: "REQUIRED", message: t("requests.wAmountRequired") });
+        if (type?.monetary && !type.supportsLineItems && !values.monetaryAmount) errors.push({ field: "monetaryAmount", code: "REQUIRED", message: "", messageKey: "requests.wAmountRequired" });
         return errors.filter((issue) => all || issueStep(issue.field) === step);
     }
     function navigateToStep(targetStep: number): void
     {
         if (hasUnresolvedAttachments && targetStep !== step)
         {
-            setAttachmentBlockFeedback(unresolvedAttachmentMessage(attachmentOps, locale));
+            setAttachmentBlockFeedback(true);
             return;
         }
         if (targetStep === reviewStepIndex && savedId && workingRevisionId)
         {
             setAttachmentsLoading(true);
             setAttachmentsLoaded(false);
-            setAttachmentsError("");
+            setAttachmentsError(null);
             setAttachmentsReload((value) => value + 1);
         }
         setStep(targetStep);
@@ -301,8 +305,8 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
         if (submit && (hasUnresolvedAttachments || reviewAttachmentsUnavailable)) return;
         if (submit && showIssues(validate(true))) return;
         setBusy(true);
-        setError("");
-        setSavedMessage("");
+        setError(null);
+        setSavedMessage(false);
         try
         {
             const detail = submit ? await session.current.Submit(payload()) : await session.current.Save(payload());
@@ -316,7 +320,7 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
             {
                 setSavedId(detail.id);
                 setWorkingRevisionId(detail.workingRevision?.id ?? null);
-                setSavedMessage(returned ? t("requests.wSavedReturned") : t("requests.wSaved"));
+                setSavedMessage(true);
             }
         }
         catch (failure)
@@ -324,19 +328,19 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
             if (isApiFailure(failure))
             {
                 const view = presentLocalizedFailure(failure, t("requests.wSaveError"), locale);
-                setError(formatErrorWithRequestId(view.message, view.requestId, locale));
+                setError({ key: "requests.wSaveError", cause: failure });
                 setUnavailable(view.terminal);
                 if (view.terminal) setDirty(false);
                 setStaleDraft(["REQUEST_STALE", "INVALID_REQUEST_TRANSITION"].includes(failure.code ?? ""));
                 setSavedId(session.current.SavedId() ?? "");
                 setStaleForm(failure.code === "FORM_DEFINITION_CHANGED");
-                if (failure.details?.length) showIssues(failure.details.map((detail) => ({ ...detail, message: mapErrorDetail(detail, locale) })));
+                if (failure.details?.length) showIssues(failure.details);
             }
             else if (failure instanceof ZodError)
             {
-                showIssues(failure.issues.map((issue) => ({ field: issue.path.join("."), code: "VALIDATION_ERROR", message: issue.message })));
+                showIssues(failure.issues.map((issue) => ({ field: issue.path.join("."), code: "VALIDATION_ERROR", message: issue.message, zodIssue: issue })));
             }
-            else setError(t("requests.wRetryError"));
+            else setError({ key: "requests.wRetryError" });
             setConfirming(false);
         }
         finally
@@ -353,10 +357,10 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
         setWorkingRevisionId(null);
         setWorkingAttachments([]);
         setAttachmentsLoaded(false);
-        setAttachmentsError("");
+        setAttachmentsError(null);
         setAttachmentOps(IDLE_ATTACHMENT_OPERATIONS);
-        setAttachmentBlockFeedback("");
-        setError("");
+        setAttachmentBlockFeedback(false);
+        setError(null);
         setStaleForm(false);
         setStaleDraft(false);
         completedStep.current = 0;
@@ -365,7 +369,7 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
         setContent({ typeId: selected?.id ?? "", formDefinitionVersionId: selected?.versionId ?? "", title: "", justification: "", priority: "MEDIUM", fields: createFieldRecord(selected?.fields.filter((field) => field.defaultValue !== undefined).map((field) => [field.key, field.defaultValue] as const)), lineItems: [] });
         setDirty(true);
         setIssues([]);
-        setSavedMessage("");
+        setSavedMessage(false);
     }
     async function reviewUpdatedForm(): Promise<void>
     {
@@ -383,11 +387,11 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
                 lineItems: latest.supportsLineItems ? content.lineItems : [] });
             setStaleForm(false);
             setStep(2);
-            setError(t("requests.wReviewValues"));
+            setError({ key: "requests.wReviewValues" });
         }
         catch
         {
-            setError(t("requests.wLoadUpdated"));
+            setError({ key: "requests.wLoadUpdated" });
         }
         finally
         {
@@ -407,22 +411,22 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
             setWorkingRevisionId(restored.detail.workingRevision?.id ?? null);
             setWorkingAttachments([]);
             setAttachmentsLoaded(false);
-            setAttachmentsError("");
+            setAttachmentsError(null);
             setAttachmentOps(IDLE_ATTACHMENT_OPERATIONS);
-            setAttachmentBlockFeedback("");
+            setAttachmentBlockFeedback(false);
             setAttachmentsReload((value) => value + 1);
             setStaleDraft(false);
             setStaleForm(false);
             setDirty(false);
             setIssues([]);
-            setError("");
-            setSavedMessage("");
+            setError(null);
+            setSavedMessage(false);
             setStep(1);
         }
         catch (failure)
         {
             const view = presentLocalizedFailure(failure, t("requests.wReloadError"), locale);
-            setError(formatErrorWithRequestId(view.message, view.requestId, locale));
+            setError({ key: "requests.wReloadError", cause: failure });
             setUnavailable(view.terminal);
             if (view.terminal) setDirty(false);
         }
@@ -442,21 +446,21 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
             return { requestId: savedId, workingRevisionId };
         }
         setBusy(true);
-        setError("");
-        setSavedMessage("");
+        setError(null);
+        setSavedMessage(false);
         try
         {
             const detail = await session.current.Save(payload());
             const revisionId = detail.workingRevision?.id ?? null;
             if (!revisionId)
             {
-                setError(t("requests.wInitError"));
+                setError({ key: "requests.wInitError" });
                 return null;
             }
             setDirty(false);
             setSavedId(detail.id);
             setWorkingRevisionId(revisionId);
-            setSavedMessage(returned ? t("requests.wSavedReturned") : t("requests.wSaved"));
+            setSavedMessage(true);
             return { requestId: detail.id, workingRevisionId: revisionId };
         }
         catch (failure)
@@ -464,21 +468,21 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
             if (isApiFailure(failure))
             {
                 const view = presentLocalizedFailure(failure, t("requests.wUploadSaveError"), locale);
-                setError(formatErrorWithRequestId(view.message, view.requestId, locale));
+                setError({ key: "requests.wUploadSaveError", cause: failure });
                 setUnavailable(view.terminal);
                 if (view.terminal) setDirty(false);
                 setStaleDraft(["REQUEST_STALE", "INVALID_REQUEST_TRANSITION"].includes(failure.code ?? ""));
                 setSavedId(session.current.SavedId() ?? "");
                 setStaleForm(failure.code === "FORM_DEFINITION_CHANGED");
-                if (failure.details?.length) showIssues(failure.details.map((detail) => ({ ...detail, message: mapErrorDetail(detail, locale) })));
+                if (failure.details?.length) showIssues(failure.details);
             }
             else if (failure instanceof ZodError)
             {
-                showIssues(failure.issues.map((issue) => ({ field: issue.path.join("."), code: "VALIDATION_ERROR", message: issue.message })));
+                showIssues(failure.issues.map((issue) => ({ field: issue.path.join("."), code: "VALIDATION_ERROR", message: issue.message, zodIssue: issue })));
             }
             else
             {
-                setError(t("requests.wUploadSaveError"));
+                setError({ key: "requests.wUploadSaveError" });
             }
             return null;
         }
@@ -492,7 +496,18 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
     const reviewTotal = type?.supportsLineItems
         ? (reviewRowTotals.every((total): total is string => total !== null) ? sumAmounts(reviewRowTotals) : null)
         : (review.monetaryAmount ?? null);
-    const errorFor = (field: string) => issues.find((issue) => fieldInputId(issue.field) === field)?.message;
+    function issueMessage(issue: WizardIssue): string
+    {
+        if (issue.messageKey) return t(issue.messageKey);
+        if (issue.zodIssue) return formatZodIssue(issue.zodIssue, locale);
+        const field = type?.fields.find((item) => issue.field === `fields.${item.key}`);
+        return formatFieldIssue(issue, locale, field);
+    }
+    const errorFor = (field: string) =>
+    {
+        const issue = issues.find((item) => fieldInputId(item.field) === field);
+        return issue ? issueMessage(issue) : undefined;
+    };
     if (!user?.roles.includes("REQUESTER")) return <p role="alert">{t("requests.wDenied")}</p>;
     if (unavailable) return <div role="alert" className="space-y-3"><p>{error}</p><Link className="underline" to="/requests">{t("requests.myRequests")}</Link></div>;
     if (result) return <div className="mx-auto max-w-3xl space-y-6"><h1 className="flex items-center gap-2 text-2xl font-semibold"><CheckCircle2 aria-hidden="true" />{t("requests.wSubmitted")}</h1><RequestResult detail={result} definition={type} /><Link className="underline" to={`/requests/${result.id}`}>{t("requests.wOpenSaved")}</Link></div>;
@@ -510,7 +525,7 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
                     {
                         if (hasUnresolvedAttachments && index !== step)
                         {
-                            setAttachmentBlockFeedback(unresolvedAttachmentMessage(attachmentOps, locale));
+                            setAttachmentBlockFeedback(true);
                             return;
                         }
                         if (index > step && showIssues(validate(true).filter((issue) => issueStep(issue.field) < index))) return;
@@ -524,14 +539,14 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
             </nav>
             <div className="min-w-0 space-y-4">
                 {error && <div role="alert" className="rounded-md border border-destructive p-4 text-sm"><AlertCircle className="mr-2 inline h-4 w-4" aria-hidden="true" />{error}{staleDraft && <><Button type="button" disabled={busy} onClick={() => void reloadDraft()} className="ml-2 underline">{t("requests.wReload")}</Button>{savedId && <Link className="ml-2 underline" to={`/requests/${savedId}`}>{t("requests.wOpenSaved")}</Link>}</>}{staleForm && <Button type="button" disabled={busy} onClick={() => void reviewUpdatedForm()} className="ml-2 underline">{t("requests.wReviewUpdated")}</Button>}{!types.length && <Button onClick={() => setLoadVersion((value) => value + 1)} className="ml-2 underline">{t("requests.wRetryLoading")}</Button>}</div>}
-                {savedMessage && <p role="status" className="text-sm">{savedMessage} <Link className="underline" to={`/requests/${savedId}/edit`}>{t("requests.wResume")}</Link></p>}
-                {issues.length > 0 && <ul role="alert" className="space-y-1 text-sm text-destructive">{issues.map((issue) => <li key={`${issue.field}-${issue.code}`}>{issue.message}</li>)}</ul>}
+                {savedMessage && <p role="status" className="text-sm">{t(returned ? "requests.wSavedReturned" : "requests.wSaved")} <Link className="underline" to={`/requests/${savedId}/edit`}>{t("requests.wResume")}</Link></p>}
+                {issues.length > 0 && <ul role="alert" className="space-y-1 text-sm text-destructive">{issues.map((issue) => <li key={`${issue.field}-${issue.code}`}>{issueMessage(issue)}</li>)}</ul>}
                 <ManagedForm busy={busy || loading} onSubmit={(event) =>
                 {
                     event.preventDefault();
                     if (step === 3 && hasUnresolvedAttachments)
                     {
-                        setAttachmentBlockFeedback(unresolvedAttachmentMessage(attachmentOps, locale));
+                        setAttachmentBlockFeedback(true);
                         return;
                     }
                     if (showIssues(validate(isReviewStep))) return;
@@ -637,7 +652,7 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
                                     {
                                         const raw = getFieldValue(review.fields, field.key);
                                         const option = field.constraints?.options?.find((candidate) => candidate.value === raw);
-                                        const display = typeof raw === "boolean" ? (raw ? "Yes" : "No") : option ? resolveLocalizedText(option.label, locale) : String(raw ?? "—");
+                                        const display = typeof raw === "boolean" ? t(raw ? "requests.yes" : "requests.no") : option ? resolveLocalizedText(option.label, locale) : String(raw ?? "—");
                                         return <div key={field.key}><dt>{resolveLocalizedText(field.label, locale)}</dt><dd>{display}</dd></div>;
                                     })}
                                 </dl>
@@ -660,7 +675,7 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
                                         {
                                             setAttachmentsLoading(true);
                                             setAttachmentsLoaded(false);
-                                            setAttachmentsError("");
+                                            setAttachmentsError(null);
                                             setAttachmentsReload((value) => value + 1);
                                         }}>{t("requests.wRetryAttachments")}</ActionButton>
                                     </div> : workingAttachments.length === 0 ? <p className="text-sm text-muted-foreground">{t("requests.wNoAttachments")}</p> : <ul aria-label={t("requests.wReviewAttachments")} className="divide-y rounded-md border">
@@ -692,7 +707,7 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
                             </div>
                         </div>
                         {!type && <p id="save-draft-hint" className="text-right text-sm text-muted-foreground">{t("requests.wSelectTypeHint")}</p>}
-                        {((step === 3 && hasUnresolvedAttachments) || attachmentBlockFeedback) && <p id="attachment-lifecycle-hint" role="status" className="text-right text-sm text-muted-foreground">{attachmentBlockFeedback || unresolvedAttachmentMessage(attachmentOps, locale)}</p>}
+                        {((step === 3 && hasUnresolvedAttachments) || attachmentBlockFeedback) && <p id="attachment-lifecycle-hint" role="status" className="text-right text-sm text-muted-foreground">{unresolvedAttachmentMessage(attachmentOps, locale)}</p>}
                         {isReviewStep && reviewAttachmentsUnavailable && <p id="review-attachments-hint" role="status" className="text-right text-sm text-muted-foreground">{t("requests.wResolveAttachments")}</p>}
                     </div>
                 </ManagedForm>

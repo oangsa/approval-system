@@ -170,11 +170,11 @@ export interface IMessageFailure
     cause?: unknown;
 }
 
-export function formatMessageFailure(error: IMessageFailure | null | undefined, locale: Locale): string
+export function formatMessageFailure(error: IMessageFailure | null | undefined, locale: Locale, mode: "default" | "collaboration" = "default"): string
 {
     if (!error) return "";
     const fallback = translate(locale, error.key);
-    const { message, requestId, details } = presentLocalizedFailure(error.cause, fallback, locale);
+    const { message, requestId, details } = presentLocalizedFailure(error.cause, fallback, locale, mode);
     const summary = [message, ...new Set(details?.map((detail) => detail.localizedMessage).filter((detail) => detail !== message))].join(" ");
     return formatErrorWithRequestId(summary, requestId, locale);
 }

@@ -1,3 +1,4 @@
+import { validationTh } from "./validationMessages";
 import { accountTh } from "./accountMessages";
 import { notificationTh } from "./notificationMessages";
 import { incomingTh } from "./incomingMessages";
@@ -8,6 +9,7 @@ import { requestsTh } from "./requestsMessages";
 import { adminTh } from "./adminMessages";
 
 export const th = {
+    ...validationTh,
     ...accountTh,
     ...notificationTh,
     ...incomingTh,

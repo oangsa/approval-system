@@ -1,3 +1,4 @@
+import { validationEn } from "./validationMessages";
 import { accountEn } from "./accountMessages";
 import { notificationEn } from "./notificationMessages";
 import { incomingEn } from "./incomingMessages";
@@ -7,6 +8,7 @@ import { requestsEn } from "./requestsMessages";
 import { adminEn } from "./adminMessages";
 
 export const en = {
+    ...validationEn,
     ...accountEn,
     ...notificationEn,
     ...incomingEn,

@@ -136,3 +136,80 @@ test("I18N-05: switching language updates localized request-type and field label
     expect(screen.getByRole("option", { name: "Procurement Request" })).toBeInTheDocument();
     expect(screen.getByText("Request equipment or vendor purchases")).toBeVisible();
 });
+
+test.each([[500, "INTERNAL_ERROR"], [503, "SERVICE_UNAVAILABLE"]])("discovery failure %s follows language and retains support ID until retry", async (status, code) =>
+{
+    vi.stubEnv("VITE_API_BASE_URL", "http://localhost/api");
+    let calls = 0;
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) =>
+    {
+        release = resolve;
+    });
+    server.use(http.post("http://localhost/api/v1/request-types/search", async () =>
+    {
+        calls++;
+        if (calls === 1) await pending;
+        return calls === 1
+            ? HttpResponse.json({ statusCode: status, code, message: "private database failure", error: code, requestId: "3c9c1f24-6d0e-4f6a-9d2b-5a7f0c8e4b31" }, { status })
+            : HttpResponse.json([localizedType], { headers: { "X-Pagination": JSON.stringify({ currentPage: 1, pageSize: 100, totalPages: 1, totalCount: 1, hasPrevious: false, hasNext: false }) } });
+    }));
+    const user = userEvent.setup();
+    const router = createMemoryRouter([{ path: "/", Component: RequestWizard }]);
+    render(<PreferencesProvider initialTheme="light" initialLanguage="en"><LanguageControl variant="full" /><RouterProvider router={router} /></PreferencesProvider>);
+    await user.click(screen.getByRole("button", { name: "ไทย" }));
+    release();
+    expect(await screen.findByRole("alert")).toHaveTextContent("3c9c1f24-6d0e-4f6a-9d2b-5a7f0c8e4b31");
+    expect(screen.queryByText("private database failure")).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("รหัสอ้างอิง: 3c9c1f24-6d0e-4f6a-9d2b-5a7f0c8e4b31");
+    expect(calls).toBe(1);
+    await user.click(screen.getByRole("button", { name: "ลองโหลดอีกครั้ง" }));
+    expect(await screen.findByRole("option", { name: "คำขอจัดซื้อ" })).toBeInTheDocument();
+    expect(calls).toBe(2);
+});
+
+
+test("configured validation and Boolean review follow the selected language", async () =>
+{
+    vi.stubEnv("VITE_API_BASE_URL", "http://localhost/api");
+    const type: PublishedRequestType = { ...localizedType, fields: [
+        { key: "requiredText", kind: "TEXT", required: true, label: { en: "Name", th: "ชื่อรายการ" }, constraints: { minLength: 4 } },
+        { key: "first", kind: "BOOLEAN", required: false, label: { en: "First", th: "แรก" } },
+        { key: "second", kind: "BOOLEAN", required: false, label: { en: "Second", th: "ที่สอง" } },
+    ] };
+    server.use(http.post("http://localhost/api/v1/request-types/search", () => HttpResponse.json([type], { headers: { "X-Pagination": JSON.stringify({ currentPage: 1, pageSize: 100, totalPages: 1, totalCount: 1, hasPrevious: false, hasNext: false }) } })));
+    const user = userEvent.setup();
+    const router = createMemoryRouter([{ path: "/", Component: RequestWizard }]);
+    render(<PreferencesProvider initialTheme="light" initialLanguage="en"><LanguageControl variant="full" /><RouterProvider router={router} /></PreferencesProvider>);
+    await user.selectOptions(await screen.findByRole("combobox", { name: "Request type (required)" }), type.id);
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("textbox", { name: "Title (required)" }));
+    await user.paste("x".repeat(201));
+    await user.type(screen.getByRole("textbox", { name: "Justification (required)" }), "Reason");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(document.getElementById("title.error")).toHaveTextContent("200");
+    await user.click(screen.getByRole("button", { name: "ไทย" }));
+    expect(document.getElementById("title.error")).toHaveTextContent("200");
+    expect(document.getElementById("title.error")).toHaveTextContent("ไม่เกิน");
+    await user.click(screen.getByRole("button", { name: "English" }));
+    await user.clear(screen.getByRole("textbox", { name: "Title (required)" }));
+    await user.type(screen.getByRole("textbox", { name: "Title (required)" }), "Title");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(document.getElementById("fields.requiredText.error")).toHaveTextContent("Name is required");
+    await user.click(screen.getByRole("button", { name: "ไทย" }));
+    expect(document.getElementById("fields.requiredText.error")).toHaveTextContent("กรุณาระบุ ชื่อรายการ");
+    await user.type(screen.getByRole("textbox", { name: "ชื่อรายการ (จำเป็น)" }), "x");
+    await user.click(screen.getByRole("button", { name: "ถัดไป" }));
+    expect(document.getElementById("fields.requiredText.error")).toHaveTextContent("ขั้นต่ำ 4");
+    await user.type(screen.getByRole("textbox", { name: "ชื่อรายการ (จำเป็น)" }), "value");
+    await user.selectOptions(screen.getByRole("combobox", { name: "แรก" }), "true");
+    await user.selectOptions(screen.getByRole("combobox", { name: "ที่สอง" }), "false");
+    await user.click(screen.getByRole("button", { name: "ถัดไป" }));
+    await user.click(screen.getByRole("button", { name: "ถัดไป" }));
+    expect(screen.getByText("ใช่")).toBeVisible();
+    expect(screen.getByText("ไม่ใช่")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect(screen.getByText("Yes")).toBeVisible();
+    expect(screen.getByText("No")).toBeVisible();
+});

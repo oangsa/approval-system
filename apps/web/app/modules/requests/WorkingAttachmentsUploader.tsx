@@ -1,5 +1,5 @@
 import { useI18n } from "~/lib/i18n";
-import { presentLocalizedFailure, formatErrorWithRequestId } from "~/lib/i18n/errors";
+import { formatMessageFailure, type IMessageFailure } from "~/lib/i18n/errors";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { AlertCircle, CheckCircle2, Download, FileText, LoaderCircle, RefreshCw, Trash2, Upload, X } from "lucide-react";
 import { ALLOWED_ATTACHMENT_MEDIA_TYPES, MAX_ATTACHMENTS_PER_REVISION, type AttachmentDTO } from "@workflow/contracts";
@@ -89,7 +89,7 @@ interface IUploadQueueItem
     progress: number;
     status: UploadItemStatus;
     reconciling: boolean;
-    errorMessage?: string;
+    errorMessage?: IMessageFailure;
     requestId: string;
     workingRevisionId: string;
     knownIds: Set<string>;
@@ -162,7 +162,7 @@ export function WorkingAttachmentsUploader({
     const [ensuringDraft, setEnsuringDraft] = useState(false);
     const [deletingId, setDeletingId] = useState<string | null>(null);
     const [downloadingId, setDownloadingId] = useState<string | null>(null);
-    const [actionError, setActionError] = useState("");
+    const [actionError, setActionError] = useState<IMessageFailure | null>(null);
 
     const operationState = useMemo<IWorkingAttachmentOperationState>(() =>
     {
@@ -210,7 +210,7 @@ export function WorkingAttachmentsUploader({
             setEnsuringDraft(false);
             setDeletingId(null);
             setDownloadingId(null);
-            setActionError("");
+            setActionError(null);
         }
     }, [sessionKey, requestId, abortAllActive]);
 
@@ -240,7 +240,7 @@ export function WorkingAttachmentsUploader({
     {
         const controller = new AbortController();
         controllersRef.current.add(controller);
-        setQueue((current) => current.map((item) => item.localId === localId ? { ...item, status: "Unknown", reconciling: true, errorMessage: t("requests.uploadVerifying") } : item));
+        setQueue((current) => current.map((item) => item.localId === localId ? { ...item, status: "Unknown", reconciling: true, errorMessage: { key: "requests.uploadVerifying" } } : item));
         try
         {
             const result = await readAttachments(targetRequestId, { revisionId: targetRevisionId, pageNumber: 1, pageSize: 100 }, controller.signal, generation);
@@ -263,10 +263,10 @@ export function WorkingAttachmentsUploader({
                 && item.sizeBytes === sizeBytes
                 && (item.fileName === fileName || (canonicalFileName !== "" && item.fileName === canonicalFileName)));
             const errorMessage = matches.length === 1
-                ? t("requests.uploadOneMatch")
+                ? { key: "requests.uploadOneMatch" as const }
                 : matches.length > 1
-                    ? t("requests.uploadManyMatches")
-                    : t("requests.uploadNoMatch");
+                    ? { key: "requests.uploadManyMatches" as const }
+                    : { key: "requests.uploadNoMatch" as const };
             setQueue((current) => current.map((item) => item.localId === localId ? {
                 ...item,
                 status: "Unknown",
@@ -280,19 +280,18 @@ export function WorkingAttachmentsUploader({
             {
                 return;
             }
-            const view = presentLocalizedFailure(failure, t("requests.uploadVerifyError"), locale, "collaboration");
             setQueue((current) => current.map((item) => item.localId === localId ? {
                 ...item,
                 status: "Unknown",
                 reconciling: false,
-                errorMessage: `${t("requests.uploadUnknown")} — ${formatErrorWithRequestId(view.message, view.requestId, locale)}`,
+                errorMessage: { key: "requests.uploadVerifyError", cause: failure },
             } : item));
         }
         finally
         {
             controllersRef.current.delete(controller);
         }
-    }, [generation, onReconciled, onReload, t, locale]);
+    }, [generation, onReconciled, onReload]);
 
     const startFileUpload = useCallback(async (
         file: File,
@@ -370,8 +369,7 @@ export function WorkingAttachmentsUploader({
                 await reconcileUnknownUpload(localId, targetRequestId, targetRevisionId, file.name, file.size, knownIds, activeSessionKey);
                 return;
             }
-            const view = presentLocalizedFailure(failure, t("requests.uploadError"), locale, "collaboration");
-            const errorMessage = formatErrorWithRequestId(view.message, view.requestId, locale);
+            const errorMessage: IMessageFailure = { key: "requests.uploadError", cause: failure };
             setQueue((current) => current.map((item) => item.localId === localId ? {
                 ...item,
                 status: "Error",
@@ -383,7 +381,7 @@ export function WorkingAttachmentsUploader({
         {
             controllersRef.current.delete(controller);
         }
-    }, [generation, onUploaded, reconcileUnknownUpload, t, locale]);
+    }, [generation, onUploaded, reconcileUnknownUpload]);
 
     async function handleFilesSelected(event: ChangeEvent<HTMLInputElement>): Promise<void>
     {
@@ -393,7 +391,7 @@ export function WorkingAttachmentsUploader({
         {
             return;
         }
-        setActionError("");
+        setActionError(null);
 
         let targetRequestId = requestId;
         let targetRevisionId = workingRevisionId;
@@ -403,7 +401,7 @@ export function WorkingAttachmentsUploader({
         {
             if (!onEnsureDraft)
             {
-                setActionError(t("requests.uploadSaveFirst"));
+                setActionError({ key: "requests.uploadSaveFirst" });
                 return;
             }
             setEnsuringDraft(true);
@@ -416,8 +414,7 @@ export function WorkingAttachmentsUploader({
             {
                 if (sessionKeyRef.current === activeSessionKey)
                 {
-                    const view = presentLocalizedFailure(failure, t("requests.uploadSaveError"), locale, "collaboration");
-                    setActionError(formatErrorWithRequestId(view.message, view.requestId, locale));
+                    setActionError({ key: "requests.uploadSaveError", cause: failure });
                 }
                 return;
             }
@@ -452,7 +449,7 @@ export function WorkingAttachmentsUploader({
         const controller = new AbortController();
         controllersRef.current.add(controller);
         setDeletingId(attachment.id);
-        setActionError("");
+        setActionError(null);
         try
         {
             await removeWorkingAttachment(requestId, attachment.id, controller.signal, generation);
@@ -468,8 +465,7 @@ export function WorkingAttachmentsUploader({
             {
                 return;
             }
-            const view = presentLocalizedFailure(failure, t("requests.uploadDeleteError"), locale, "collaboration");
-            setActionError(formatErrorWithRequestId(view.message, view.requestId, locale));
+            setActionError({ key: "requests.uploadDeleteError", cause: failure });
         }
         finally
         {
@@ -491,7 +487,7 @@ export function WorkingAttachmentsUploader({
         const controller = new AbortController();
         controllersRef.current.add(controller);
         setDownloadingId(attachment.id);
-        setActionError("");
+        setActionError(null);
         try
         {
             await downloadRequestAttachment(attachment.id, attachment.fileName, controller.signal, generation);
@@ -502,8 +498,7 @@ export function WorkingAttachmentsUploader({
             {
                 return;
             }
-            const view = presentLocalizedFailure(failure, t("requests.uploadDownloadError"), locale, "collaboration");
-            setActionError(formatErrorWithRequestId(view.message, view.requestId, locale));
+            setActionError({ key: "requests.uploadDownloadError", cause: failure });
         }
         finally
         {
@@ -546,7 +541,7 @@ export function WorkingAttachmentsUploader({
 
         {actionError && <div role="alert" className="flex items-start gap-2 rounded-md border border-destructive/60 bg-destructive/5 p-3 text-sm text-destructive">
             <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-            <span>{actionError}</span>
+            <span>{formatMessageFailure(actionError, locale, "collaboration")}</span>
         </div>}
 
         {loadError && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/60 bg-destructive/5 p-3 text-sm text-destructive">
@@ -585,7 +580,7 @@ export function WorkingAttachmentsUploader({
                 {item.status === "Uploading" && <div role="progressbar" aria-label={t("requests.uploadProgressLabel", { name: item.fileName })} aria-valuemin={0} aria-valuemax={100} aria-valuenow={item.progress} className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
                     <div className="h-full bg-primary transition-[width] motion-reduce:transition-none" style={{ width: `${item.progress}%` }} />
                 </div>}
-                {item.errorMessage && (item.status === "Error" || item.status === "Unknown") && <p role={item.status === "Error" ? "alert" : "status"} className="text-xs text-destructive">{item.errorMessage}</p>}
+                {item.errorMessage && (item.status === "Error" || item.status === "Unknown") && <p role={item.status === "Error" ? "alert" : "status"} className="text-xs text-destructive">{item.status === "Unknown" && item.errorMessage.key === "requests.uploadVerifyError" ? `${t("requests.uploadUnknown")} — ` : ""}{formatMessageFailure(item.errorMessage, locale, "collaboration")}</p>}
             </li>)}
         </ul>}
 

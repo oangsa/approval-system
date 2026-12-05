@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import type { z } from "zod";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { AlertCircle, ArrowLeft, CheckCircle2, LoaderCircle, Plus } from "lucide-react";
 import {
@@ -17,7 +18,9 @@ import { PageHeader } from "~/components/layout/PageHeader";
 import { Input } from "~/components/ui/input";
 import { useSession } from "~/modules/auth/sessionContext";
 import { useI18n } from "~/lib/i18n";
-import { formatErrorWithRequestId, mapErrorDetail, presentLocalizedFailure } from "~/lib/i18n/errors";
+import { formatErrorWithRequestId, mapErrorDetail, presentLocalizedFailure, type IMessageFailure } from "~/lib/i18n/errors";
+import { formatZodIssue } from "~/lib/i18n/validation";
+import type { TranslationKey } from "~/lib/i18n/en";
 import { formatInstantBangkok } from "~/lib/i18n/formatters";
 import {
     branchAdminRequestTypeDraft,
@@ -68,7 +71,7 @@ export function RequestTypeEditorPage()
     const { id } = useParams();
     const isNew = !id;
     const navigate = useNavigate();
-    const routeState = useLocation().state as { statusMessage?: string } | null;
+    const routeState = useLocation().state as { statusMessage?: { key: TranslationKey; version?: number } } | null;
     const { user, generation } = useSession();
     const { t, locale } = useI18n();
     const isAdmin = !!user?.roles.includes("ADMINISTRATOR");
@@ -85,10 +88,14 @@ export function RequestTypeEditorPage()
     const terminalLoadError = loadView?.terminal ?? false;
 
     const [busy, setBusy] = useState(false);
-    const [error, setError] = useState("");
+    const [error, setError] = useState<IMessageFailure | null>(null);
     const [staleConflict, setStaleConflict] = useState(false);
-    const [issues, setIssues] = useState<IFieldIssue[]>([]);
-    const [statusMessage, setStatusMessage] = useState(routeState?.statusMessage ?? "");
+    const [issues, setIssues] = useState<Array<IFieldIssue & { zodIssue?: z.core.$ZodIssue }>>([]);
+    const localizedIssues = useMemo(() => issues.map((issue) => ({
+        ...issue,
+        message: issue.zodIssue ? formatZodIssue(issue.zodIssue, locale) : mapErrorDetail({ code: locale === "en" ? "" : issue.code, message: issue.message }, locale),
+    })), [issues, locale]);
+    const [statusMessage, setStatusMessage] = useState<{ key: TranslationKey; version?: number } | null>(routeState?.statusMessage ?? null);
     const [confirmPublish, setConfirmPublish] = useState(false);
     const [confirmToggle, setConfirmToggle] = useState(false);
     const [inspectedVersion, setInspectedVersion] = useState<PublishedRequestType | null>(null);
@@ -121,7 +128,7 @@ export function RequestTypeEditorPage()
             }
             setDirty(false);
             setStaleConflict(false);
-            setError("");
+            setError(null);
             setIssues([]);
         }).catch((failure: unknown) =>
         {
@@ -163,9 +170,9 @@ export function RequestTypeEditorPage()
     const markDraftDirty = useCallback(() =>
     {
         setDirty(true);
-        setStatusMessage("");
+        setStatusMessage(null);
         setIssues((current) => current.length ? [] : current);
-        setError("");
+        setError(null);
     }, []);
 
     const handleFieldChange = useCallback((index: number, nextField: RequestField) =>
@@ -237,19 +244,13 @@ export function RequestTypeEditorPage()
         markDraftDirty();
     }
 
-    function applyActionFailure(failure: unknown, fallback: string): void
+    function applyActionFailure(failure: unknown, key: TranslationKey): void
     {
+        setError({ key, cause: failure });
         if (isApiFailure(failure))
         {
-            const view = presentLocalizedFailure(failure, fallback, locale);
-            const message = locale === "en" ? mapErrorDetail({ code: "", message: failure.message }, locale) : view.message;
-            setError(formatErrorWithRequestId(message, view.requestId, locale));
-            if (view.details?.length) setIssues(view.details.map((issue) => ({ ...issue, message: locale === "en" ? mapErrorDetail({ code: "", message: issue.message }, locale) : issue.localizedMessage })));
+            if (failure.details?.length) setIssues(failure.details);
             if (failure.status === 409) setStaleConflict(true);
-        }
-        else
-        {
-            setError(fallback);
         }
     }
 
@@ -257,9 +258,9 @@ export function RequestTypeEditorPage()
     {
         if (!hasDraft || busy) return;
         setBusy(true);
-        setError("");
+        setError(null);
         setIssues([]);
-        setStatusMessage("");
+        setStatusMessage(null);
         setStaleConflict(false);
         try
         {
@@ -268,15 +269,15 @@ export function RequestTypeEditorPage()
                 const parsed = createRequestTypeSchema.safeParse({ code, ...draft });
                 if (!parsed.success)
                 {
-                    setIssues(parsed.error.issues.map((issue) => ({ field: formatIssuePath(issue.path), code: "VALIDATION_ERROR", message: mapErrorDetail({ code: "VALIDATION_ERROR", message: issue.message }, locale) })));
-                    setError(t("admin.fixValidation"));
+                    setIssues(parsed.error.issues.map((issue) => ({ field: formatIssuePath(issue.path), code: "VALIDATION_ERROR", message: issue.message, zodIssue: issue })));
+                    setError({ key: "admin.fixValidation" });
                     return;
                 }
                 const created = await createAdminRequestType(parsed.data, attempts.current, generation);
                 attempts.current.Clear();
                 setDirty(false);
-                setStatusMessage(t("admin.draftCreated"));
-                void navigate(`/admin/request-types/${created.id}`, { replace: true, state: { statusMessage: t("admin.draftCreated") } });
+                setStatusMessage({ key: "admin.draftCreated" });
+                void navigate(`/admin/request-types/${created.id}`, { replace: true, state: { statusMessage: { key: "admin.draftCreated" } } });
                 return;
             }
 
@@ -290,8 +291,8 @@ export function RequestTypeEditorPage()
             });
             if (!parsed.success)
             {
-                setIssues(parsed.error.issues.map((issue) => ({ field: formatIssuePath(issue.path), code: "VALIDATION_ERROR", message: mapErrorDetail({ code: "VALIDATION_ERROR", message: issue.message }, locale) })));
-                setError(t("admin.fixValidation"));
+                setIssues(parsed.error.issues.map((issue) => ({ field: formatIssuePath(issue.path), code: "VALIDATION_ERROR", message: issue.message, zodIssue: issue })));
+                setError({ key: "admin.fixValidation" });
                 return;
             }
             const saved = await patchAdminRequestTypeDraft(detail!.id, parsed.data, attempts.current, generation);
@@ -309,11 +310,11 @@ export function RequestTypeEditorPage()
                 },
             } : current);
             setDirty(false);
-            setStatusMessage(t("admin.draftSaved"));
+            setStatusMessage({ key: "admin.draftSaved" });
         }
         catch (failure: unknown)
         {
-            applyActionFailure(failure, t("admin.saveDraftFailed"));
+            applyActionFailure(failure, "admin.saveDraftFailed");
         }
         finally
         {
@@ -325,9 +326,9 @@ export function RequestTypeEditorPage()
     {
         if (!detail || hasDraft || busy) return;
         setBusy(true);
-        setError("");
+        setError(null);
         setIssues([]);
-        setStatusMessage("");
+        setStatusMessage(null);
         setStaleConflict(false);
         try
         {
@@ -343,11 +344,11 @@ export function RequestTypeEditorPage()
             setDraft(branchedDraft);
             setDetail((current) => current ? { ...current, version: branched.version, updatedAt: branched.updatedAt, draft: branchedDraft } : current);
             setDirty(false);
-            setStatusMessage(t("admin.draftBranched"));
+            setStatusMessage({ key: "admin.draftBranched" });
         }
         catch (failure: unknown)
         {
-            applyActionFailure(failure, t("admin.branchFailed"));
+            applyActionFailure(failure, "admin.branchFailed");
         }
         finally
         {
@@ -359,22 +360,22 @@ export function RequestTypeEditorPage()
     {
         if (!detail || !hasDraft || busy) return;
         setBusy(true);
-        setError("");
+        setError(null);
         setIssues([]);
-        setStatusMessage("");
+        setStatusMessage(null);
         setStaleConflict(false);
         try
         {
             const published = await publishAdminRequestType(detail.id, { expectedVersion: detail.version }, attempts.current, generation);
             attempts.current.Clear();
             setConfirmPublish(false);
-            setStatusMessage(t("admin.publishedNumber", { version: published.versionNumber }));
+            setStatusMessage({ key: "admin.publishedNumber", version: published.versionNumber });
             setLoadAttempt((value) => value + 1);
         }
         catch (failure: unknown)
         {
             setConfirmPublish(false);
-            applyActionFailure(failure, t("admin.publishFailed"));
+            applyActionFailure(failure, "admin.publishFailed");
         }
         finally
         {
@@ -386,15 +387,15 @@ export function RequestTypeEditorPage()
     {
         if (!detail || busy) return;
         setBusy(true);
-        setError("");
-        setStatusMessage("");
+        setError(null);
+        setStatusMessage(null);
         setStaleConflict(false);
         try
         {
             const updated = await setAdminRequestTypeEnabled(detail.id, !detail.isEnabled, { expectedVersion: detail.version }, attempts.current, generation);
             attempts.current.Clear();
             setConfirmToggle(false);
-            setStatusMessage(updated.isEnabled ? t("admin.typeEnabled") : t("admin.typeDisabled"));
+            setStatusMessage({ key: updated.isEnabled ? "admin.typeEnabled" : "admin.typeDisabled" });
             setDetail((current) => current ? {
                 ...current,
                 isEnabled: updated.isEnabled,
@@ -406,7 +407,7 @@ export function RequestTypeEditorPage()
         catch (failure: unknown)
         {
             setConfirmToggle(false);
-            applyActionFailure(failure, t("admin.updateStatusFailed"));
+            applyActionFailure(failure, "admin.updateStatusFailed");
         }
         finally
         {
@@ -423,11 +424,16 @@ export function RequestTypeEditorPage()
         }
         catch (failure: unknown)
         {
-            applyActionFailure(failure, t("admin.loadVersionFailed"));
+            applyActionFailure(failure, "admin.loadVersionFailed");
         }
     }
 
-    const issueFor = (field: string) => issues.find((issue) => issue.field === field)?.message;
+    const issueFor = (field: string) =>
+    {
+        return localizedIssues.find((item) => item.field === field)?.message;
+    };
+    const errorView = error ? presentLocalizedFailure(error.cause, t(error.key), locale) : null;
+    const errorMessage = errorView ? formatErrorWithRequestId(isApiFailure(error?.cause) && locale === "en" ? mapErrorDetail({ code: "", message: error.cause.message }, locale) : errorView.message, errorView.requestId, locale) : "";
     const nextVersionNumber = (detail?.publishedVersion?.versionNumber ?? 0) + 1;
 
     return <div className="mx-auto max-w-7xl space-y-6">
@@ -449,15 +455,15 @@ export function RequestTypeEditorPage()
         {hasDraft && !isNew && dirty && <p className="text-xs text-muted-foreground">{t("admin.saveBeforePublish")}</p>}
 
         {error && <div role="alert" className="space-y-2 rounded-lg border border-destructive bg-destructive/5 p-4 text-sm">
-            <p className="font-medium text-destructive"><AlertCircle aria-hidden="true" className="mr-2 inline size-4" />{error}</p>
+            <p className="font-medium text-destructive"><AlertCircle aria-hidden="true" className="mr-2 inline size-4" />{errorMessage}</p>
             {issues.length > 0 && <ul className="list-disc space-y-1 pl-5 text-xs text-destructive">
-                {issues.map((issue, index) => <li key={`${issue.field}-${index}`}>{issue.field}: {issue.message}</li>)}
+                {localizedIssues.map((issue, index) => <li key={`${issue.field}-${index}`}>{issue.field}: {issue.message}</li>)}
             </ul>}
             {staleConflict && !isNew && <ActionButton type="button" size="small" onClick={() => setLoadAttempt((value) => value + 1)}>{t("admin.reloadLatest")}</ActionButton>}
         </div>}
 
         {statusMessage && <p role="status" className="flex items-center gap-2 rounded-lg border bg-card p-3 text-sm font-medium">
-            <CheckCircle2 aria-hidden="true" className="size-4 text-primary" />{statusMessage}
+            <CheckCircle2 aria-hidden="true" className="size-4 text-primary" />{t(statusMessage.key, statusMessage.version === undefined ? undefined : { version: statusMessage.version })}
         </p>}
 
         <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
@@ -563,7 +569,7 @@ export function RequestTypeEditorPage()
                                 totalFields={draft.fields.length}
                                 otherFields={draft.fields.filter((_, otherIndex) => otherIndex !== index)}
                                 disabled={!isEditable}
-                                issues={issues}
+                                issues={localizedIssues}
                                 onFieldChange={handleFieldChange}
                                 onMoveField={handleMoveField}
                                 onRemoveField={handleRemoveField}

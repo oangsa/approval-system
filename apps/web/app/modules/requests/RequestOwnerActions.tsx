@@ -1,5 +1,5 @@
 import { useI18n } from "~/lib/i18n";
-import { presentLocalizedFailure } from "~/lib/i18n/errors";
+import { formatMessageFailure, presentLocalizedFailure, type IMessageFailure } from "~/lib/i18n/errors";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import type { RequestDetail, RequestSummary } from "@workflow/contracts";
@@ -24,7 +24,10 @@ export function RequestOwnerActions({ detail, onChanged, onUnavailable, onFocusF
     const [open, setOpen] = useState(false);
     const [reason, setReason] = useState("");
     const [busy, setBusy] = useState(false);
-    const [error, setError] = useState("");
+    const [errorState, setError] = useState<IMessageFailure | { status: RequestDetail["status"] } | null>(null);
+    const error = errorState && "status" in errorState
+        ? t("requests.serverStatus", { status: requestStatusLabel(errorState.status, locale), message: errorState.status === "PENDING" ? t("requests.reviewWithdraw") : t("requests.cannotWithdraw") })
+        : formatMessageFailure(errorState, locale);
     const [conflict, setConflict] = useState(false);
     const [latest, setLatest] = useState<RequestDetail | null>(null);
     const [baseVersion, setBaseVersion] = useState(detail.version);
@@ -34,7 +37,7 @@ export function RequestOwnerActions({ detail, onChanged, onUnavailable, onFocusF
         if (!open)
         {
             setLatest(null);
-            setError("");
+            setError(null);
             setConflict(false);
             setReason("");
         }
@@ -75,7 +78,7 @@ export function RequestOwnerActions({ detail, onChanged, onUnavailable, onFocusF
     {
         if (busy || conflict || !canWithdraw) return;
         setBusy(true);
-        setError("");
+        setError(null);
         try
         {
             const result = await attempt.current.Submit(detail.id, { expectedVersion: current.version, ...(reason ? { reason } : {}) }, generation);
@@ -85,8 +88,7 @@ export function RequestOwnerActions({ detail, onChanged, onUnavailable, onFocusF
         }
         catch (failure)
         {
-            const view = presentLocalizedFailure(failure, t("requests.withdrawError"), locale);
-            setError(view.requestId ? `${view.message} ${t("requests.requestId", { id: view.requestId })}` : view.message);
+            setError({ key: "requests.withdrawError", cause: failure });
             setConflict(isApiFailure(failure) && failure.status === 409);
             if (isApiFailure(failure) && [401, 403, 404].includes(failure.status ?? 0)) onUnavailable?.();
         }
@@ -104,12 +106,12 @@ export function RequestOwnerActions({ detail, onChanged, onUnavailable, onFocusF
             const result = await readRequestState(detail.id, generation);
             setLatest(result);
             setConflict(false);
-            setError(t("requests.serverStatus", { status: requestStatusLabel(result.status, locale), message: result.status === "PENDING" ? t("requests.reviewWithdraw") : t("requests.cannotWithdraw") }));
+            setError({ status: result.status });
         }
         catch (failure)
         {
             const view = presentLocalizedFailure(failure, t("requests.reloadRequestError"), locale);
-            setError(view.requestId ? `${view.message} ${t("requests.requestId", { id: view.requestId })}` : view.message);
+            setError({ key: "requests.reloadRequestError", cause: failure });
             if (view.terminal) onUnavailable?.();
         }
         finally
