@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import type { DelegationCandidate } from "@workflow/contracts";
 import { ApiFailure } from "../../app/api/errors";
 import { reviewerManagementApi } from "../../app/api/reviewerManagement";
+import { PreferencesProvider, usePreferences } from "../../app/modules/preferences/preferencesContext";
 import { DelegationsPage } from "../../app/modules/delegations/DelegationsPage";
 
 const session = vi.hoisted(() => ({ generation: 1, user: { id: "10000000-0000-4000-8000-000000000001", roles: ["REVIEWER"] } }));
@@ -95,14 +96,27 @@ test("account changes discard the pending creation and ignore its late completio
     expect(calls[1]![2]).toBe(2);
 });
 
+function LanguageSwitch()
+{
+    const { language, setLanguage } = usePreferences();
+    return <button type="button" onClick={() => setLanguage(language === "en" ? "th" : "en")}>Switch language</button>;
+}
+
 test("definite validation rejection permits corrected intentional submission with a fresh key", async () =>
 {
-    vi.mocked(reviewerManagementApi.create).mockRejectedValueOnce(new ApiFailure({ kind: "http", status: 422, code: "VALIDATION_ERROR", message: "Check delegation times" })).mockResolvedValueOnce({} as never);
-    render(<MemoryRouter><DelegationsPage /></MemoryRouter>);
+    vi.mocked(reviewerManagementApi.create).mockRejectedValueOnce(new ApiFailure({ kind: "http", status: 422, code: "VALIDATION_ERROR", message: "Check delegation times", requestId: "delegation-support", details: [{ field: "endsAt", code: "REQUIRED", message: "Enter an end time" }] })).mockResolvedValueOnce({} as never);
+    render(<PreferencesProvider initialLanguage="en" detectClientLanguage={false}><LanguageSwitch /><MemoryRouter><DelegationsPage /></MemoryRouter></PreferencesProvider>);
     fireEvent.click(screen.getByRole("button", { name: "Create delegation" }));
     fill();
     submit();
-    await screen.findByText("Check delegation times");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Request ID: delegation-support");
+    fireEvent.click(screen.getByRole("button", { name: "Switch language" }));
+    expect(alert).toHaveTextContent("รหัสอ้างอิง: delegation-support");
+    expect(alert).toHaveTextContent("จำเป็นต้องกรอกข้อมูลในช่องนี้");
+    expect(screen.getByLabelText("สิ้นสุดเมื่อ (กรุงเทพฯ)")).toHaveValue("2099-12-02T09:30");
+    expect(within(screen.getByRole("dialog")).getByRole("button", { name: "สร้างการมอบหมาย" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Switch language" }));
     expect(screen.getByLabelText("Ends at (Bangkok)")).toBeEnabled();
     fireEvent.change(screen.getByLabelText("Ends at (Bangkok)"), { target: { value: "2099-12-03T09:30" } });
     submit();

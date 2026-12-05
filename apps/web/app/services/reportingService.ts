@@ -1,6 +1,12 @@
 import { reportSearchSchema, type ReportSearch } from "@workflow/contracts";
-import { reportingApi } from "~/api/reporting";
+import { reportingApi, type IExportReportPdfOptions } from "~/api/reporting";
+
 export function searchReports(query: ReportSearch, signal?: AbortSignal, generation?: number)
 {
     return reportingApi.search(reportSearchSchema.parse(query), signal, generation);
+}
+
+export function exportReportPdf(query: ReportSearch, options?: IExportReportPdfOptions): Promise<void>
+{
+    return reportingApi.exportPdf(reportSearchSchema.parse(query), options);
 }

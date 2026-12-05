@@ -271,7 +271,8 @@ test.each([
     await user.click(screen.getByRole("button", { name: "Post comment" }));
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent(expectedText);
+    expect(alert).toHaveTextContent(status === 422 ? "Check the highlighted fields and try again." : expectedText);
+    expect(alert).toHaveTextContent("req-err-1");
     expect(textarea).toHaveValue("Unsent message preserved");
     expect(screen.queryByText("Unsent message preserved", { selector: "p" })).not.toBeInTheDocument();
 });

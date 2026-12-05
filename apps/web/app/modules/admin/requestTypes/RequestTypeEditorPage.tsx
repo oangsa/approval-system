@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { AlertCircle, ArrowLeft, CheckCircle2, LoaderCircle, Plus } from "lucide-react";
 import {
     createRequestTypeSchema,
+    resolveLocalizedText,
     patchRequestTypeDraftSchema,
     type AdminRequestTypeDetail,
     type IFieldIssue,
@@ -15,7 +16,9 @@ import { ActionButton } from "~/components/actions/ActionButton";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { Input } from "~/components/ui/input";
 import { useSession } from "~/modules/auth/sessionContext";
-import { presentFailure } from "~/modules/requests/requestPresentation";
+import { useI18n } from "~/lib/i18n";
+import { formatErrorWithRequestId, mapErrorDetail, presentLocalizedFailure } from "~/lib/i18n/errors";
+import { formatInstantBangkok } from "~/lib/i18n/formatters";
 import {
     branchAdminRequestTypeDraft,
     createAdminRequestType,
@@ -67,6 +70,7 @@ export function RequestTypeEditorPage()
     const navigate = useNavigate();
     const routeState = useLocation().state as { statusMessage?: string } | null;
     const { user, generation } = useSession();
+    const { t, locale } = useI18n();
     const isAdmin = !!user?.roles.includes("ADMINISTRATOR");
 
     const [detail, setDetail] = useState<AdminRequestTypeDetail | null>(null);
@@ -75,8 +79,10 @@ export function RequestTypeEditorPage()
     const [dirty, setDirty] = useState(false);
     const [loading, setLoading] = useState(!isNew);
     const [loadAttempt, setLoadAttempt] = useState(0);
-    const [loadError, setLoadError] = useState("");
-    const [terminalLoadError, setTerminalLoadError] = useState(false);
+    const [loadFailure, setLoadFailure] = useState<{ value: unknown } | null>(null);
+    const loadView = loadFailure ? presentLocalizedFailure(loadFailure.value, t("admin.loadTypeFailed"), locale) : null;
+    const loadError = loadView ? formatErrorWithRequestId(loadView.message, loadView.requestId, locale) : "";
+    const terminalLoadError = loadView?.terminal ?? false;
 
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
@@ -96,7 +102,7 @@ export function RequestTypeEditorPage()
         if (!isAdmin || !id) return;
         const controller = new AbortController();
         setLoading(true);
-        setLoadError("");
+        setLoadFailure(null);
         readAdminRequestType(id, controller.signal, generation).then((loaded) =>
         {
             if (controller.signal.aborted) return;
@@ -120,9 +126,7 @@ export function RequestTypeEditorPage()
         }).catch((failure: unknown) =>
         {
             if (controller.signal.aborted) return;
-            const view = presentFailure(failure, "Could not load request type.");
-            setLoadError(view.requestId ? `${view.message} Request ID: ${view.requestId}` : view.message);
-            setTerminalLoadError(view.terminal);
+            setLoadFailure({ value: failure });
         }).finally(() =>
         {
             if (!controller.signal.aborted) setLoading(false);
@@ -200,8 +204,8 @@ export function RequestTypeEditorPage()
     {
         return <div className="mx-auto max-w-5xl space-y-6">
             <div role="alert" className="space-y-3 rounded-lg border bg-card p-6">
-                <p>Administrator access is required to configure request types.</p>
-                <Link className="inline-block rounded-md bg-primary px-4 py-2 text-primary-foreground" to="/dashboard">Go to Dashboard</Link>
+                <p>{t("admin.adminConfigureRequired")}</p>
+                <Link className="inline-block rounded-md bg-primary px-4 py-2 text-primary-foreground" to="/dashboard">{t("admin.goDashboard")}</Link>
             </div>
         </div>;
     }
@@ -209,7 +213,7 @@ export function RequestTypeEditorPage()
     if (loading)
     {
         return <div role="status" className="flex min-h-40 items-center justify-center gap-3 text-sm text-muted-foreground">
-            <LoaderCircle aria-hidden="true" className="size-5 text-primary motion-safe:animate-spin" />Loading request type…
+            <LoaderCircle aria-hidden="true" className="size-5 text-primary motion-safe:animate-spin" />{t("admin.loadingTypes")}
         </div>;
     }
 
@@ -218,8 +222,8 @@ export function RequestTypeEditorPage()
         return <div className="mx-auto max-w-5xl space-y-4">
             <div role="alert" className="space-y-3 rounded-lg border bg-card p-6">
                 <p>{loadError}</p>
-                {!terminalLoadError && <ActionButton type="button" onClick={() => setLoadAttempt((value) => value + 1)}>Retry</ActionButton>}
-                <Link className="block underline" to="/admin/request-types">Back to Request Types</Link>
+                {!terminalLoadError && <ActionButton type="button" onClick={() => setLoadAttempt((value) => value + 1)}>{t("admin.retry")}</ActionButton>}
+                <Link className="block underline" to="/admin/request-types">{t("admin.backTypes")}</Link>
             </div>
         </div>;
     }
@@ -237,9 +241,10 @@ export function RequestTypeEditorPage()
     {
         if (isApiFailure(failure))
         {
-            const view = presentFailure(failure, fallback);
-            setError(view.requestId ? `${view.message} Request ID: ${view.requestId}` : view.message);
-            if (failure.details?.length) setIssues(failure.details);
+            const view = presentLocalizedFailure(failure, fallback, locale);
+            const message = locale === "en" ? mapErrorDetail({ code: "", message: failure.message }, locale) : view.message;
+            setError(formatErrorWithRequestId(message, view.requestId, locale));
+            if (view.details?.length) setIssues(view.details.map((issue) => ({ ...issue, message: locale === "en" ? mapErrorDetail({ code: "", message: issue.message }, locale) : issue.localizedMessage })));
             if (failure.status === 409) setStaleConflict(true);
         }
         else
@@ -263,15 +268,15 @@ export function RequestTypeEditorPage()
                 const parsed = createRequestTypeSchema.safeParse({ code, ...draft });
                 if (!parsed.success)
                 {
-                    setIssues(parsed.error.issues.map((issue) => ({ field: formatIssuePath(issue.path), code: "VALIDATION_ERROR", message: issue.message })));
-                    setError("Fix the highlighted validation errors before saving.");
+                    setIssues(parsed.error.issues.map((issue) => ({ field: formatIssuePath(issue.path), code: "VALIDATION_ERROR", message: mapErrorDetail({ code: "VALIDATION_ERROR", message: issue.message }, locale) })));
+                    setError(t("admin.fixValidation"));
                     return;
                 }
                 const created = await createAdminRequestType(parsed.data, attempts.current, generation);
                 attempts.current.Clear();
                 setDirty(false);
-                setStatusMessage("Draft created.");
-                void navigate(`/admin/request-types/${created.id}`, { replace: true, state: { statusMessage: "Draft created." } });
+                setStatusMessage(t("admin.draftCreated"));
+                void navigate(`/admin/request-types/${created.id}`, { replace: true, state: { statusMessage: t("admin.draftCreated") } });
                 return;
             }
 
@@ -285,8 +290,8 @@ export function RequestTypeEditorPage()
             });
             if (!parsed.success)
             {
-                setIssues(parsed.error.issues.map((issue) => ({ field: formatIssuePath(issue.path), code: "VALIDATION_ERROR", message: issue.message })));
-                setError("Fix the highlighted validation errors before saving.");
+                setIssues(parsed.error.issues.map((issue) => ({ field: formatIssuePath(issue.path), code: "VALIDATION_ERROR", message: mapErrorDetail({ code: "VALIDATION_ERROR", message: issue.message }, locale) })));
+                setError(t("admin.fixValidation"));
                 return;
             }
             const saved = await patchAdminRequestTypeDraft(detail!.id, parsed.data, attempts.current, generation);
@@ -304,11 +309,11 @@ export function RequestTypeEditorPage()
                 },
             } : current);
             setDirty(false);
-            setStatusMessage("Draft saved.");
+            setStatusMessage(t("admin.draftSaved"));
         }
         catch (failure: unknown)
         {
-            applyActionFailure(failure, "Could not save draft. Your edits are preserved.");
+            applyActionFailure(failure, t("admin.saveDraftFailed"));
         }
         finally
         {
@@ -338,11 +343,11 @@ export function RequestTypeEditorPage()
             setDraft(branchedDraft);
             setDetail((current) => current ? { ...current, version: branched.version, updatedAt: branched.updatedAt, draft: branchedDraft } : current);
             setDirty(false);
-            setStatusMessage("New draft branched from published version.");
+            setStatusMessage(t("admin.draftBranched"));
         }
         catch (failure: unknown)
         {
-            applyActionFailure(failure, "Could not branch a new draft.");
+            applyActionFailure(failure, t("admin.branchFailed"));
         }
         finally
         {
@@ -363,13 +368,13 @@ export function RequestTypeEditorPage()
             const published = await publishAdminRequestType(detail.id, { expectedVersion: detail.version }, attempts.current, generation);
             attempts.current.Clear();
             setConfirmPublish(false);
-            setStatusMessage(`Published immutable version ${published.versionNumber}.`);
+            setStatusMessage(t("admin.publishedNumber", { version: published.versionNumber }));
             setLoadAttempt((value) => value + 1);
         }
         catch (failure: unknown)
         {
             setConfirmPublish(false);
-            applyActionFailure(failure, "Could not publish request type. Your draft is preserved.");
+            applyActionFailure(failure, t("admin.publishFailed"));
         }
         finally
         {
@@ -389,7 +394,7 @@ export function RequestTypeEditorPage()
             const updated = await setAdminRequestTypeEnabled(detail.id, !detail.isEnabled, { expectedVersion: detail.version }, attempts.current, generation);
             attempts.current.Clear();
             setConfirmToggle(false);
-            setStatusMessage(updated.isEnabled ? "Request type enabled." : "Request type disabled.");
+            setStatusMessage(updated.isEnabled ? t("admin.typeEnabled") : t("admin.typeDisabled"));
             setDetail((current) => current ? {
                 ...current,
                 isEnabled: updated.isEnabled,
@@ -401,7 +406,7 @@ export function RequestTypeEditorPage()
         catch (failure: unknown)
         {
             setConfirmToggle(false);
-            applyActionFailure(failure, "Could not update enabled status.");
+            applyActionFailure(failure, t("admin.updateStatusFailed"));
         }
         finally
         {
@@ -418,7 +423,7 @@ export function RequestTypeEditorPage()
         }
         catch (failure: unknown)
         {
-            applyActionFailure(failure, "Could not load published version.");
+            applyActionFailure(failure, t("admin.loadVersionFailed"));
         }
     }
 
@@ -427,28 +432,28 @@ export function RequestTypeEditorPage()
 
     return <div className="mx-auto max-w-7xl space-y-6">
         <Link to="/admin/request-types" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary hover:underline">
-            <ArrowLeft aria-hidden="true" className="size-4" />Request Types
+            <ArrowLeft aria-hidden="true" className="size-4" />{t("admin.requestTypes")}
         </Link>
 
         <PageHeader
-            title={isNew ? "New request type" : `${detail?.code ?? code} configuration`}
-            description={detail ? `Optimistic version ${detail.version} · ${detail.isEnabled ? "Enabled" : "Disabled"}${detail.publishedVersion ? ` · Published v${detail.publishedVersion.versionNumber}` : " · Unpublished"}${detail.draft ? " · Active draft" : ""}` : "Create an editable request type draft, preview conditions, then publish an immutable version."}
+            title={isNew ? t("admin.newRequestType") : t("admin.configurationTitle", { code: detail?.code ?? code })}
+            description={detail ? t("admin.editorState", { version: detail.version, state: detail.isEnabled ? t("admin.enabled") : t("admin.disabled"), published: detail.publishedVersion ? t("admin.publishedV", { version: detail.publishedVersion.versionNumber }) : t("admin.unpublished"), draft: detail.draft ? ` · ${t("admin.activeDraft")}` : "" }) : t("admin.editorDescription")}
             actions={<div className="flex flex-wrap items-center gap-2">
-                {!isNew && detail && <ActionButton type="button" disabled={busy} onClick={() => setConfirmToggle(true)}>{detail.isEnabled ? "Disable" : "Enable"}</ActionButton>}
-                {!isNew && !hasDraft && <ActionButton type="button" variant="primary" disabled={busy} onClick={() => void handleBranchDraft()}>Create new draft</ActionButton>}
-                {hasDraft && <ActionButton type="button" variant="primary" disabled={busy} onClick={() => void handleSaveDraft()}>{busy ? "Saving…" : "Save draft"}</ActionButton>}
-                {!isNew && hasDraft && <ActionButton type="button" disabled={busy || dirty} onClick={() => setConfirmPublish(true)}>Publish version</ActionButton>}
+                {!isNew && detail && <ActionButton type="button" disabled={busy} onClick={() => setConfirmToggle(true)}>{detail.isEnabled ? t("admin.disable") : t("admin.enable")}</ActionButton>}
+                {!isNew && !hasDraft && <ActionButton type="button" variant="primary" disabled={busy} onClick={() => void handleBranchDraft()}>{t("admin.createDraft")}</ActionButton>}
+                {hasDraft && <ActionButton type="button" variant="primary" disabled={busy} onClick={() => void handleSaveDraft()}>{busy ? t("admin.saving") : t("admin.saveDraft")}</ActionButton>}
+                {!isNew && hasDraft && <ActionButton type="button" disabled={busy || dirty} onClick={() => setConfirmPublish(true)}>{t("admin.publishVersion")}</ActionButton>}
             </div>}
         />
 
-        {hasDraft && !isNew && dirty && <p className="text-xs text-muted-foreground">Save draft changes before publishing.</p>}
+        {hasDraft && !isNew && dirty && <p className="text-xs text-muted-foreground">{t("admin.saveBeforePublish")}</p>}
 
         {error && <div role="alert" className="space-y-2 rounded-lg border border-destructive bg-destructive/5 p-4 text-sm">
             <p className="font-medium text-destructive"><AlertCircle aria-hidden="true" className="mr-2 inline size-4" />{error}</p>
             {issues.length > 0 && <ul className="list-disc space-y-1 pl-5 text-xs text-destructive">
                 {issues.map((issue, index) => <li key={`${issue.field}-${index}`}>{issue.field}: {issue.message}</li>)}
             </ul>}
-            {staleConflict && !isNew && <ActionButton type="button" size="small" onClick={() => setLoadAttempt((value) => value + 1)}>Reload latest</ActionButton>}
+            {staleConflict && !isNew && <ActionButton type="button" size="small" onClick={() => setLoadAttempt((value) => value + 1)}>{t("admin.reloadLatest")}</ActionButton>}
         </div>}
 
         {statusMessage && <p role="status" className="flex items-center gap-2 rounded-lg border bg-card p-3 text-sm font-medium">
@@ -457,11 +462,11 @@ export function RequestTypeEditorPage()
 
         <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
             <div className="space-y-6">
-                <section aria-label="Type metadata" className="space-y-4 rounded-xl border bg-card p-5">
-                    <h2 className="text-lg font-semibold">Metadata and monetary behavior</h2>
+                <section aria-label={t("admin.typeMetadata")} className="space-y-4 rounded-xl border bg-card p-5">
+                    <h2 className="text-lg font-semibold">{t("admin.metadataMonetary")}</h2>
                     <div className="grid gap-4 sm:grid-cols-2">
                         <div className="grid gap-1.5">
-                            <label htmlFor="type-code" className="text-sm font-medium">Type code (required)</label>
+                            <label htmlFor="type-code" className="text-sm font-medium">{t("admin.typeCodeRequired")}</label>
                             <Input id="type-code" disabled={!isNew || busy} value={code} aria-invalid={!!issueFor("code")} onChange={(event) =>
                             {
                                 setCode(event.target.value);
@@ -470,12 +475,12 @@ export function RequestTypeEditorPage()
                             {issueFor("code") && <p className="text-xs text-destructive">{issueFor("code")}</p>}
                         </div>
                         <div className="grid gap-1.5">
-                            <label htmlFor="type-name-en" className="text-sm font-medium">English name (required)</label>
+                            <label htmlFor="type-name-en" className="text-sm font-medium">{t("admin.englishNameRequired")}</label>
                             <Input id="type-name-en" disabled={!isEditable} value={draft.name.en} aria-invalid={!!issueFor("name.en")} onChange={(event) => updateDraft({ name: { ...draft.name, en: event.target.value } })} />
                             {issueFor("name.en") && <p className="text-xs text-destructive">{issueFor("name.en")}</p>}
                         </div>
                         <div className="grid gap-1.5">
-                            <label htmlFor="type-name-th" className="text-sm font-medium">Thai name (optional)</label>
+                            <label htmlFor="type-name-th" className="text-sm font-medium">{t("admin.thaiNameOptional")}</label>
                             <Input id="type-name-th" disabled={!isEditable} value={draft.name.th ?? ""} onChange={(event) =>
                             {
                                 const th = event.target.value;
@@ -483,7 +488,7 @@ export function RequestTypeEditorPage()
                             }} />
                         </div>
                         <div className="grid gap-1.5">
-                            <label htmlFor="type-desc-en" className="text-sm font-medium">English description (optional)</label>
+                            <label htmlFor="type-desc-en" className="text-sm font-medium">{t("admin.englishDescriptionOptional")}</label>
                             <Input id="type-desc-en" disabled={!isEditable} value={draft.description?.en ?? ""} onChange={(event) =>
                             {
                                 const en = event.target.value;
@@ -492,11 +497,11 @@ export function RequestTypeEditorPage()
                             }} />
                         </div>
                         <div className="grid gap-1.5">
-                            <label htmlFor="type-desc-th" className="text-sm font-medium">Thai description (optional)</label>
+                            <label htmlFor="type-desc-th" className="text-sm font-medium">{t("admin.thaiDescriptionOptional")}</label>
                             <Input
                                 id="type-desc-th"
                                 disabled={!isEditable || !draft.description?.en.trim()}
-                                placeholder={!draft.description?.en.trim() ? "Add English description first" : undefined}
+                                placeholder={!draft.description?.en.trim() ? t("admin.englishDescriptionFirst") : undefined}
                                 value={draft.description?.th ?? ""}
                                 onChange={(event) =>
                                 {
@@ -520,7 +525,7 @@ export function RequestTypeEditorPage()
                                     updateDraft({ monetary, supportsLineItems: monetary ? draft.supportsLineItems : false });
                                 }}
                             />
-                            Monetary request
+                            {t("admin.monetaryRequest")}
                         </label>
                         <label className="inline-flex items-center gap-2 text-sm font-medium">
                             <input
@@ -530,26 +535,26 @@ export function RequestTypeEditorPage()
                                 checked={draft.supportsLineItems}
                                 onChange={(event) => updateDraft({ supportsLineItems: event.target.checked })}
                             />
-                            Enable line items
+                            {t("admin.enableLineItems")}
                         </label>
                     </div>
                 </section>
 
-                <section aria-label="Configured fields" className="space-y-4">
+                <section aria-label={t("admin.configuredFields")} className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                            <h2 className="text-lg font-semibold">Fields ({draft.fields.length})</h2>
-                            <p className="text-xs text-muted-foreground">Order fields with Up/Down controls and define bounded visibility or requiredness rules.</p>
+                            <h2 className="text-lg font-semibold">{t("admin.fieldCount", { count: draft.fields.length })}</h2>
+                            <p className="text-xs text-muted-foreground">{t("admin.orderFields")}</p>
                         </div>
                         <ActionButton
                             type="button"
                             disabled={!isEditable || draft.fields.length >= 50}
                             onClick={() => updateDraft({ fields: [...draft.fields, emptyField(draft.fields.length)] })}
                         >
-                            <Plus aria-hidden="true" className="size-4" />Add field
+                            <Plus aria-hidden="true" className="size-4" />{t("admin.addField")}
                         </ActionButton>
                     </div>
-                    {draft.fields.length === 0 ? <p className="rounded-xl border border-dashed bg-card p-6 text-sm text-muted-foreground">No fields configured yet.</p> : <div className="space-y-4">
+                    {draft.fields.length === 0 ? <p className="rounded-xl border border-dashed bg-card p-6 text-sm text-muted-foreground">{t("admin.noFields")}</p> : <div className="space-y-4">
                         {draft.fields.map((field, index) => (
                             <FieldEditorCard
                                 key={index}
@@ -567,17 +572,17 @@ export function RequestTypeEditorPage()
                     </div>}
                 </section>
 
-                {!isNew && detail && detail.versions.length > 0 && <section aria-label="Published versions" className="space-y-3 rounded-xl border bg-card p-5">
-                    <h2 className="text-lg font-semibold">Immutable published versions</h2>
+                {!isNew && detail && detail.versions.length > 0 && <section aria-label={t("admin.publishedVersions")} className="space-y-3 rounded-xl border bg-card p-5">
+                    <h2 className="text-lg font-semibold">{t("admin.immutableVersions")}</h2>
                     <ul className="divide-y">
                         {detail.versions.map((version) => <li key={version.versionId} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
-                            <span>Version {version.versionNumber}{detail.publishedVersion?.versionId === version.versionId ? " (active)" : ""} · <time dateTime={version.publishedAt}>{new Date(version.publishedAt).toLocaleString(undefined, { timeZone: "Asia/Bangkok" })}</time></span>
-                            <ActionButton type="button" size="small" onClick={() => void inspectVersion(version.versionId)}>Inspect v{version.versionNumber}</ActionButton>
+                            <span>{t("admin.version")} {version.versionNumber}{detail.publishedVersion?.versionId === version.versionId ? ` ${t("admin.versionActive")}` : ""} · <time dateTime={version.publishedAt}>{formatInstantBangkok(version.publishedAt, locale)}</time></span>
+                            <ActionButton type="button" size="small" onClick={() => void inspectVersion(version.versionId)}>{t("admin.inspectVersion", { version: version.versionNumber })}</ActionButton>
                         </li>)}
                     </ul>
                     {inspectedVersion && <div className="rounded-lg border bg-muted/30 p-3 text-xs">
-                        <p className="font-medium">Version {inspectedVersion.versionNumber} snapshot ({inspectedVersion.fields.length} fields)</p>
-                        <p className="text-muted-foreground">Name: {inspectedVersion.name.en} · Monetary: {inspectedVersion.monetary ? "Yes" : "No"} · Line items: {inspectedVersion.supportsLineItems ? "Yes" : "No"}</p>
+                        <p className="font-medium">{t("admin.versionSnapshot", { version: inspectedVersion.versionNumber, count: inspectedVersion.fields.length })}</p>
+                        <p className="text-muted-foreground">{t("admin.name")}: {resolveLocalizedText(inspectedVersion.name, locale)} · {t("admin.monetary")}: {inspectedVersion.monetary ? t("admin.yes") : t("admin.no")} · {t("admin.lineItems")}: {inspectedVersion.supportsLineItems ? t("admin.yes") : t("admin.no")}</p>
                     </div>}
                 </section>}
             </div>
@@ -590,11 +595,11 @@ export function RequestTypeEditorPage()
             event.preventDefault();
             if (!busy) setConfirmPublish(false);
         }} className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md space-y-4 rounded-xl border bg-background p-6 text-foreground backdrop:bg-black/50">
-            <h2 id="publish-type-title" className="text-lg font-semibold">Publish immutable version {nextVersionNumber}?</h2>
-            <p className="text-sm text-muted-foreground">Published versions cannot be modified later. New requests will use version {nextVersionNumber}; submitted and returned requests keep their pinned version.</p>
+            <h2 id="publish-type-title" className="text-lg font-semibold">{t("admin.publishQuestion", { version: nextVersionNumber })}</h2>
+            <p className="text-sm text-muted-foreground">{t("admin.publishExplanation", { version: nextVersionNumber })}</p>
             <div className="flex justify-end gap-2">
-                <ActionButton type="button" variant="outline" disabled={busy} onClick={() => setConfirmPublish(false)}>Cancel</ActionButton>
-                <ActionButton type="button" variant="primary" disabled={busy} onClick={() => void handlePublish()}>{busy ? "Publishing…" : "Confirm publish"}</ActionButton>
+                <ActionButton type="button" variant="outline" disabled={busy} onClick={() => setConfirmPublish(false)}>{t("admin.cancel")}</ActionButton>
+                <ActionButton type="button" variant="primary" disabled={busy} onClick={() => void handlePublish()}>{busy ? t("admin.publishing") : t("admin.confirmPublish")}</ActionButton>
             </div>
         </dialog>}
 
@@ -603,11 +608,11 @@ export function RequestTypeEditorPage()
             event.preventDefault();
             if (!busy) setConfirmToggle(false);
         }} className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md space-y-4 rounded-xl border bg-background p-6 text-foreground backdrop:bg-black/50">
-            <h2 id="toggle-detail-title" className="text-lg font-semibold">{detail.isEnabled ? "Disable request type?" : "Enable request type?"}</h2>
-            <p className="text-sm text-muted-foreground">{detail.isEnabled ? "Requesters will not be able to create or submit new requests of this type. Existing returned requests remain editable on their pinned version." : "Requesters will be able to select this type when enabled and published."}</p>
+            <h2 id="toggle-detail-title" className="text-lg font-semibold">{detail.isEnabled ? t("admin.disableTypeQuestion") : t("admin.enableTypeQuestion")}</h2>
+            <p className="text-sm text-muted-foreground">{detail.isEnabled ? t("admin.disableDetail") : t("admin.enableDetail")}</p>
             <div className="flex justify-end gap-2">
-                <ActionButton type="button" variant="outline" disabled={busy} onClick={() => setConfirmToggle(false)}>Cancel</ActionButton>
-                <ActionButton type="button" variant="primary" disabled={busy} onClick={() => void handleToggleEnabled()}>{busy ? "Updating…" : detail.isEnabled ? "Confirm disable" : "Confirm enable"}</ActionButton>
+                <ActionButton type="button" variant="outline" disabled={busy} onClick={() => setConfirmToggle(false)}>{t("admin.cancel")}</ActionButton>
+                <ActionButton type="button" variant="primary" disabled={busy} onClick={() => void handleToggleEnabled()}>{busy ? t("admin.updating") : detail.isEnabled ? t("admin.confirmDisable") : t("admin.confirmEnable")}</ActionButton>
             </div>
         </dialog>}
     </div>;

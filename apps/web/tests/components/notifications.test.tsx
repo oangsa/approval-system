@@ -1,8 +1,10 @@
+import { PreferencesProvider, usePreferences } from "../../app/modules/preferences/preferencesContext";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, Link, MemoryRouter, Outlet, Route, RouterProvider, Routes, useLocation, useNavigate } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { z } from "zod";
 import { paginationSchema, type AdminApprovalTaskSummary, type Notification, type UserSummary } from "@workflow/contracts";
+import { ApiFailure } from "../../app/api/errors";
 import { notificationsApi } from "../../app/api/notifications";
 import * as configurationService from "../../app/services/configurationService";
 import { reviewerManagementApi } from "../../app/api/reviewerManagement";
@@ -245,14 +247,20 @@ test("withdrawal in the inbox remains readable and markable without a request li
     await waitFor(() => expect(markRead).toHaveBeenCalledWith(withdrawal.id, expect.anything()));
 });
 
+function LanguageSwitch()
+{
+    const { language, setLanguage } = usePreferences();
+    return <button type="button" onClick={() => setLanguage(language === "en" ? "th" : "en")}>Switch language</button>;
+}
+
 test("distinct empty and error retry states on NotificationsPage", async () =>
 {
     let shouldFail = true;
-    vi.spyOn(notificationsApi, "search").mockImplementation(async () =>
+    const search = vi.spyOn(notificationsApi, "search").mockImplementation(async () =>
     {
         if (shouldFail)
         {
-            throw new Error("Temporary failure");
+            throw new ApiFailure({ kind: "http", status: 503, code: "SERVICE_UNAVAILABLE", message: "Temporary failure", requestId: "notifications-support" });
         }
         return {
             items: [],
@@ -261,19 +269,27 @@ test("distinct empty and error retry states on NotificationsPage", async () =>
     });
 
     render(
-        <MemoryRouter initialEntries={["/notifications?filter=unread"]}>
-            <NotificationProvider>
-                <NotificationsPage navigationPending={false} />
-            </NotificationProvider>
-        </MemoryRouter>,
+        <PreferencesProvider initialLanguage="en" detectClientLanguage={false}>
+            <LanguageSwitch />
+            <MemoryRouter initialEntries={["/notifications?filter=unread"]}>
+                <NotificationProvider>
+                    <NotificationsPage navigationPending={false} />
+                </NotificationProvider>
+            </MemoryRouter>
+        </PreferencesProvider>,
     );
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Could not load notifications.");
+    expect(alert).toHaveTextContent("The service is temporarily unavailable. Try again. Request ID: notifications-support");
+    const requests = search.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Switch language" }));
+    expect(alert).toHaveTextContent("บริการไม่พร้อมใช้งานชั่วคราว");
+    expect(alert).toHaveTextContent("รหัสอ้างอิง: notifications-support");
+    expect(search).toHaveBeenCalledTimes(requests);
 
     shouldFail = false;
-    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
-    expect(await screen.findByText("You have no unread notifications.")).toBeVisible();
+    fireEvent.click(within(alert).getByRole("button", { name: "ลองอีกครั้ง" }));
+    expect(await screen.findByText("ไม่มีการแจ้งเตือนที่ยังไม่อ่าน")).toBeVisible();
 });
 
 test("UI-15 EscalationsPage supports TASK_ESCALATED destination, hides overdue on WAITING slots, and handles 409 stale conflict", async () =>
@@ -323,14 +339,17 @@ test("UI-15 EscalationsPage supports TASK_ESCALATED destination, hides overdue o
     });
 
     render(
-        <MemoryRouter initialEntries={["/notifications"]}>
-            <NotificationProvider>
-                <Routes>
-                    <Route path="/notifications" element={<NotificationsPage navigationPending={false} />} />
-                    <Route path="/admin/escalations" element={<EscalationsPage navigationPending={false} />} />
-                </Routes>
-            </NotificationProvider>
-        </MemoryRouter>,
+        <PreferencesProvider initialLanguage="en" detectClientLanguage={false}>
+            <LanguageSwitch />
+            <MemoryRouter initialEntries={["/notifications"]}>
+                <NotificationProvider>
+                    <Routes>
+                        <Route path="/notifications" element={<NotificationsPage navigationPending={false} />} />
+                        <Route path="/admin/escalations" element={<EscalationsPage navigationPending={false} />} />
+                    </Routes>
+                </NotificationProvider>
+            </MemoryRouter>
+        </PreferencesProvider>,
     );
 
     const link = await screen.findByRole("link", { name: "Open escalations" });
@@ -347,6 +366,7 @@ test("UI-15 EscalationsPage supports TASK_ESCALATED destination, hides overdue o
     const desktopRows = screen.getAllByRole("row");
     const waitingRow = desktopRows.find((row) => within(row).queryByText("REQ-2026-009"));
     expect(waitingRow).toBeDefined();
+    expect(within(waitingRow!).getByText(/Waiting/)).toBeVisible();
     expect(within(waitingRow!).getByText("—")).toBeVisible();
     expect(within(waitingRow!).queryByText("Overdue")).not.toBeInTheDocument();
 
@@ -365,13 +385,24 @@ test("UI-15 EscalationsPage supports TASK_ESCALATED destination, hides overdue o
     const actionableRow = desktopRows.find((row) => within(row).queryByText("REQ-2026-002"));
     expect(actionableRow).toBeDefined();
     expect(within(actionableRow!).getByText(/1 Dec 2026.*09:30.*Bangkok/)).toBeVisible();
+    expect(within(actionableRow!).getByText(/Actionable/)).toBeVisible();
     expect(within(actionableRow!).getByText("Overdue")).toBeVisible();
     fireEvent.click(within(actionableRow!).getByRole("button", { name: "Reassign reviewer" }));
     let dialog = screen.getByRole("dialog", { name: "Reassign reviewer" });
+    expect(within(dialog).getByText(/1 Dec 2026.*09:30.*\(Bangkok\)/)).toBeVisible();
     fireEvent.click(within(dialog).getByRole("button", { name: "Choose reviewer" }));
     fireEvent.click((await screen.findAllByRole("button", { name: "Select Replacement Reviewer" }))[0]!);
     expect(within(dialog).getByRole("button", { name: "Confirm reassignment" })).toBeDisabled();
     fireEvent.change(within(dialog).getByLabelText("Reason (required)"), { target: { value: "Workload" } });
+    const requestsBeforeSwitch = adminSearch.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Switch language" }));
+    expect(screen.getByLabelText("เรียงลำดับ")).toHaveValue("dueAt asc");
+    expect(screen.getByRole("option", { name: "อัปเดตล่าสุดก่อน" })).toHaveValue("updatedAt desc");
+    expect(within(dialog).getByLabelText("เหตุผล (จำเป็น)")).toHaveValue("Workload");
+    expect(within(dialog).getByText(/09:30.*\(กรุงเทพฯ\)/)).toBeVisible();
+    expect(dialog).toHaveTextContent("Replacement Reviewer");
+    expect(adminSearch).toHaveBeenCalledTimes(requestsBeforeSwitch);
+    fireEvent.click(screen.getByRole("button", { name: "Switch language" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Confirm reassignment" }));
     expect(await within(dialog).findByRole("alert")).toBeVisible();
     expect(within(dialog).getByRole("button", { name: "Confirm reassignment" })).toBeDisabled();
@@ -428,10 +459,10 @@ test.each([["en", "Notifications", "You have no notifications yet."], ["th", "�
         try
         {
             vi.spyOn(notificationsApi, "search").mockResolvedValue({ items: [], pagination: makePagination(0) });
-            const view = render(<MemoryRouter><div className="dark"><NotificationProvider><NotificationsPage navigationPending={false} /></NotificationProvider></div></MemoryRouter>);
+            const view = render(<PreferencesProvider initialLanguage={language as "en" | "th"} detectClientLanguage={false}><MemoryRouter><div className="dark"><NotificationProvider><NotificationsPage navigationPending={false} /></NotificationProvider></div></MemoryRouter></PreferencesProvider>);
             expect(await screen.findByRole("heading", { name: title })).toBeVisible();
             expect(await screen.findByText(empty)).toBeVisible();
-            view.rerender(<MemoryRouter><div className="light"><NotificationProvider><NotificationsPage navigationPending={false} /></NotificationProvider></div></MemoryRouter>);
+            view.rerender(<PreferencesProvider initialLanguage={language as "en" | "th"} detectClientLanguage={false}><MemoryRouter><div className="light"><NotificationProvider><NotificationsPage navigationPending={false} /></NotificationProvider></div></MemoryRouter></PreferencesProvider>);
             expect(screen.getByRole("heading", { name: title })).toBeVisible();
         }
         finally

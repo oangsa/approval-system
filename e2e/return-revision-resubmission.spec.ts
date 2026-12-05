@@ -193,7 +193,7 @@ test("returned wizard retains its form while resubmission uses current policy an
             else await route.fulfill({ response });
         });
         await owner.getByRole("button", { name: "Confirm resubmission" }).click();
-        await expect(owner.getByRole("alert")).toContainText("Network request failed");
+        await expect(owner.getByRole("alert")).toContainText("The request could not be completed. Your inputs are preserved.");
         await owner.getByRole("button", { name: "Resubmit request" }).click();
         const replay = owner.waitForResponse((response) => response.url().endsWith("/resubmit") && response.request().method() === "POST");
         await owner.getByRole("button", { name: "Confirm resubmission" }).click();

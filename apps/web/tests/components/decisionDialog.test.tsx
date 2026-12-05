@@ -1,3 +1,4 @@
+import { PreferencesProvider } from "../../app/modules/preferences/preferencesContext";
 import { useState } from "react";
 import userEvent from "@testing-library/user-event";
 import { fireEvent, render, screen } from "@testing-library/react";
@@ -135,4 +136,12 @@ test.each(["APPROVE", "REJECT"] as const)("%s restores focus and blocks pending 
     expect(screen.getByRole("dialog")).toBeVisible();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
     expect(confirm).not.toHaveBeenCalled();
+});
+
+test("Thai rejection dialog explains the reason requirement", () =>
+{
+    render(<PreferencesProvider initialLanguage="th" detectClientLanguage={false}><DecisionDialog decision="REJECT" requestLabel="REQ-1" stageNumber={1} reason="short" pending={false} error="" onReason={vi.fn()} onCancel={vi.fn()} onConfirm={vi.fn()} /></PreferencesProvider>);
+    expect(screen.getByRole("dialog", { name: "ปฏิเสธคำขอหรือไม่" })).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent("เหตุผลในการปฏิเสธต้องมีอย่างน้อย 10 อักขระหลังตัดช่องว่างหัวท้าย");
+    expect(screen.getByRole("button", { name: "ยืนยันการปฏิเสธ" })).toBeDisabled();
 });

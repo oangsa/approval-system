@@ -38,6 +38,6 @@ test.each([500, 503])("server decision error %i shows a safe copyable support ID
     render(<DecisionActions task={task} requestLabel="REQ-1" reason="" onReason={vi.fn()} onReload={vi.fn()} onAccepted={vi.fn()} onUnavailable={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirm approval" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Request ID: support-id");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Support ID: support-id");
     expect(screen.queryByText("private database failure")).not.toBeInTheDocument();
 });

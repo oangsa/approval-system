@@ -223,7 +223,7 @@ test("E2E-03 and E2E-08 admin configures conditional line-item type, previews, p
 
         await page.getByRole("button", { name: "Submit request", exact: true }).click();
         await page.getByRole("button", { name: "Confirm submission", exact: true }).click();
-        await expect(page.getByRole("alert")).toContainText("The form changed. Review the updated definition");
+        await expect(page.getByRole("alert")).toContainText("The form definition was updated. Review the updated form before submitting.");
         await page.getByRole("button", { name: "Review updated form", exact: true }).click();
         await expect(page.getByRole("heading", { name: "Request Details" })).toBeVisible();
 

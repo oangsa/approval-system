@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router";
 import type { SessionStatus } from "../../app/modules/auth/sessionContext";
@@ -23,7 +23,9 @@ test("public landing explains the workflow with working sign-in and overview des
     expect(screen.getByRole("figure")).toHaveAccessibleName("A request, from start to finish Illustrative example");
     expect(screen.getByRole("list", { name: "Example request progress" })).toBeVisible();
     expect(screen.queryByText(/Lab 5 release/)).not.toBeInTheDocument();
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("main")).queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Theme" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Language" })).toBeVisible();
 });
 
 test("an authenticated client session goes straight to its dashboard", async () =>
@@ -38,4 +40,9 @@ test("public metadata describes the product instead of the release milestone", (
 {
     expect(meta()).toContainEqual({ title: "Workflow and Approval System" });
     expect(meta()).toContainEqual(expect.objectContaining({ name: "description", content: expect.stringContaining("approval workspace") }));
+});
+
+test("public metadata uses the SSR language without reading private cookies", () =>
+{
+    expect(meta({ matches: [{ id: "root", pathname: "/", params: {}, data: { preferences: { language: "th", theme: "dark" } }, loaderData: { preferences: { language: "th", theme: "dark" } }, meta: [], handle: undefined }] })).toContainEqual({ title: "ระบบเวิร์กโฟลว์และการอนุมัติ" });
 });

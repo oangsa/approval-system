@@ -1,3 +1,4 @@
+import { createTranslator, type Locale, type TranslationKey } from "~/lib/i18n";
 import { z } from "zod";
 import { prioritySchema, requestSearchSchema, requestStatusSchema, type RequestSearchQuery } from "@workflow/contracts";
 
@@ -106,4 +107,28 @@ export function buildRequestQuery(params: URLSearchParams): { query: RequestSear
         orderBy: params.get("sort") ?? "updatedAt desc",
     });
     return parsed.success ? { query: parsed.data } : { error: "Some search criteria are invalid. Adjust filters or clear them to continue." };
+}
+
+export function localizeRequestFilterFailure(failure: IRequestFilterFailure, locale: Locale): string
+{
+    const t = createTranslator(locale);
+    const exact: Record<string, TranslationKey> = {
+        "Choose a valid status.": "requests.filterStatusInvalid",
+        "Choose a valid status condition.": "requests.filterStatusConditionInvalid",
+        "Choose a valid request type.": "requests.filterTypeInvalid",
+        "Choose a valid priority.": "requests.filterPriorityInvalid",
+        "Choose a valid submission filter.": "requests.filterSubmissionInvalid",
+        "Not submitted cannot be combined with a submitted date range.": "requests.filterSubmissionConflict",
+        "Choose 10, 20, 50 or 100 rows per page.": "requests.filterPageSizeInvalid",
+        "Some search criteria are invalid. Adjust filters or clear them to continue.": "requests.filterInvalid",
+    };
+    const key = exact[failure.error];
+    if (key) return t(key);
+    const field = failure.fields?.[0] ?? "";
+    const label = field.startsWith("created") ? t("requests.created") : field.startsWith("updated") ? t("requests.updated") : field.startsWith("submitted") ? t("requests.submitted") : field.startsWith("number") ? t("requests.number") : t("requests.title");
+    if (failure.error.includes("enter valid calendar dates")) return t("requests.filterDateInvalid", { label });
+    if (failure.error.includes("date range: start")) return t("requests.filterDateOrder", { label });
+    if (failure.error.includes("choose a valid condition")) return t("requests.filterConditionInvalid", { label });
+    if (failure.error.includes("characters or fewer")) return t("requests.filterLength", { label, max: field === "number" ? 100 : 200 });
+    return failure.error;
 }

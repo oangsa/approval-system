@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { reportAggregateRowSchema, reportSearchSchema } from "../src";
+import { errorResponseSchema, localizedTextSchema, reportAggregateRowSchema, reportSearchSchema } from "../src";
 
 const id = "11111111-1111-4111-8111-111111111111";
 test("report search defaults and validates its filter boundary", () =>
@@ -50,4 +50,57 @@ test.each([
     const reversed = reportSearchSchema.safeParse({ search: [{ ...search[0], value: upper }, { ...search[1], value: lower }] });
     expect(reversed.success).toBe(false);
     if (!reversed.success) expect(reversed.error.issues).toContainEqual(expect.objectContaining({ path: ["search"], message: "Created date range is reversed" }));
+});
+
+test("CT-01 validates PDF export and JSON search query parity, error envelopes, and localized text", () =>
+{
+    for (const dimension of ["STATUS", "TYPE", "DEPARTMENT", "OUTCOME"] as const)
+    {
+        for (const orderBy of ["key asc", "key desc", "label asc", "label desc", "count asc", "count desc"] as const)
+        {
+            const parsed = reportSearchSchema.parse({
+                dimension,
+                pageNumber: 10000,
+                pageSize: 100,
+                search: Array.from({ length: 20 }, () => ({ name: "departmentId" as const, condition: "ISNOTNULL" as const })),
+                searchTerm: { name: "label", value: "ฝ่ายจัดซื้อ" },
+                orderBy,
+            });
+            expect(parsed.dimension).toBe(dimension);
+            expect(parsed.orderBy).toBe(orderBy);
+            expect(parsed.pageSize).toBe(100);
+            expect(parsed.search).toHaveLength(20);
+        }
+    }
+
+    for (const invalid of [
+        { role: "ADMINISTRATOR" },
+        { userId: id },
+        { sql: "SELECT * FROM requests" },
+        { template: "custom.html" },
+        { pageSize: 101 },
+        { pageSize: 0 },
+        { pageNumber: 10001 },
+        { search: Array.from({ length: 21 }, () => ({ name: "status", condition: "EQUAL", value: "PENDING" })) },
+    ])
+    {
+        expect(reportSearchSchema.safeParse(invalid).success).toBe(false);
+    }
+
+    const errorEnvelope = {
+        statusCode: 422,
+        code: "VALIDATION_ERROR",
+        message: "Validation failed",
+        error: "Unprocessable Entity",
+        requestId: id,
+        details: [{ field: "pageSize", code: "VALIDATION_ERROR", message: "Too big" }],
+    };
+    expect(errorResponseSchema.parse(errorEnvelope)).toEqual(errorEnvelope);
+    expect(errorResponseSchema.safeParse({ ...errorEnvelope, requestId: "not-a-uuid" }).success).toBe(false);
+    expect(errorResponseSchema.safeParse({ ...errorEnvelope, stack: "leak" }).success).toBe(false);
+
+    expect(localizedTextSchema.parse({ en: "Procurement", th: " จัดซื้อ " })).toEqual({ en: "Procurement", th: "จัดซื้อ" });
+    expect(localizedTextSchema.parse({ en: "Fallback only" })).toEqual({ en: "Fallback only" });
+    expect(localizedTextSchema.safeParse({ en: "   " }).success).toBe(false);
+    expect(localizedTextSchema.safeParse({ en: "Valid", extra: "bad" }).success).toBe(false);
 });

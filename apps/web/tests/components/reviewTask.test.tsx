@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { expect, test, vi } from "vitest";
 import { ApiFailure } from "../../app/api/errors";
+import { PreferencesProvider } from "../../app/modules/preferences/preferencesContext";
 import { ReviewTaskPage } from "../../app/modules/reviews/ReviewTaskPage";
 import { readApprovalTaskResult } from "../../app/services/approvalTaskService";
 import type { ApprovalTask, PublishedRequestType, RequestDetail } from "@workflow/contracts";
@@ -132,4 +133,13 @@ test("blocked stage completion reloads the unchanged actionable task and permits
     expect(readApprovalTaskResult).toHaveBeenCalledTimes(2);
     fireEvent.click(screen.getByRole("button", { name: "Reject" }));
     expect(screen.getByRole("button", { name: "Confirm approval" })).toBeVisible();
+});
+
+
+test("Thai review task falls back to English configured type name", async () =>
+{
+    vi.mocked(readApprovalTaskResult).mockResolvedValueOnce(taskFixture());
+    render(<PreferencesProvider initialLanguage="th" detectClientLanguage={false}><MemoryRouter initialEntries={["/reviews/task"]}><Routes><Route path="/reviews/:taskId" element={<ReviewTaskPage />} /></Routes></MemoryRouter></PreferencesProvider>);
+    expect(await screen.findByText("Operations")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "ตรวจสอบงาน" })).toBeVisible();
 });

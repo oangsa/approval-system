@@ -1,3 +1,4 @@
+import { useI18n } from "~/lib/i18n";
 import { approverSlotLabel } from "~/modules/requests/requestPresentation";
 import { DecisionActions } from "./DecisionActions";
 import { AuditTimeline } from "~/modules/requests/AuditTimeline";
@@ -10,6 +11,7 @@ import { readApprovalTaskResult } from "~/services/approvalTaskService";
 import { formatInstant } from "~/modules/reviews/formatDue";
 import { isApiFailure } from "~/api/errors";
 import { Button } from "~/components/ui/button";
+import { StatusBadge } from "~/components/status/StatusBadge";
 import { ApprovalProgress } from "~/modules/requests/ApprovalProgress";
 
 type TaskResult = Awaited<ReturnType<typeof readApprovalTaskResult>>;
@@ -17,6 +19,7 @@ interface IState { key: string; result: TaskResult | null; error: string; reques
 
 export function ReviewTaskPage()
 {
+    const { t, locale } = useI18n();
     const { taskId } = useParams();
     const { status, user, generation } = useSession();
     const [reasonState, setReasonState] = useState({ scope: "", value: "" });
@@ -40,33 +43,33 @@ export function ReviewTaskPage()
             {
                 const serverError = isApiFailure(failure) && failure.kind === "http" && [500, 503].includes(failure.status ?? 0);
                 const retryable = isApiFailure(failure) && (failure.kind === "network" || serverError);
-                setState({ key, result: null, error: retryable ? "Could not load this task. Please try again." : "This task is unavailable.", requestId: serverError ? failure.requestId : undefined, retryable });
+                setState({ key, result: null, error: retryable ? t("reviews.CouldNotLoadThisTaskPleaseTryAgain") : t("reviews.ThisTaskIsUnavailable"), requestId: serverError ? failure.requestId : undefined, retryable });
             }
         });
         return () => controller.abort();
-    }, [eligible, taskId, generation, key]);
+    }, [eligible, taskId, generation, key, t]);
     const current = eligible && state?.key === key ? state : null;
     const result = current?.result;
     const slots = result?.detail?.currentApprovers.filter((slot) => slot.stageNumber === result.detail?.currentStageNumber) ?? [];
     const validStage = result && result.detail?.currentStageNumber === result.task.stageNumber && slots.some((slot) => slot.slotId === result.task.slotId && slot.status === "ACTIONABLE");
     const savedReason = reasonState.scope === scope ? reasonState.value : "";
     return <div className="mx-auto max-w-3xl space-y-6">
-        <h1 className="text-2xl font-semibold">Review task</h1>
-        {!eligible && status !== "loading" && status !== "idle" ? <p role="alert">This task is unavailable.</p> : result && !result.task.canCurrentUserDecide ? <><section aria-label="Handled task" className="space-y-3 rounded-lg border bg-card p-6"><h2 className="text-xl font-semibold">Read-only handled task</h2><p>Stage {result.task.stageNumber} · {approverSlotLabel(result.task.status)}</p><p>Only your handled decision is available here. Current request contents are not included.</p></section>{result.revision && <RevisionViewer revision={result.revision} cycleId={result.task.cycleId} />}<AuditTimeline requestId={result.task.requestId} /></> : result && !validStage ? <div role="alert" className="space-y-3"><p>This task is unavailable.</p><Button onClick={() => setAttempt((value) => value + 1)}>Reload task</Button></div> : current?.error ? <div role="alert" className="space-y-3"><p>{current.error}</p>{current.requestId && <p className="select-text">Request ID: {current.requestId}</p>}{current.retryable && <Button onClick={() => setAttempt((value) => value + 1)}>Retry</Button>}</div> : result?.detail ? <>
-            {acceptedScope !== scope && <section aria-label="Task summary" className="space-y-4 rounded-lg border bg-card p-6">
-                <h2 className="text-xl font-semibold">Task summary</h2>
+        <h1 className="text-2xl font-semibold">{t("reviews.ReviewTask")}</h1>
+        {!eligible && status !== "loading" && status !== "idle" ? <p role="alert">{t("reviews.ThisTaskIsUnavailable")}</p> : result && !result.task.canCurrentUserDecide ? <><section aria-label={t("reviews.HandledTask")} className="space-y-3 rounded-lg border bg-card p-6"><h2 className="text-xl font-semibold">{t("reviews.ReadOnlyHandledTask")}</h2><p>{t("reviews.Stage")} {result.task.stageNumber} · {approverSlotLabel(result.task.status, locale)}</p><p>{t("reviews.OnlyYourHandledDecisionIsAvailableHereCurrentRequestContentsAreNotIncluded")}</p></section>{result.revision && <RevisionViewer revision={result.revision} cycleId={result.task.cycleId} />}<AuditTimeline requestId={result.task.requestId} /></> : result && !validStage ? <div role="alert" className="space-y-3"><p>{t("reviews.ThisTaskIsUnavailable")}</p><Button onClick={() => setAttempt((value) => value + 1)}>{t("reviews.ReloadTask")}</Button></div> : current?.error ? <div role="alert" className="space-y-3"><p>{current.error}</p>{current.requestId && <p className="select-text">{t("reviews.RequestId")}: {current.requestId}</p>}{current.retryable && <Button onClick={() => setAttempt((value) => value + 1)}>{t("reviews.Retry")}</Button>}</div> : result?.detail ? <>
+            {acceptedScope !== scope && <section aria-label={t("reviews.TaskSummary")} className="space-y-4 rounded-lg border bg-card p-6">
+                <h2 className="text-xl font-semibold">{t("reviews.TaskSummary")}</h2>
                 <dl className="grid gap-4 sm:grid-cols-2">
-                    <div><dt className="text-sm text-muted-foreground">Status</dt><dd>{result.task.status === "ACTIONABLE" ? "Actionable" : result.task.status}</dd></div>
-                    <div><dt className="text-sm text-muted-foreground">Stage</dt><dd>{result.task.stageNumber}</dd></div>
-                    <div><dt className="text-sm text-muted-foreground">Assigned reviewer</dt><dd>{result.task.assignedReviewer.displayName}</dd></div>
-                    <div><dt className="text-sm text-muted-foreground">Due</dt><dd>{result.task.dueAt ? <time dateTime={result.task.dueAt}>{formatInstant(result.task.dueAt)}</time> : "No due date"}</dd></div>
-                    <div><dt className="text-sm text-muted-foreground">Task version</dt><dd>{result.task.version}</dd></div>
+                    <div><dt className="text-sm text-muted-foreground">{t("reviews.Status")}</dt><dd><StatusBadge status={result.task.status} /></dd></div>
+                    <div><dt className="text-sm text-muted-foreground">{t("reviews.Stage")}</dt><dd>{result.task.stageNumber}</dd></div>
+                    <div><dt className="text-sm text-muted-foreground">{t("reviews.AssignedReviewer")}</dt><dd>{result.task.assignedReviewer.displayName}</dd></div>
+                    <div><dt className="text-sm text-muted-foreground">{t("reviews.Due")}</dt><dd>{result.task.dueAt ? <time dateTime={result.task.dueAt}>{formatInstant(result.task.dueAt, locale)}</time> : t("reviews.NoDueDate")}</dd></div>
+                    <div><dt className="text-sm text-muted-foreground">{t("reviews.TaskVersion")}</dt><dd>{result.task.version}</dd></div>
                 </dl>
                 <ApprovalProgress approvers={result.detail.currentApprovers} currentStageNumber={result.detail.currentStageNumber} />
             </section>}
-            <DecisionActions key={`${generation}:${taskId}:${result.task.version}`} task={result.task} requestLabel={result.detail.requestNumber ?? result.detail.title} reason={reasonState.scope === scope ? reasonState.value : ""} onReason={(value) => setReasonState({ scope, value })} onAccepted={() => setAcceptedScope(scope)} onUnavailable={() => setState({ key, result: null, error: "This task is unavailable." })} onReload={() => setAttempt((value) => value + 1)} />
+            <DecisionActions key={`${generation}:${taskId}:${result.task.version}`} task={result.task} requestLabel={result.detail.requestNumber ?? result.detail.title} reason={reasonState.scope === scope ? reasonState.value : ""} onReason={(value) => setReasonState({ scope, value })} onAccepted={() => setAcceptedScope(scope)} onUnavailable={() => setState({ key, result: null, error: t("reviews.ThisTaskIsUnavailable") })} onReload={() => setAttempt((value) => value + 1)} />
             {acceptedScope !== scope && <><RequestResult detail={result.detail} definition={result.definition} /><AuditTimeline requestId={result.task.requestId} /></>}
-        </> : <p role="status">Loading task…</p>}
-        {savedReason && (current?.error || result && !result.task.canCurrentUserDecide) && <section aria-label="Saved decision reason" className="space-y-3"><p>Saved reason: {savedReason}</p><Button onClick={() => setReasonState({ scope, value: "" })}>Discard saved reason</Button></section>}
+        </> : <p role="status">{t("reviews.LoadingTask")}</p>}
+        {savedReason && (current?.error || result && !result.task.canCurrentUserDecide) && <section aria-label={t("reviews.SavedDecisionReason")} className="space-y-3"><p>{t("reviews.SavedReason")}: {savedReason}</p><Button onClick={() => setReasonState({ scope, value: "" })}>{t("reviews.DiscardSavedReason")}</Button></section>}
     </div>;
 }

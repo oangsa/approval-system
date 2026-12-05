@@ -1,3 +1,4 @@
+import { formatInstantBangkok } from "../../app/lib/i18n/formatters";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { http, HttpResponse } from "msw";
@@ -69,7 +70,7 @@ test("search sends filters and renders metadata, safe links and pagination", asy
     expect(screen.getAllByText("Pending approval")).toHaveLength(2);
     expect(screen.getAllByText("High")).toHaveLength(1);
     expect(screen.getByText("High · Finance")).toBeVisible();
-    const bangkokDate = new Intl.DateTimeFormat(undefined, { timeZone: "Asia/Bangkok" }).format(new Date(item.updatedAt));
+    const bangkokDate = formatInstantBangkok(item.updatedAt, "en");
     const utcDate = new Intl.DateTimeFormat(undefined, { timeZone: "UTC" }).format(new Date(item.updatedAt));
     expect(bangkokDate).not.toBe(utcDate);
     expect(screen.getAllByText((_content, element) => element?.textContent === bangkokDate || element?.textContent === `Updated ${bangkokDate}`)).toHaveLength(2);

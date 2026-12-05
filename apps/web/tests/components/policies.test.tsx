@@ -87,7 +87,7 @@ test("PRB-AC-09 stale draft save keeps edits and offers explicit reload", async 
     await user.clear(priority);
     await user.type(priority, "99");
     await user.click(screen.getByRole("button", { name: "Save draft" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Configuration changed");
+    expect(await screen.findByRole("alert")).toHaveTextContent("The operation conflicts with the current state. Reload and try again.");
     expect(priority).toHaveValue(99);
     vi.mocked(searchConfiguration).mockResolvedValue({ items: [{ ...policy, priority: 20, version: 1 }], pagination });
     await user.click(screen.getByRole("button", { name: "Reload server version" }));

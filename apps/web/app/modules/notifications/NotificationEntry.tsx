@@ -1,11 +1,11 @@
-import { useLanguagePreference } from "~/modules/preferences/languagePreference";
-import { formatNotificationContent, notificationCopy } from "./notificationCopy";
+import { useI18n } from "~/lib/i18n";
+import { formatNotificationContent } from "./notificationCopy";
 import { Link } from "react-router";
 import { ArrowUpRight, Check, CircleDot } from "lucide-react";
 import type { Notification } from "@workflow/contracts";
 import { ActionButton } from "~/components/actions/ActionButton";
 import { cn } from "~/lib/utils";
-import { formatInstant } from "~/modules/reviews/formatDue";
+import { formatInstantBangkok } from "~/lib/i18n/formatters";
 import { notificationDestination } from "~/services/notificationService";
 
 export interface INotificationEntryProps
@@ -28,8 +28,7 @@ export function NotificationEntry({
     onNavigate,
 }: INotificationEntryProps)
 {
-    const locale = useLanguagePreference();
-    const t = (text: string) => notificationCopy(text, locale);
+    const { t, locale } = useI18n();
     const content = formatNotificationContent(notification, locale);
     const unread = notification.readAt === null;
     const destination = notificationDestination(notification);
@@ -58,16 +57,16 @@ export function NotificationEntry({
                         {unread ? (
                             <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-foreground">
                                 <CircleDot aria-hidden="true" className="size-3 text-primary" />
-                                {t("Unread")}
+                                {t("notification.unread")}
                             </span>
                         ) : (
                             <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
                                 <Check aria-hidden="true" className="size-3" />
-                                {t("Read")}
+                                {t("notification.read")}
                             </span>
                         )}
                         <time dateTime={notification.createdAt} className="text-xs text-muted-foreground">
-                            {locale === "th" ? `${new Date(notification.createdAt).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", dateStyle: "medium", timeStyle: "short" })} (กรุงเทพฯ)` : formatInstant(notification.createdAt)}
+                            {formatInstantBangkok(notification.createdAt, locale)} {`(${t("timezone.bangkok")})`}
                         </time>
                     </div>
                     <h3 className={cn("wrap-anywhere text-sm leading-snug", unread ? "font-semibold" : "font-medium")}>
@@ -98,7 +97,7 @@ export function NotificationEntry({
                             disabled={busy}
                             onClick={() => void onMarkRead(notification.id)}
                         >
-                            {pending ? t("Marking…") : t("Mark read")}
+                            {pending ? t("notification.marking") : t("notification.markRead")}
                         </ActionButton>
                     )}
                 </div>
