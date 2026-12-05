@@ -281,7 +281,7 @@ test("DB-13 concurrent publish vs publish and patch vs publish allow one winner 
 test("CX-12 concurrent admin publish vs requester submit enforces coherent active version boundary", async () =>
 {
     const departmentId = randomUUID();
-    await db.insert(departments).values({ id: departmentId, code: `D_${departmentId.slice(0, 8)}`, name: "Dept" });
+    await db.insert(departments).values({ id: departmentId, code: `D_${departmentId.slice(0, 8)}`, name: `Dept ${departmentId}` });
     const admin = await createActorWithToken(["ADMINISTRATOR"]);
     const owner = await createActorWithToken(["REQUESTER"], departmentId);
     const reviewer = await createActorWithToken(["REVIEWER"], departmentId);
@@ -333,7 +333,7 @@ test("CX-12 concurrent admin publish vs requester submit enforces coherent activ
 test("FT-024/034 disabled type allows pinned RETURNED editing; line items & priorities round-trip accurately", async () =>
 {
     const departmentId = randomUUID();
-    await db.insert(departments).values({ id: departmentId, code: `D_${departmentId.slice(0, 8)}`, name: "Ops" });
+    await db.insert(departments).values({ id: departmentId, code: `D_${departmentId.slice(0, 8)}`, name: `Ops ${departmentId}` });
     const admin = await createActorWithToken(["ADMINISTRATOR"]);
     const owner = await createActorWithToken(["REQUESTER"], departmentId);
     const reviewer = await createActorWithToken(["REVIEWER"], departmentId);
@@ -443,7 +443,7 @@ test("FT-024/034 disabled type allows pinned RETURNED editing; line items & prio
 test("B01 stored invalid or cyclic published definitions fail with 409 CONFIGURATION_INCOMPLETE and zero mutation", async () =>
 {
     const departmentId = randomUUID();
-    await db.insert(departments).values({ id: departmentId, code: `D_${departmentId.slice(0, 8)}`, name: "Ops" });
+    await db.insert(departments).values({ id: departmentId, code: `D_${departmentId.slice(0, 8)}`, name: `Ops ${departmentId}` });
     const admin = await createActorWithToken(["ADMINISTRATOR"]);
     const owner = await createActorWithToken(["REQUESTER"], departmentId);
     const app = await setupApp(admin.env);
@@ -555,7 +555,7 @@ test("B01 stored invalid or cyclic published definitions fail with 409 CONFIGURA
 test("B02 and B03 HTTP draft/patch reject explicit null/empty/whitespace values and ignore inherited prototype keys", async () =>
 {
     const departmentId = randomUUID();
-    await db.insert(departments).values({ id: departmentId, code: `D_${departmentId.slice(0, 8)}`, name: "Ops" });
+    await db.insert(departments).values({ id: departmentId, code: `D_${departmentId.slice(0, 8)}`, name: `Ops ${departmentId}` });
     const admin = await createActorWithToken(["ADMINISTRATOR"]);
     const owner = await createActorWithToken(["REQUESTER"], departmentId);
     const app = await setupApp(admin.env);

@@ -33,3 +33,13 @@ test("database tooling requires no authentication settings", () =>
     expect(readDatabaseUrl(databaseOnly)).toBe(databaseOnly.DATABASE_URL);
     expect(() => readEnvironment(databaseOnly)).toThrow();
 });
+
+test("SLA job identity settings are optional and normalized when configured", () =>
+{
+    expect(readEnvironment(valid).SLA_JOB_OIDC_AUDIENCE).toBeUndefined();
+    expect(readEnvironment(valid).SLA_JOB_SERVICE_ACCOUNT_EMAIL).toBeUndefined();
+    expect(readEnvironment({ ...valid, SLA_JOB_OIDC_AUDIENCE: " https://example.test/job ", SLA_JOB_SERVICE_ACCOUNT_EMAIL: " job@example.test " })).toMatchObject({ SLA_JOB_OIDC_AUDIENCE: "https://example.test/job", SLA_JOB_SERVICE_ACCOUNT_EMAIL: "job@example.test" });
+    expect(readEnvironment({ ...valid, SLA_JOB_OIDC_AUDIENCE: "audience" }).SLA_JOB_SERVICE_ACCOUNT_EMAIL).toBeUndefined();
+    expect(() => readEnvironment({ ...valid, SLA_JOB_OIDC_AUDIENCE: "  " })).toThrow();
+    expect(() => readEnvironment({ ...valid, SLA_JOB_SERVICE_ACCOUNT_EMAIL: "not-an-email" })).toThrow();
+});

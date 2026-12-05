@@ -4,6 +4,14 @@ import { requestsEn } from "./requestsMessages";
 import { adminEn } from "./adminMessages";
 
 export const en = {
+    "nav.delegations": "Delegations",
+    "nav.notifications": "Notifications",
+    "nav.users": "Users",
+    "nav.departments": "Departments",
+    "nav.escalations": "Escalations",
+
+    "auth.login.register": "Register",
+    "auth.login.recover": "Recover account",
     ...sharedEn,
     ...reportReviewEn,
     ...requestsEn,

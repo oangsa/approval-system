@@ -15,7 +15,7 @@ test("reporting authenticates, preserves server scope and exposes direct paginat
     const scopes: unknown[] = [];
     const repository: IReportingRepository = {
         CurrentActor: async (actor) => actor,
-        Dashboard: async (actor, _scope, now) => ({ roleContext: [...actor.roles], generatedAt: now.toISOString(), summary: { ownRequests: 0, pendingRequests: 0, returnedRequests: 0, approvedRequests: 0, rejectedRequests: 0 }, recentRequests: [] }),
+        Dashboard: async (actor, _scope, now) => ({ roleContext: [...actor.roles], generatedAt: now.toISOString(), unreadNotifications: 0, summary: { ownRequests: 0, pendingRequests: 0, returnedRequests: 0, approvedRequests: 0, rejectedRequests: 0 }, recentRequests: [] }),
         Search: async (_actor, scope, query) =>
         {
             scopes.push(scope);
@@ -80,7 +80,7 @@ test("EP-075 and API-10 export PDF binary stream, empty-state PDF, and CORS pref
     ];
     const repository: IReportingRepository = {
         CurrentActor: async (actor) => actor,
-        Dashboard: async (actor, _scope, now) => ({ roleContext: [...actor.roles], generatedAt: now.toISOString(), summary: { ownRequests: 0, pendingRequests: 0, returnedRequests: 0, approvedRequests: 0, rejectedRequests: 0 }, recentRequests: [] }),
+        Dashboard: async (actor, _scope, now) => ({ roleContext: [...actor.roles], generatedAt: now.toISOString(), unreadNotifications: 0, summary: { ownRequests: 0, pendingRequests: 0, returnedRequests: 0, approvedRequests: 0, rejectedRequests: 0 }, recentRequests: [] }),
         Search: async (_actor, _scope, query) =>
         {
             if (query.searchTerm?.value === "NO_MATCH")
@@ -194,7 +194,7 @@ test("API-07 returns sanitized JSON error envelopes for invalid requests, auth f
     const fixture = identityHttpFixture();
     const repository: IReportingRepository = {
         CurrentActor: async (actor) => actor,
-        Dashboard: async (actor, _scope, now) => ({ roleContext: [...actor.roles], generatedAt: now.toISOString(), summary: { ownRequests: 0, pendingRequests: 0, returnedRequests: 0, approvedRequests: 0, rejectedRequests: 0 }, recentRequests: [] }),
+        Dashboard: async (actor, _scope, now) => ({ roleContext: [...actor.roles], generatedAt: now.toISOString(), unreadNotifications: 0, summary: { ownRequests: 0, pendingRequests: 0, returnedRequests: 0, approvedRequests: 0, rejectedRequests: 0 }, recentRequests: [] }),
         Search: async (_actor, _scope, query) => ({
             items: [{ dimension: "STATUS", key: "PENDING", label: "PENDING", count: 1 }],
             pagination: { currentPage: query.pageNumber, pageSize: query.pageSize, totalPages: 1, totalCount: 1, hasPrevious: false, hasNext: false },

@@ -115,7 +115,7 @@ async function seedDraftFixture()
         await tx.insert(departments).values({
             id: departmentId,
             code: `DEPT_${departmentId.slice(0, 8)}`,
-            name: "Operations",
+            name: `Operations ${departmentId}`,
         });
         await tx.insert(departmentMemberships).values({
             userId: owner.id,

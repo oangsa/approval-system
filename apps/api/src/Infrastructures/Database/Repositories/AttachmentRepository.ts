@@ -36,18 +36,21 @@ type Connection = Database["connection"];
 
 export class AttachmentRepository implements IAttachmentRepository
 {
+    private actorId: string | undefined;
     constructor(private readonly db: RepositoryTransaction)
     {
     }
 
-    public CurrentActor(actor: IActor): Promise<IActor>
+    public async CurrentActor(actor: IActor): Promise<IActor>
     {
-        return new RequestRepository(this.db).CurrentActor(actor);
+        const current = await new RequestRepository(this.db).CurrentActor(actor);
+        this.actorId = current.account.id;
+        return current;
     }
 
     public ReadRequestAccessContext(requestId: string, lock: false | "share" | "update" = false): Promise<IRequestAccessContext | null>
     {
-        return ReadRequestAccessContextFromTransaction(this.db, requestId, lock);
+        return ReadRequestAccessContextFromTransaction(this.db, requestId, lock, this.actorId);
     }
 
     public async ListByRequest(

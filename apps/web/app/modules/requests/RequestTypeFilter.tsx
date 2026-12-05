@@ -34,13 +34,15 @@ export function RequestTypeFilter({ value, generation, selectedType, onResolve, 
     const [state, setState] = useState<{ key: string; result?: Awaited<ReturnType<typeof searchRequestTypes>>; failure?: unknown } | null>(null);
     useEffect(() =>
     {
+        const trimmed = input.trim();
+        if (trimmed === term) return;
         const timer = setTimeout(() =>
         {
-            setTerm(input.trim());
+            setTerm(trimmed);
             setPage(1);
         }, 300);
         return () => clearTimeout(timer);
-    }, [input]);
+    }, [input, term]);
     useEffect(() =>
     {
         if (!open) return;

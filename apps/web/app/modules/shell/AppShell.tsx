@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router";
-import { BarChart3, ClipboardCheck, Files, ChevronDown, UserRound, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Settings, SlidersHorizontal, X } from "lucide-react";
+import { Bell, UserRoundCheck, ListChecks, BarChart3, ClipboardCheck, Files, ChevronDown, UserRound, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Settings, SlidersHorizontal, X } from "lucide-react";
 import { ActionButton } from "~/components/actions/ActionButton";
 import { ProductIdentity } from "~/components/layout/ProductIdentity";
 import { LanguageControl } from "~/components/preferences/LanguageControl";
@@ -8,9 +8,13 @@ import { ThemeControl } from "~/components/preferences/ThemeControl";
 import { useI18n } from "~/lib/i18n";
 import { useSession } from "~/modules/auth/sessionContext";
 import { navigationItems, visibleNavigation, type INavigationItem } from "~/modules/shell/navigation";
+import { NotificationBell } from "~/modules/notifications/NotificationBell";
 import { cn } from "~/lib/utils";
 
 const itemIcons: Record<string, typeof LayoutDashboard> = {
+    "/delegations": UserRoundCheck,
+    "/notifications": Bell,
+    "/admin/escalations": ListChecks,
     "/requests": Files,
     "/reviews": ClipboardCheck,
     "/dashboard": LayoutDashboard,
@@ -164,6 +168,7 @@ export function AppShell({ children }: IAppShellProps)
                     <div className="ml-auto flex min-w-0 items-center gap-2">
                         <LanguageControl variant="compact" className="hidden sm:inline-flex" />
                         <ThemeControl variant="compact" className="hidden sm:inline-flex" />
+                        <NotificationBell />
                         <div className="relative min-w-0">
                             <ActionButton ref={accountTrigger} variant="ghost" type="button" aria-label={user?.displayName ?? t("shell.account")} className="max-w-36 gap-2 px-2 sm:max-w-64 sm:px-3" aria-expanded={accountOpen} aria-controls="account-details" onClick={() => setAccountOpen((open) => !open)}><UserRound aria-hidden="true" className="size-4 shrink-0" /><span className="truncate">{user?.displayName ?? t("shell.account")}</span><ChevronDown aria-hidden="true" className="hidden size-3.5 shrink-0 sm:block" /></ActionButton>
                             {accountOpen && user && <div ref={accountPanel} id="account-details" role="region" aria-label={t("shell.accountDetails")} className="absolute right-0 top-full mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-lg border bg-popover p-2 text-popover-foreground shadow-md">

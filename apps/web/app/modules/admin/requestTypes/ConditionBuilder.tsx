@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { resolveLocalizedText } from "@workflow/contracts";
 import { useI18n } from "~/lib/i18n";
@@ -181,7 +182,19 @@ export interface IConditionBuilderProps
     onChange(next: Condition | undefined): void;
 }
 
-export function ConditionBuilder({ idPrefix, title, condition, availableFields, disabled = false, onChange }: IConditionBuilderProps)
+export function sameConditionTargets(prev: RequestField[], next: RequestField[]): boolean
+{
+    return prev.length === next.length && prev.every((field, idx) =>
+    {
+        const other = next[idx]!;
+        return field.key === other.key
+            && field.kind === other.kind
+            && field.label.en === other.label.en
+            && field.constraints?.options === other.constraints?.options;
+    });
+}
+
+function ConditionBuilderComponent({ idPrefix, title, condition, availableFields, disabled = false, onChange }: IConditionBuilderProps)
 {
     const { t, locale } = useI18n();
     const operatorLabels = { EQ: t("admin.opEq"), NE: t("admin.opNe"), GT: t("admin.opGt"), GTE: t("admin.opGte"), LT: t("admin.opLt"), LTE: t("admin.opLte"), IN: t("admin.opIn"), PRESENT: t("admin.opPresent") };
@@ -380,3 +393,11 @@ export function ConditionBuilder({ idPrefix, title, condition, availableFields, 
         </>}
     </fieldset>;
 }
+
+export const ConditionBuilder = memo(ConditionBuilderComponent, (prev, next) =>
+    prev.idPrefix === next.idPrefix
+    && prev.title === next.title
+    && prev.condition === next.condition
+    && prev.disabled === next.disabled
+    && prev.onChange === next.onChange
+    && sameConditionTargets(prev.availableFields, next.availableFields));

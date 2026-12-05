@@ -145,6 +145,7 @@ test("UI-12 list page searches, disables with confirmation, and refreshes", asyn
     expect(await screen.findAllByText("Procurement")).not.toHaveLength(0);
     await user.click(screen.getAllByRole("button", { name: "Disable" })[0]!);
     expect(screen.getByRole("dialog", { name: "Disable request type?" })).toBeVisible();
+    expect(screen.getByRole("dialog")).toHaveAccessibleName("Disable request type?");
     await user.click(screen.getByRole("button", { name: "Confirm disable" }));
     await waitFor(() => expect(requestTypeApi.disable).toHaveBeenCalledWith(typeId, { expectedVersion: 1 }, expect.any(String), 1));
 });
@@ -410,6 +411,7 @@ test("UI-12 Disable keeps unsaved draft edits and updates the version", async ()
     const noteOperator = document.getElementById("fields[3].visibleWhen.all.0.operator") as HTMLSelectElement;
     await user.selectOptions(noteOperator, "GTE");
     await user.click(screen.getByRole("button", { name: "Disable" }));
+    expect(screen.getByRole("dialog")).toHaveAccessibleName("Disable request type?");
     await user.click(screen.getByRole("button", { name: "Confirm disable" }));
     await waitFor(() => expect(requestTypeApi.disable).toHaveBeenCalledWith(typeId, { expectedVersion: 1 }, expect.any(String), 1));
     expect(nameInput).toHaveValue("Unsaved Name");

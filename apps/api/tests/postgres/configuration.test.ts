@@ -29,7 +29,7 @@ afterAll(async () =>
 async function fixture()
 {
     const departmentId = randomUUID(), otherDepartmentId = randomUUID(), typeId = randomUUID(), versionId = randomUUID();
-    await db.insert(departments).values([{ id: departmentId, code: departmentId, name: "Routing department" }, { id: otherDepartmentId, code: otherDepartmentId, name: "Other department" }]);
+    await db.insert(departments).values([{ id: departmentId, code: departmentId, name: `Routing department ${departmentId}` }, { id: otherDepartmentId, code: otherDepartmentId, name: `Other department ${otherDepartmentId}` }]);
     async function actor(roles: UserRole[])
     {
         const id = randomUUID(), familyId = randomUUID();

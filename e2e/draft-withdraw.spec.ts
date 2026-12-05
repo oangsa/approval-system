@@ -72,7 +72,7 @@ test("DW-AC-01–04 incomplete saves, reload/resume, navigation warning and inpu
     await expect(page.getByRole("alert")).toContainText("The request could not be completed. Your inputs are preserved.");
     await expect(page.getByLabel("Title (required)", { exact: true })).toHaveValue(title);
     await page.getByRole("button", { name: "Save Draft" }).click();
-    await expect(page.getByRole("status")).toContainText("Draft saved");
+    await expect(page.getByRole("status").filter({ hasText: "Draft saved" })).toContainText("Draft saved");
     expect(keys).toHaveLength(2);
     expect(keys[0]).toBe(keys[1]);
     await page.reload();
@@ -82,11 +82,11 @@ test("DW-AC-01–04 incomplete saves, reload/resume, navigation warning and inpu
     await page.getByRole("button", { name: "Next", exact: true }).click();
     await page.unroute("**/requests/*/draft");
     await page.getByRole("button", { name: "Save Draft" }).click();
-    await expect(page.getByRole("status")).toContainText("Draft saved");
+    await expect(page.getByRole("status").filter({ hasText: "Draft saved" })).toContainText("Draft saved");
     await page.getByLabel("Category", { exact: false }).selectOption("OPERATIONS");
     await page.getByRole("button", { name: "Next", exact: true }).click();
     await page.getByRole("button", { name: "Save Draft" }).click();
-    await expect(page.getByRole("status")).toContainText("Draft saved");
+    await expect(page.getByRole("status").filter({ hasText: "Draft saved" })).toContainText("Draft saved");
     await page.getByRole("button", { name: /Basic Information/ }).click();
     await page.getByLabel("Title (required)", { exact: true }).fill(`${title} unsaved`);
     await respondToConfirmation(page, page.getByRole("link", { name: "My Requests", exact: true }), "dismiss");
@@ -203,7 +203,7 @@ test("review: concurrent draft edit recovers through confirmed reload and saves 
     await expect(page.getByLabel("Title (required)", { exact: true })).toHaveValue("Concurrent saved edit");
     await page.getByLabel("Title (required)", { exact: true }).fill("Saved after conflict review");
     await page.getByRole("button", { name: "Save Draft" }).click();
-    await expect(page.getByRole("status")).toContainText("Draft saved");
+    await expect(page.getByRole("status").filter({ hasText: "Draft saved" })).toContainText("Draft saved");
     await page.reload();
     await expect(page.getByLabel("Title (required)", { exact: true })).toHaveValue("Saved after conflict review");
 });
@@ -282,7 +282,7 @@ test("B02 type change creates a new edit resource, preserves original, and resum
     await expect(page.getByRole("heading", { name: "Request Type", exact: true })).toBeVisible();
     await expect(selection).toHaveValue(other.id);
     await page.getByRole("button", { name: "Save Draft" }).click();
-    await expect(page.getByRole("status")).toContainText("Draft saved");
+    await expect(page.getByRole("status").filter({ hasText: "Draft saved" })).toContainText("Draft saved");
     expect(creations).toBe(1);
     await page.reload();
     await expect(selection).toHaveValue(other.id);
@@ -304,7 +304,7 @@ test("B03 unchanged save reads server state, rejects peer edits and submission w
     await page.goto(`/requests/${draft.id}/edit`);
     await expect(page.getByLabel("Title (required)", { exact: true })).toHaveValue(draft.title);
     await page.getByRole("button", { name: "Save Draft" }).click();
-    await expect(page.getByRole("status")).toContainText("Draft saved");
+    await expect(page.getByRole("status").filter({ hasText: "Draft saved" })).toContainText("Draft saved");
     const unchanged = await page.request.get(`${apiUrl.origin}/api/v1/requests/${draft.id}`, { headers });
     expect(requestDetailSchema.parse(await unchanged.json())).toEqual(draft);
     const changed = await page.request.patch(`${apiUrl.origin}/api/v1/requests/${draft.id}/draft`, { headers, data: { expectedVersion: draft.version, title: "Peer edit" } });
@@ -346,7 +346,7 @@ test("B03 unchanged save rechecks revoked editing permission without a success m
         await page.goto(`/requests/${draft.id}/edit`);
         await expect(page.getByLabel("Title (required)", { exact: true })).toHaveValue(draft.title);
         await page.getByRole("button", { name: "Save Draft" }).click();
-        await expect(page.getByRole("status")).toContainText("Draft saved");
+        await expect(page.getByRole("status").filter({ hasText: "Draft saved" })).toContainText("Draft saved");
         const audit = await database.connection.select().from(requestAuditEvents).where(eq(requestAuditEvents.requestId, draft.id));
         await database.connection.delete(userRoles).where(and(eq(userRoles.userId, accountId), eq(userRoles.roleCode, "REQUESTER")));
         await page.getByRole("button", { name: "Save Draft" }).click();
@@ -414,17 +414,52 @@ test("B04 confirmed form migration clears obsolete review items and persists thr
         expect(savedResponse.status()).toBe(200);
         const saved = requestDetailSchema.parse(await savedResponse.json());
         expect(saved).toMatchObject({ title: draft.title, justification: draft.justification, priority: "HIGH", status: "DRAFT", requestNumber: null, workingRevision: { formDefinitionVersionId: nextId, amount: null, currency: null, fields: draft.workingRevision!.fields, lineItems: [] } });
-        await expect(page.getByRole("status")).toContainText("Draft saved");
+        await expect(page.getByRole("status").filter({ hasText: "Draft saved" })).toContainText("Draft saved");
         await page.reload();
         await expect(page.getByLabel("Title (required)", { exact: true })).toHaveValue(draft.title);
         await page.getByRole("button", { name: "Next", exact: true }).click();
         await expect(page.getByLabel("Category", { exact: false })).toHaveValue("OPERATIONS");
         await page.getByRole("button", { name: "Next", exact: true }).click();
-        await page.getByRole("button", { name: "Next", exact: true }).click();
-        await expect(page.getByText("B04 obsolete part", { exact: true })).not.toBeVisible();
-        await expect(page.getByText(/Total:/)).not.toBeVisible();
-        await page.getByRole("button", { name: "Save Draft" }).click();
-        await expect(page.getByRole("status")).toContainText("Draft saved");
+        let release!: () => void;
+        let captured!: (status: number) => void;
+        const held = new Promise<void>((resolve) =>
+        {
+            release = resolve;
+        });
+        const received = new Promise<number>((resolve) =>
+        {
+            captured = resolve;
+        });
+        const attachmentUrl = `${apiUrl.origin}/api/v1/requests/${draft.id}/attachments?pageNumber=1&pageSize=100&revisionId=${saved.workingRevision!.id}`;
+        await page.route(attachmentUrl, async (route) =>
+        {
+            if (route.request().method() !== "GET" || new URL(route.request().url()).pathname !== `/api/v1/requests/${draft.id}/attachments`)
+            {
+                await route.continue();
+                return;
+            }
+            const response = await route.fetch();
+            captured(response.status());
+            await held;
+            await route.fulfill({ response });
+        }, { times: 1 });
+        try
+        {
+            await page.getByRole("button", { name: "Next", exact: true }).click();
+            expect(await received).toBe(200);
+            await expect(page.getByRole("status").filter({ hasText: "Refreshing working attachments" })).toBeVisible();
+            await expect(page.locator("#review-attachments-hint")).toBeVisible();
+            await expect(page.getByText("B04 obsolete part", { exact: true })).not.toBeVisible();
+            await expect(page.getByText(/Total:/)).not.toBeVisible();
+            await page.getByRole("button", { name: "Save Draft" }).click();
+            await expect(page.getByRole("status").filter({ hasText: "Draft saved" })).toContainText("Draft saved");
+            await expect(page.getByRole("status").filter({ hasText: "Refreshing working attachments" })).toBeVisible();
+        }
+        finally
+        {
+            release();
+        }
+        await expect(page.getByRole("status").filter({ hasText: "Refreshing working attachments" })).not.toBeVisible();
         const persisted = await page.request.get(`${apiUrl.origin}/api/v1/requests/${draft.id}`, { headers });
         expect(requestDetailSchema.parse(await persisted.json())).toEqual(saved);
     }
@@ -465,7 +500,7 @@ test("B05 unchanged save with reordered jsonb keys triggers GET without PATCH or
             if (request.method() === "PATCH" && pathname === `/api/v1/requests/${draft.id}/draft`) patchCount++;
         });
         await page.getByRole("button", { name: "Save Draft" }).click();
-        await expect(page.getByRole("status")).toContainText("Draft saved");
+        await expect(page.getByRole("status").filter({ hasText: "Draft saved" })).toContainText("Draft saved");
         expect(getCount).toBe(1);
         expect(patchCount).toBe(0);
         const current = await page.request.get(`${apiUrl.origin}/api/v1/requests/${draft.id}`, { headers });

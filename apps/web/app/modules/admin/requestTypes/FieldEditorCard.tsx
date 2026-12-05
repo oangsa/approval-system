@@ -1,12 +1,12 @@
-import { useState } from "react";
+import { memo, useCallback, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
 import { resolveLocalizedText } from "@workflow/contracts";
 import { useI18n } from "~/lib/i18n";
-import type { IFieldIssue, RequestField } from "@workflow/contracts";
+import type { Condition, IFieldIssue, RequestField } from "@workflow/contracts";
 import { ActionButton } from "~/components/actions/ActionButton";
 import { fieldClassName } from "~/components/forms/FieldRenderer";
 import { Input } from "~/components/ui/input";
-import { ConditionBuilder } from "./ConditionBuilder";
+import { ConditionBuilder, sameConditionTargets } from "./ConditionBuilder";
 
 const fieldKinds: RequestField["kind"][] = ["TEXT", "TEXTAREA", "DECIMAL", "DATE", "SELECT", "BOOLEAN"];
 
@@ -18,20 +18,32 @@ export interface IFieldEditorCardProps
     otherFields: RequestField[];
     disabled: boolean;
     issues: IFieldIssue[];
-    onChange(next: RequestField): void;
-    onMoveUp(): void;
-    onMoveDown(): void;
-    onRemove(): void;
+    onFieldChange(index: number, next: RequestField): void;
+    onMoveField(index: number, delta: -1 | 1): void;
+    onRemoveField(index: number): void;
 }
 
-export function FieldEditorCard({ field, index, totalFields, otherFields, disabled, issues, onChange, onMoveUp, onMoveDown, onRemove }: IFieldEditorCardProps)
+function FieldEditorCardComponent({ field, index, totalFields, otherFields, disabled, issues, onFieldChange, onMoveField, onRemoveField }: IFieldEditorCardProps)
 {
     const { t, locale } = useI18n();
     const kindLabels = { TEXT: t("admin.kindText"), TEXTAREA: t("admin.kindTextarea"), DECIMAL: t("admin.kindDecimal"), DATE: t("admin.kindDate"), SELECT: t("admin.kindSelect"), BOOLEAN: t("admin.kindBoolean") };
     const [expanded, setExpanded] = useState(true);
+    const latest = useRef({ field, index, onFieldChange });
+    latest.current = { field, index, onFieldChange };
+    const handleVisibleWhenChange = useCallback((visibleWhen: Condition | undefined) =>
+    {
+        const { field: current, index: idx, onFieldChange: emit } = latest.current;
+        emit(idx, { ...current, visibleWhen });
+    }, []);
+    const handleRequiredWhenChange = useCallback((requiredWhen: Condition | undefined) =>
+    {
+        const { field: current, index: idx, onFieldChange: emit } = latest.current;
+        emit(idx, { ...current, requiredWhen });
+    }, []);
     const prefix = `fields[${index}]`;
     const fieldIssues = issues.filter((issue) => issue.field === prefix || issue.field.startsWith(`${prefix}.`));
     const errorFor = (path: string) => fieldIssues.find((issue) => issue.field === `${prefix}.${path}`)?.message;
+    const onChange = (next: RequestField) => onFieldChange(index, next);
 
     function updateKind(kind: RequestField["kind"]): void
     {
@@ -55,17 +67,17 @@ export function FieldEditorCard({ field, index, totalFields, otherFields, disabl
                 {fieldIssues.length > 0 && <p className="text-xs text-destructive">{t("admin.issueCount", { count: fieldIssues.length })}</p>}
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-                <ActionButton type="button" size="small" disabled={disabled || index === 0} aria-label={t("admin.moveUp", { label: resolveLocalizedText(field.label, locale) || field.key })} onClick={onMoveUp}>
+                <ActionButton type="button" size="small" disabled={disabled || index === 0} aria-label={t("admin.moveUp", { label: resolveLocalizedText(field.label, locale) || field.key })} onClick={() => onMoveField(index, -1)}>
                     <ArrowUp aria-hidden="true" className="size-3.5" />{t("admin.up")}
                 </ActionButton>
-                <ActionButton type="button" size="small" disabled={disabled || index === totalFields - 1} aria-label={t("admin.moveDown", { label: resolveLocalizedText(field.label, locale) || field.key })} onClick={onMoveDown}>
+                <ActionButton type="button" size="small" disabled={disabled || index === totalFields - 1} aria-label={t("admin.moveDown", { label: resolveLocalizedText(field.label, locale) || field.key })} onClick={() => onMoveField(index, 1)}>
                     <ArrowDown aria-hidden="true" className="size-3.5" />{t("admin.down")}
                 </ActionButton>
                 <ActionButton type="button" size="small" variant="ghost" aria-expanded={expanded} onClick={() => setExpanded((current) => !current)}>
                     {expanded ? <ChevronUp aria-hidden="true" className="size-3.5" /> : <ChevronDown aria-hidden="true" className="size-3.5" />}
                     {expanded ? t("admin.collapse") : t("admin.edit")}
                 </ActionButton>
-                <ActionButton type="button" size="small" variant="danger" disabled={disabled} aria-label={t("admin.removeLabel", { label: resolveLocalizedText(field.label, locale) || field.key })} onClick={onRemove}>
+                <ActionButton type="button" size="small" variant="danger" disabled={disabled} aria-label={t("admin.removeLabel", { label: resolveLocalizedText(field.label, locale) || field.key })} onClick={() => onRemoveField(index)}>
                     <Trash2 aria-hidden="true" className="size-3.5" />{t("admin.remove")}
                 </ActionButton>
             </div>
@@ -328,7 +340,7 @@ export function FieldEditorCard({ field, index, totalFields, otherFields, disabl
                 condition={field.visibleWhen}
                 availableFields={otherFields}
                 disabled={disabled}
-                onChange={(visibleWhen) => onChange({ ...field, visibleWhen })}
+                onChange={handleVisibleWhenChange}
             />
             <ConditionBuilder
                 idPrefix={`${prefix}.requiredWhen`}
@@ -336,7 +348,7 @@ export function FieldEditorCard({ field, index, totalFields, otherFields, disabl
                 condition={field.requiredWhen}
                 availableFields={otherFields}
                 disabled={disabled}
-                onChange={(requiredWhen) => onChange({ ...field, requiredWhen })}
+                onChange={handleRequiredWhenChange}
             />
 
             {fieldIssues.length > 0 && <ul className="space-y-1 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-xs text-destructive">
@@ -345,3 +357,14 @@ export function FieldEditorCard({ field, index, totalFields, otherFields, disabl
         </div>}
     </section>;
 }
+
+export const FieldEditorCard = memo(FieldEditorCardComponent, (prev, next) =>
+    prev.field === next.field
+    && prev.index === next.index
+    && prev.totalFields === next.totalFields
+    && prev.disabled === next.disabled
+    && prev.issues === next.issues
+    && prev.onFieldChange === next.onFieldChange
+    && prev.onMoveField === next.onMoveField
+    && prev.onRemoveField === next.onRemoveField
+    && sameConditionTargets(prev.otherFields, next.otherFields));

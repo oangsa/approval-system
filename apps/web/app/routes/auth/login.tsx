@@ -60,6 +60,7 @@ export default function LoginRoute()
                             navigate(from, { replace: true });
                         }}
                     />
+                    <nav className="flex flex-wrap justify-center gap-4 text-sm underline"><Link to="/auth/register">{t("auth.login.register")}</Link><Link to="/auth/recover">{t("auth.login.recover")}</Link></nav>
                 </div>
             </main>
         </div>

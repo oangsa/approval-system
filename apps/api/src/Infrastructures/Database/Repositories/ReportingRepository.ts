@@ -1,4 +1,4 @@
-import { sql, type SQL } from "drizzle-orm";
+import { and, count, eq, isNull, sql, type SQL } from "drizzle-orm";
 import { dashboardSchema, reportAggregateRowSchema, type ReportSearch } from "@workflow/contracts";
 import type { IActor } from "../../../Domains/Identity/Identity";
 import { isCurrentIdentity } from "../../../Domains/Identity/Identity";
@@ -6,6 +6,7 @@ import { RequestError } from "../../../Domains/Requests/RequestRules";
 import type { IReportingRepository, IReportingUnitOfWork } from "../../../Domains/Reporting/Ports";
 import type { IReportingScope } from "../../../Domains/Reporting/ReportingRules";
 import type { Database } from "../Database";
+import { notifications } from "../schema";
 import { IdentityRepository } from "./IdentityRepository";
 import { RequestRepository } from "./RequestRepository";
 import { ApprovalTaskRepository } from "./ApprovalTaskRepository";
@@ -49,7 +50,11 @@ export class ReportingRepository implements IReportingRepository
             const row = config[0]!;
             sections.administration = { statusCounts: statuses.map(({ key, count }) => ({ dimension: "STATUS", key, label: key, count })), configuration: { enabledPublishedTypes: row.enabledPublishedTypes, activePolicyVersions: row.activePolicyVersions, activeAssignmentRules: row.activeAssignmentRules }, escalation: { actionableTasks: row.actionableTasks, overdueTasks: row.overdueTasks } };
         }
-        return dashboardSchema.parse({ roleContext: actor.roles, generatedAt: now.toISOString(), ...(scope.requester || scope.reviewer ? { summary } : {}), ...sections });
+        const [unreadRow] = await this.db.select({ count: count() })
+            .from(notifications)
+            .where(and(eq(notifications.recipientId, actor.account.id), isNull(notifications.readAt)));
+        const unreadNotifications = unreadRow?.count ?? 0;
+        return dashboardSchema.parse({ roleContext: actor.roles, generatedAt: now.toISOString(), unreadNotifications, ...(scope.requester || scope.reviewer ? { summary } : {}), ...sections });
     }
     public async Search(actor: IActor, scope: IReportingScope, query: ReportSearch)
     {

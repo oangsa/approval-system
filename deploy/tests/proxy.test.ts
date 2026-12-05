@@ -35,6 +35,16 @@ test("same-origin proxy preserves prefix, body, auth, origin and multiple secure
         assert.equal(await (await fetch(`${origin}/requests`)).text(), "SSR page");
         assert.equal(await (await fetch(`${origin}/apiary`)).text(), "SSR page");
         assert.equal((await (await fetch(`${origin}/health`)).json()).url, "/health");
+        assert.deepEqual(
+            await (await fetch(`${origin}/internal/jobs/sla-process`, {
+                method: "POST",
+                headers: { Authorization: "Bearer oidc-token", "Content-Type": "application/json" },
+                body: "{\"batchSize\":25}",
+            })).json(),
+            { url: "/internal/jobs/sla-process", body: "{\"batchSize\":25}", authorization: "Bearer oidc-token" },
+        );
+        assert.equal(await (await fetch(`${origin}/internal/other`)).text(), "SSR page");
+        assert.equal(await (await fetch(`${origin}/internal/jobs/other`)).text(), "SSR page");
         api.close();
         api.closeAllConnections();
         assert.equal((await fetch(`${origin}/api/v1/auth/me`)).status, 502);

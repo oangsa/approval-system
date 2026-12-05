@@ -5,6 +5,14 @@ import { requestsTh } from "./requestsMessages";
 import { adminTh } from "./adminMessages";
 
 export const th = {
+    "nav.delegations": "การมอบหมาย",
+    "nav.notifications": "การแจ้งเตือน",
+    "nav.users": "ผู้ใช้",
+    "nav.departments": "หน่วยงาน",
+    "nav.escalations": "การยกระดับ",
+
+    "auth.login.register": "สมัครบัญชี",
+    "auth.login.recover": "กู้คืนบัญชี",
     ...sharedTh,
     ...reportReviewTh,
     ...requestsTh,

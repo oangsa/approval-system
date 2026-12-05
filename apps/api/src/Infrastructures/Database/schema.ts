@@ -6,7 +6,7 @@ export const roleCode = pgEnum("role_code", ["REQUESTER", "REVIEWER", "ADMINISTR
 export const users = pgTable("users", {
     id: uuid().primaryKey(), email: text().notNull().unique(), displayName: text("display_name").notNull(),
     passwordHash: text("password_hash").notNull(), isActive: boolean("is_active").notNull().default(true),
-    authVersion: integer("auth_version").notNull().default(0), createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    authVersion: integer("auth_version").notNull().default(0), version: integer().notNull().default(0), createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [check("users_email_normalized", sql`${table.email} = lower(btrim(${table.email}))`), check("users_auth_version_nonnegative", sql`${table.authVersion} >= 0`)]);
 export const roles = pgTable("roles", { code: roleCode().primaryKey() });
@@ -14,7 +14,7 @@ export const userRoles = pgTable("user_roles", {
     userId: uuid("user_id").notNull().references(() => users.id), roleCode: roleCode("role_code").notNull().references(() => roles.code),
 }, (table) => [primaryKey({ columns: [table.userId, table.roleCode] })]);
 export const departments = pgTable("departments", {
-    id: uuid().primaryKey(), code: text().notNull().unique(), name: text().notNull(), isActive: boolean("is_active").notNull().default(true),
+    id: uuid().primaryKey(), code: text().notNull().unique(), name: text().notNull().unique(), isActive: boolean("is_active").notNull().default(true), version: integer().notNull().default(0),
 });
 export const departmentMemberships = pgTable("department_memberships", {
     userId: uuid("user_id").notNull().references(() => users.id), departmentId: uuid("department_id").notNull().references(() => departments.id),
@@ -87,6 +87,7 @@ export const approvalStages = pgTable("approval_stages", {
     status: text().notNull(), slaBusinessMinutes: integer("sla_business_minutes").notNull(), activatedAt: timestamp("activated_at", { withTimezone: true }),
 }, (t) => [unique().on(t.cycleId, t.stageNumber), check("stage_number_range", sql`${t.stageNumber} in (1,2)`)]);
 export const approvalSlots = pgTable("approval_slots", {
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(), updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     id: uuid().primaryKey(), stageId: uuid("stage_id").notNull().references(() => approvalStages.id), reviewerId: uuid("reviewer_id").notNull().references(() => users.id),
     assignmentKey: text("assignment_key").notNull(), status: text().$type<import("@workflow/contracts").RequestDetail["currentApprovers"][number]["status"]>().notNull(), version: integer().notNull().default(0), dueAt: timestamp("due_at", { withTimezone: true }),
 }, (t) => [unique().on(t.stageId, t.assignmentKey, t.reviewerId), index("approval_slot_reviewer_status_idx").on(t.reviewerId, t.status), index("approval_slot_reviewer_status_due_id_idx").on(t.reviewerId, t.status, t.dueAt.asc().nullsLast(), t.id.asc())]);
@@ -106,6 +107,7 @@ export const idempotencyRecords = pgTable("idempotency_records", {
 
 export const approvalDecisions = pgTable("approval_decisions", {
     id: uuid().primaryKey(), slotId: uuid("slot_id").notNull().unique().references(() => approvalSlots.id),
+    actingForId: uuid("acting_for_id").references(() => users.id), delegationId: uuid("delegation_id").references((): AnyPgColumn => reviewerDelegations.id),
     actorId: uuid("actor_id").notNull().references(() => users.id), decision: text().$type<import("@workflow/contracts").DecisionRequest["decision"]>().notNull(),
     reason: text(), decidedAt: timestamp("decided_at", { withTimezone: true }).notNull(),
 }, (t) => [check("decision_type", sql`${t.decision} in ('APPROVE','REJECT','RETURN')`), check("rejection_reason", sql`${t.decision} not in ('REJECT','RETURN') OR length(btrim(${t.reason})) > 0 AND ${t.reason} IS NOT NULL`)]);
@@ -194,4 +196,79 @@ export const attachmentCleanupJobs = pgTable("attachment_cleanup_jobs", {
     index("attachment_cleanup_jobs_due_idx").on(t.status, t.nextAttemptAt),
     index("attachment_cleanup_jobs_lease_idx").on(t.status, t.leaseExpiresAt),
     uniqueIndex("attachment_cleanup_jobs_storage_key_pending_uq").on(t.storageKey).where(sql`${t.status} IN ('PENDING', 'PROCESSING')`),
+]);
+
+export const reviewerDelegations = pgTable("reviewer_delegations", {
+    id: uuid().primaryKey(), originalReviewerId: uuid("original_reviewer_id").notNull().references(() => users.id),
+    delegateUserId: uuid("delegate_user_id").notNull().references(() => users.id),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(), endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    taskIds: uuid("task_ids").array(), revokedAt: timestamp("revoked_at", { withTimezone: true }), version: integer().notNull().default(0),
+}, (t) => [check("delegation_interval", sql`${t.endsAt} > ${t.startsAt}`), check("delegation_no_self", sql`${t.originalReviewerId} <> ${t.delegateUserId}`), check("delegation_version", sql`${t.version} >= 0`), index("delegation_actor_interval_idx").on(t.delegateUserId, t.originalReviewerId, t.endsAt), index("delegation_owner_idx").on(t.originalReviewerId)]);
+export const assignmentEvents = pgTable("assignment_events", {
+    id: uuid().primaryKey(), slotId: uuid("slot_id").notNull().references(() => approvalSlots.id),
+    oldReviewerId: uuid("old_reviewer_id").notNull().references(() => users.id), newReviewerId: uuid("new_reviewer_id").notNull().references(() => users.id),
+    actorId: uuid("actor_id").notNull().references(() => users.id), reason: text().notNull(), version: integer().notNull(),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [unique().on(t.slotId, t.version), index("assignment_slot_actor_idx").on(t.slotId, t.oldReviewerId)]);
+export const assignmentIdempotencyRecords = pgTable("assignment_idempotency_records", {
+    actorId: uuid("actor_id").notNull().references(() => users.id), scope: text().notNull(), key: uuid().notNull(), bodyHash: text("body_hash").notNull(),
+    response: jsonb().$type<import("@workflow/contracts").ApprovalTask | import("@workflow/contracts").DelegationDTO>().notNull(),
+}, (t) => [primaryKey({ columns: [t.actorId, t.scope, t.key] })]);
+export const bulkDecisionBatches = pgTable("bulk_decision_batches", {
+    actorId: uuid("actor_id").notNull().references(() => users.id), key: uuid().notNull(), bodyHash: text("body_hash").notNull(),
+    results: jsonb().$type<import("@workflow/contracts").BulkDecisionItem[]>().notNull().default([]),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.actorId, t.key] })]);
+
+export const accountRecoveryProofs = pgTable("account_recovery_proofs", {
+    id: uuid().primaryKey(),
+    userId: uuid("user_id").notNull().references(() => users.id),
+    kind: text().$type<"code" | "grant">().notNull(),
+    secretHash: text("secret_hash").notNull().unique(),
+    issuerId: uuid("issuer_id").references(() => users.id),
+    key: uuid(),
+    bodyHash: text("body_hash"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    consumedAt: timestamp("consumed_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+    unique().on(t.issuerId, t.userId, t.key),
+    index("account_proof_user_kind_idx").on(t.userId, t.kind),
+    check("account_proof_kind", sql`${t.kind} in ('code','grant')`),
+    check("account_grant_identity", sql`(${t.kind} = 'code' and ${t.issuerId} is null and ${t.key} is null and ${t.bodyHash} is null and ${t.expiresAt} is null) or (${t.kind} = 'grant' and ${t.issuerId} is not null and ${t.key} is not null and ${t.bodyHash} is not null and ${t.expiresAt} is not null)`),
+]);
+
+export const notifications = pgTable("notifications", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    recipientId: uuid("recipient_id").notNull().references(() => users.id),
+    logicalEventKey: text("logical_event_key").notNull(),
+    kind: text("kind").notNull(),
+    title: text("title").notNull(),
+    message: text("message").notNull(),
+    requestId: uuid("request_id").references(() => requests.id),
+    taskId: uuid("task_id").references(() => approvalSlots.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    readAt: timestamp("read_at", { withTimezone: true }),
+}, (t) => [
+    check("notifications_kind", sql`${t.kind} IN ('TASK_ASSIGNED', 'TASK_REASSIGNED', 'REQUEST_APPROVED', 'REQUEST_REJECTED', 'REQUEST_RETURNED', 'REQUEST_WITHDRAWN', 'TASK_OVERDUE_REMINDER', 'TASK_ESCALATED')`),
+    check("notifications_title_length", sql`char_length(btrim(${t.title})) BETWEEN 1 AND 200`),
+    check("notifications_message_length", sql`char_length(btrim(${t.message})) BETWEEN 1 AND 1000`),
+    uniqueIndex("notifications_recipient_logical_event_uidx").on(t.recipientId, t.logicalEventKey),
+    index("notifications_recipient_created_id_idx").on(t.recipientId, t.createdAt.desc(), t.id.asc()),
+    index("notifications_recipient_unread_idx").on(t.recipientId, t.createdAt.desc(), t.id.asc()).where(sql`${t.readAt} IS NULL`),
+]);
+
+export const scheduledJobEvents = pgTable("scheduled_job_events", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    logicalEventKey: text("logical_event_key").notNull().unique(),
+    eventType: text("event_type").notNull(),
+    taskId: uuid("task_id").notNull().references(() => approvalSlots.id),
+    recipientId: uuid("recipient_id").notNull().references(() => users.id),
+    dueAt: timestamp("due_at", { withTimezone: true }).notNull(),
+    processedAt: timestamp("processed_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+    check("scheduled_job_events_event_type", sql`${t.eventType} IN ('TASK_OVERDUE_REMINDER', 'TASK_ESCALATED')`),
+    index("scheduled_job_events_task_type_idx").on(t.taskId, t.eventType),
+    index("scheduled_job_events_processed_idx").on(t.processedAt),
 ]);

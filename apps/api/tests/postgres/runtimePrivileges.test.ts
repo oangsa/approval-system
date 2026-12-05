@@ -17,7 +17,7 @@ import { RequestTypeRepository } from "../../src/Infrastructures/Database/Reposi
 
 const database = createTestDatabase();
 afterAll(() => database.Close());
-test("scoped runtime grants support submission/decision without schema or account administration", async () =>
+test("scoped runtime grants support workflow and identity operations without schema ownership", async () =>
 {
     await expect(database.connection.transaction(async (tx) =>
     {
@@ -29,15 +29,18 @@ test("scoped runtime grants support submission/decision without schema or accoun
         // This reviewed file contains only GRANT statements and line comments.
         for (const statement of grants.split(";").filter((value) => value.trim())) await tx.execute(sql.raw(statement));
         await tx.execute(sql`SET LOCAL ROLE approval_runtime`);
-        const permissions = await tx.execute<{ schemaCreate: boolean; passwordUpdate: boolean; auditUpdate: boolean; assignmentKeyUpdate: boolean; routingUpdate: boolean; migrationAccess: boolean }>(sql`
-            SELECT has_schema_privilege(current_user, 'public', 'CREATE') AS "schemaCreate",
+        const permissions = await tx.execute<{ schemaCreate: boolean; passwordUpdate: boolean; auditUpdate: boolean; assignmentKeyUpdate: boolean; routingUpdate: boolean; migrationAccess: boolean; emailUpdate: boolean; proofHashUpdate: boolean; proofConsume: boolean }>(sql`
+            SELECT has_column_privilege(current_user, 'public.users', 'email', 'UPDATE') AS "emailUpdate",
+                has_column_privilege(current_user, 'public.account_recovery_proofs', 'secret_hash', 'UPDATE') AS "proofHashUpdate",
+                has_column_privilege(current_user, 'public.account_recovery_proofs', 'consumed_at', 'UPDATE') AS "proofConsume",
+                has_schema_privilege(current_user, 'public', 'CREATE') AS "schemaCreate",
                 has_column_privilege(current_user, 'public.users', 'password_hash', 'UPDATE') AS "passwordUpdate",
                 has_table_privilege(current_user, 'public.audit_events', 'UPDATE') AS "auditUpdate",
                 has_column_privilege(current_user, 'public.reviewer_assignment_rules', 'assignment_key', 'UPDATE') AS "assignmentKeyUpdate",
                 has_column_privilege(current_user, 'public.reviewer_assignment_rules', 'reviewer_id', 'UPDATE') AS "routingUpdate",
                 has_schema_privilege(current_user, 'drizzle', 'USAGE') AS "migrationAccess"
         `);
-        expect(permissions[0]).toEqual({ schemaCreate: false, passwordUpdate: false, auditUpdate: false, assignmentKeyUpdate: false, routingUpdate: true, migrationAccess: false });
+        expect(permissions[0]).toEqual({ schemaCreate: false, passwordUpdate: true, auditUpdate: false, assignmentKeyUpdate: false, routingUpdate: true, migrationAccess: false, emailUpdate: false, proofHashUpdate: false, proofConsume: true });
         const collaborationPermissions = await tx.execute<{
             commentInsert: boolean;
             commentUpdate: boolean;
@@ -50,6 +53,19 @@ test("scoped runtime grants support submission/decision without schema or accoun
             cleanupStatusUpdate: boolean;
             cleanupKeyUpdate: boolean;
             cleanupDelete: boolean;
+            notificationSelect: boolean;
+            notificationInsert: boolean;
+            notificationReadAtUpdate: boolean;
+            notificationTitleUpdate: boolean;
+            notificationRecipientUpdate: boolean;
+            notificationKeyUpdate: boolean;
+            notificationDelete: boolean;
+            scheduledJobSelect: boolean;
+            scheduledJobInsert: boolean;
+            scheduledJobUpdate: boolean;
+            scheduledJobDelete: boolean;
+            slotDueAtUpdate: boolean;
+            outboxProcessedAtUpdate: boolean;
         }>(sql`
             SELECT has_table_privilege(current_user, 'public.request_comments', 'INSERT') AS "commentInsert",
                 has_table_privilege(current_user, 'public.request_comments', 'UPDATE') AS "commentUpdate",
@@ -61,7 +77,20 @@ test("scoped runtime grants support submission/decision without schema or accoun
                 has_table_privilege(current_user, 'public.attachment_upload_reservations', 'DELETE') AS "reservationDelete",
                 has_column_privilege(current_user, 'public.attachment_cleanup_jobs', 'status', 'UPDATE') AS "cleanupStatusUpdate",
                 has_column_privilege(current_user, 'public.attachment_cleanup_jobs', 'storage_key', 'UPDATE') AS "cleanupKeyUpdate",
-                has_table_privilege(current_user, 'public.attachment_cleanup_jobs', 'DELETE') AS "cleanupDelete"
+                has_table_privilege(current_user, 'public.attachment_cleanup_jobs', 'DELETE') AS "cleanupDelete",
+                has_table_privilege(current_user, 'public.notifications', 'SELECT') AS "notificationSelect",
+                has_table_privilege(current_user, 'public.notifications', 'INSERT') AS "notificationInsert",
+                has_column_privilege(current_user, 'public.notifications', 'read_at', 'UPDATE') AS "notificationReadAtUpdate",
+                has_column_privilege(current_user, 'public.notifications', 'title', 'UPDATE') AS "notificationTitleUpdate",
+                has_column_privilege(current_user, 'public.notifications', 'recipient_id', 'UPDATE') AS "notificationRecipientUpdate",
+                has_column_privilege(current_user, 'public.notifications', 'logical_event_key', 'UPDATE') AS "notificationKeyUpdate",
+                has_table_privilege(current_user, 'public.notifications', 'DELETE') AS "notificationDelete",
+                has_table_privilege(current_user, 'public.scheduled_job_events', 'SELECT') AS "scheduledJobSelect",
+                has_table_privilege(current_user, 'public.scheduled_job_events', 'INSERT') AS "scheduledJobInsert",
+                has_table_privilege(current_user, 'public.scheduled_job_events', 'UPDATE') AS "scheduledJobUpdate",
+                has_table_privilege(current_user, 'public.scheduled_job_events', 'DELETE') AS "scheduledJobDelete",
+                has_column_privilege(current_user, 'public.approval_slots', 'due_at', 'UPDATE') AS "slotDueAtUpdate",
+                has_column_privilege(current_user, 'public.outbox_events', 'processed_at', 'UPDATE') AS "outboxProcessedAtUpdate"
         `);
         expect(collaborationPermissions[0]).toEqual({
             commentInsert: true,
@@ -75,6 +104,19 @@ test("scoped runtime grants support submission/decision without schema or accoun
             cleanupStatusUpdate: true,
             cleanupKeyUpdate: false,
             cleanupDelete: false,
+            notificationSelect: true,
+            notificationInsert: true,
+            notificationReadAtUpdate: true,
+            notificationTitleUpdate: false,
+            notificationRecipientUpdate: false,
+            notificationKeyUpdate: false,
+            notificationDelete: false,
+            scheduledJobSelect: true,
+            scheduledJobInsert: true,
+            scheduledJobUpdate: false,
+            scheduledJobDelete: false,
+            slotDueAtUpdate: true,
+            outboxProcessedAtUpdate: true,
         });
         const identities = new IdentityRepository(tx);
         const actors = [];
@@ -144,8 +186,51 @@ test("scoped runtime grants support submission/decision without schema or accoun
         expect(updatedStages).toHaveLength(1);
         expect(updatedStages[0]!.activatedAt).not.toBeNull();
         const decisions = new DecisionService({ Run: async (operation) => operation(new DecisionRepository(tx)) });
-        const decision = await decisions.Decide(reviewer, submitted.currentApprovers[0]!.slotId, { decision: "APPROVE", expectedVersion: 0 }, randomUUID());
+        const slotId = submitted.currentApprovers[0]!.slotId;
+        const decision = await decisions.Decide(reviewer, slotId, { decision: "APPROVE", expectedVersion: 0 }, randomUUID());
         expect(decision.requestStatus).toBe("APPROVED");
+
+        const notificationId = randomUUID();
+        await tx.execute(sql`
+            INSERT INTO public.notifications (
+                id, recipient_id, logical_event_key, kind, title, message, request_id, task_id
+            ) VALUES (
+                ${notificationId}, ${requester.account.id}, ${`runtime-probe:${notificationId}`}, 'TASK_ASSIGNED', 'Runtime notification', 'Verify narrow notification privileges.', ${submitted.id}, ${slotId}
+            )
+        `);
+        const readAtRows = await tx.execute<{ readAt: string }>(sql`
+            UPDATE public.notifications SET read_at = COALESCE(read_at, now()) WHERE id = ${notificationId} RETURNING read_at AS "readAt"
+        `);
+        expect(Number.isFinite(new Date(readAtRows[0]!.readAt).getTime())).toBe(true);
+        const repeatedReadRows = await tx.execute<{ readAt: string }>(sql`
+            UPDATE public.notifications SET read_at = COALESCE(read_at, now() + interval '5 minutes') WHERE id = ${notificationId} RETURNING read_at AS "readAt"
+        `);
+        expect(new Date(repeatedReadRows[0]!.readAt).toISOString()).toBe(new Date(readAtRows[0]!.readAt).toISOString());
+        await expect(tx.transaction(async (nested) => nested.execute(sql`UPDATE public.notifications SET read_at = now() + interval '10 minutes' WHERE id = ${notificationId}`))).rejects.toThrow();
+        await expect(tx.transaction(async (nested) => nested.execute(sql`UPDATE public.notifications SET title = 'Tampered' WHERE id = ${notificationId}`))).rejects.toThrow();
+        await expect(tx.transaction(async (nested) => nested.execute(sql`DELETE FROM public.notifications WHERE id = ${notificationId}`))).rejects.toThrow();
+        await expect(tx.transaction(async (nested) => nested.execute(sql`ALTER TABLE public.notifications DISABLE TRIGGER immutable_notification`))).rejects.toThrow();
+
+        const scheduledJobId = randomUUID();
+        await tx.execute(sql`
+            INSERT INTO public.scheduled_job_events (
+                id, logical_event_key, event_type, task_id, recipient_id, due_at
+            ) VALUES (
+                ${scheduledJobId}, ${`runtime-sla:${scheduledJobId}`}, 'TASK_OVERDUE_REMINDER', ${slotId}, ${reviewer.account.id}, now()
+            )
+        `);
+        await expect(tx.transaction(async (nested) => nested.execute(sql`UPDATE public.scheduled_job_events SET processed_at = now() WHERE id = ${scheduledJobId}`))).rejects.toThrow();
+        await expect(tx.transaction(async (nested) => nested.execute(sql`DELETE FROM public.scheduled_job_events WHERE id = ${scheduledJobId}`))).rejects.toThrow();
+
+        const outboxId = randomUUID();
+        await tx.execute(sql`
+            INSERT INTO public.outbox_events (id, event_key, event_type, payload)
+            VALUES (${outboxId}, ${`runtime-outbox:${outboxId}`}, 'RUNTIME_PROBE', '{"ok":true}'::jsonb)
+        `);
+        const processedOutbox = await tx.execute<{ processedAt: string }>(sql`
+            UPDATE public.outbox_events SET processed_at = now() WHERE id = ${outboxId} RETURNING processed_at AS "processedAt"
+        `);
+        expect(Number.isFinite(new Date(processedOutbox[0]!.processedAt).getTime())).toBe(true);
 
         const adminId = randomUUID();
         const adminFamilyId = randomUUID();

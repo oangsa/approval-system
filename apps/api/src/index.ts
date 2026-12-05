@@ -1,3 +1,5 @@
+import { AssignmentService } from "./Applications/Assignments/AssignmentService";
+import { AssignmentUnitOfWork } from "./Infrastructures/Database/Repositories/AssignmentRepository";
 import { ConfigurationService } from "./Applications/Policies/ConfigurationService";
 import { ConfigurationUnitOfWork } from "./Infrastructures/Database/Repositories/ConfigurationRepository";
 import { ReportingService } from "./Applications/Reporting/ReportingService";
@@ -8,6 +10,11 @@ import { DecisionUnitOfWork } from "./Infrastructures/Database/Repositories/Deci
 import { AttachmentService } from "./Applications/Requests/AttachmentService";
 import { CommentService } from "./Applications/Requests/CommentService";
 import { RequestService } from "./Applications/Requests/RequestService";
+import { NotificationService } from "./Applications/Notifications/NotificationService";
+import { NotificationUnitOfWork } from "./Infrastructures/Database/Repositories/NotificationRepository";
+import { SlaService } from "./Applications/Sla/SlaService";
+import { SlaUnitOfWork } from "./Infrastructures/Database/Repositories/SlaRepository";
+import { SchedulerIdentityVerifier } from "./Infrastructures/Security/SchedulerIdentityVerifier";
 import { RequestTypeService } from "./Applications/RequestTypes/RequestTypeService";
 import { ApprovalTaskService } from "./Applications/Approvals/ApprovalTaskService";
 import { ApprovalTaskUnitOfWork } from "./Infrastructures/Database/Repositories/ApprovalTaskRepository";
@@ -29,6 +36,7 @@ async function main(): Promise<void>
     try
     {
         const identity = await createIdentityComposition(environment, database);
+        const now = () => identity.clock.Now();
         const attachmentStorage = CreatePrivateObjectStorage(environment);
         const comments = new CommentService(new CommentUnitOfWork(database.connection));
         const attachments = new AttachmentService(new AttachmentUnitOfWork(database.connection), attachmentStorage);
@@ -36,17 +44,25 @@ async function main(): Promise<void>
             node(),
             identity,
             () => database.Close(),
-            new RequestService(new RequestUnitOfWork(database.connection)),
-            new ApprovalTaskService(new ApprovalTaskUnitOfWork(database.connection)),
-            new DecisionService(new DecisionUnitOfWork(database.connection)),
+            new RequestService(new RequestUnitOfWork(database.connection, now)),
+            new ApprovalTaskService(new ApprovalTaskUnitOfWork(database.connection, now)),
+            new DecisionService(new DecisionUnitOfWork(database.connection, now)),
             () => database.Check(),
             new RequestTypeService(new RequestTypeUnitOfWork(database.connection)),
             new ReportingService(new ReportingUnitOfWork(database.connection), () => new Date(), new ReportPdfRenderer()),
             new ConfigurationService(new ConfigurationUnitOfWork(database.connection)),
             {
+                assignments: new AssignmentService(new AssignmentUnitOfWork(database.connection, now)),
                 comments,
                 attachments,
                 attachmentStorage,
+                notifications: new NotificationService(new NotificationUnitOfWork(database.connection), now),
+                slaService: new SlaService(new SlaUnitOfWork(database.connection), now),
+                schedulerVerifier: new SchedulerIdentityVerifier({
+                    audience: environment.SLA_JOB_OIDC_AUDIENCE,
+                    serviceAccountEmail: environment.SLA_JOB_SERVICE_ACCOUNT_EMAIL,
+                    now,
+                }),
             },
         );
         application.Start(environment.PORT, environment.HOST);

@@ -27,6 +27,8 @@ const environmentSchema = z.object({
     ATTACHMENT_STORAGE_DRIVER: z.enum(["memory", "gcs"]).default("memory"),
     GCS_PROJECT_ID: z.string().trim().min(1).optional(),
     GCS_BUCKET_NAME: z.string().trim().min(1).optional(),
+    SLA_JOB_OIDC_AUDIENCE: z.string().trim().min(1).optional(),
+    SLA_JOB_SERVICE_ACCOUNT_EMAIL: z.string().trim().pipe(z.email()).optional(),
 })
     .refine((value) => value.NODE_ENV !== "production" || value.AUTH_COOKIE_SECURE, { path: ["AUTH_COOKIE_SECURE"], message: "Production requires secure cookies" })
     .refine((value) => value.ATTACHMENT_STORAGE_DRIVER !== "gcs" || Boolean(value.GCS_BUCKET_NAME), { path: ["GCS_BUCKET_NAME"], message: "GCS_BUCKET_NAME is required when ATTACHMENT_STORAGE_DRIVER is gcs" });

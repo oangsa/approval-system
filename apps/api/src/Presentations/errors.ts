@@ -1,10 +1,12 @@
+import { AccountError, type AccountErrorCode } from "../Domains/Accounts/AccountRules";
 import { PrivateObjectStorageError } from "../Domains/Requests/AttachmentPorts";
 import { RequestError, type RequestErrorCode } from "../Domains/Requests/RequestRules";
 import { RequestTypeError, type RequestTypeErrorCode } from "../Domains/RequestTypes/RequestTypeRules";
 import { IdentityError } from "../Domains/Identity/IdentityError";
 import { ApprovalTaskError, type ApprovalTaskErrorCode } from "../Domains/Approvals/ApprovalTaskRules";
+import { SchedulerIdentityError } from "../Domains/Sla/SchedulerIdentityError";
 
-export type HttpErrorCode = RequestErrorCode | RequestTypeErrorCode | ApprovalTaskErrorCode | "CONFLICT" | "BAD_REQUEST" | "VALIDATION_ERROR" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR";
+export type HttpErrorCode = AccountErrorCode | RequestErrorCode | RequestTypeErrorCode | ApprovalTaskErrorCode | "CONFLICT" | "BAD_REQUEST" | "VALIDATION_ERROR" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR";
 export class HttpError extends Error
 {
     constructor(public readonly code: HttpErrorCode)
@@ -13,6 +15,8 @@ export class HttpError extends Error
     }
 }
 const errors: Record<HttpErrorCode, [number, string, string]> = {
+    RECOVERY_CREDENTIAL_INVALID: [400, "Recovery credential is invalid", "Bad Request"],
+    ASSIGNMENT_NOT_ELIGIBLE: [422, "Choose an active eligible reviewer", "Unprocessable Entity"],
     SELF_APPROVAL_FORBIDDEN: [403, "Self approval is forbidden", "Forbidden"],
     APPROVAL_TASK_STALE: [409, "This approval task has changed. Refresh and try again", "Conflict"],
     FORM_FIELD_NOT_APPLICABLE: [422, "A form field is not applicable", "Unprocessable Entity"],
@@ -50,12 +54,16 @@ function isUnavailable(error: unknown): boolean
 export function errorResponse(error: unknown, frameworkCode: string | number, requestId: string)
 {
     let code: HttpErrorCode = "INTERNAL_ERROR";
-    if (error instanceof RequestError || error instanceof ApprovalTaskError || error instanceof RequestTypeError) code = error.code;
+    if (error instanceof AccountError || error instanceof RequestError || error instanceof ApprovalTaskError || error instanceof RequestTypeError) code = error.code;
     else if (error instanceof PrivateObjectStorageError)
     {
         code = error.code === "OBJECT_NOT_FOUND" ? "NOT_FOUND" : "SERVICE_UNAVAILABLE";
     }
     else if (error instanceof HttpError) code = error.code;
+    else if (error instanceof SchedulerIdentityError)
+    {
+        code = error.code === "DISALLOWED_IDENTITY" ? "FORBIDDEN" : error.code === "IDENTITY_UNAVAILABLE" ? "SERVICE_UNAVAILABLE" : "UNAUTHENTICATED";
+    }
     else if (error instanceof IdentityError)
     {
         code = error.code === "FORBIDDEN" ? "FORBIDDEN" : error.code === "RATE_LIMITED" ? "RATE_LIMITED" : "UNAUTHENTICATED";
