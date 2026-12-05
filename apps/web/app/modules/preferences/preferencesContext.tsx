@@ -90,7 +90,7 @@ function writeCookie(name: string, value: string): void
     {
         return;
     }
-    document.cookie = serializePreferenceCookie(name, value);
+    document.cookie = serializePreferenceCookie(name, value, window.location.protocol === "https:");
 }
 
 export function PreferencesProvider({

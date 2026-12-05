@@ -245,7 +245,7 @@ export function resolvePreferencesFromRequest(request: Pick<Request, "headers">)
     });
 }
 
-export function serializePreferenceCookie(name: string, value: string): string
+export function serializePreferenceCookie(name: string, value: string, secure = false): string
 {
-    return `${name}=${encodeURIComponent(value)}; Path=/; Max-Age=${PREFERENCE_COOKIE_MAX_AGE_SECONDS}; SameSite=Lax`;
+    return `${name}=${encodeURIComponent(value)}; Path=/; Max-Age=${PREFERENCE_COOKIE_MAX_AGE_SECONDS}; SameSite=Lax${secure ? "; Secure" : ""}`;
 }

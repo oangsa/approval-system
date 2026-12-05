@@ -149,7 +149,8 @@ describe("preference parsers and SSR resolution (PREF-01)", () =>
 
     test("serializePreferenceCookie formats safe non-HttpOnly UI preference cookie attributes", () =>
     {
-        expect(serializePreferenceCookie(THEME_COOKIE_NAME, "dark")).toBe(
+        expect(serializePreferenceCookie(THEME_COOKIE_NAME, "dark", true)).toBe("workflow_theme=dark; Path=/; Max-Age=31536000; SameSite=Lax; Secure");
+        expect(serializePreferenceCookie(THEME_COOKIE_NAME, "dark", false)).toBe(
             "workflow_theme=dark; Path=/; Max-Age=31536000; SameSite=Lax",
         );
         expect(serializePreferenceCookie(LANGUAGE_COOKIE_NAME, "th")).toBe(
