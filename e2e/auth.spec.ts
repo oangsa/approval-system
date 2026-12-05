@@ -285,3 +285,45 @@ test("IA-WEB-05: expanded desktop sidebar and native mobile modal preserve keybo
     await page.setViewportSize({ width: 1000, height: 844 });
     await expect(dialog).not.toBeVisible();
 });
+
+test("the responsive header fits and retains language and account controls", async ({ page }) =>
+{
+    await signIn(page, requester);
+    await page.goto("/requests");
+    const header = page.locator("header");
+    const account = header.getByRole("button", { name: "Requester A" });
+    const menu = header.getByRole("button", { name: "Open navigation menu" });
+
+    for (const width of [320, 390])
+    {
+        await page.setViewportSize({ width, height: 844 });
+        for (const locale of ["en", "th"])
+        {
+            await header.locator("select").selectOption(locale);
+            await expect(page.locator("html")).toHaveAttribute("lang", locale);
+            await page.reload();
+            await expect(header.locator("select")).toHaveValue(locale);
+            await expect(page.locator("html")).toHaveAttribute("lang", locale);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+            for (const control of await header.locator("button, select").all())
+            {
+                const box = await control.boundingBox();
+                expect(box).not.toBeNull();
+                expect(box!.x).toBeGreaterThanOrEqual(0);
+                expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+            }
+        }
+        await menu.click();
+        await expect(page.getByRole("dialog", { name: "Navigation menu" })).toBeVisible();
+        await page.keyboard.press("Escape");
+        await account.click();
+        await expect(page.getByRole("region", { name: "Account details" })).toBeVisible();
+        await page.keyboard.press("Escape");
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(header.getByText("My Requests", { exact: true })).toBeVisible();
+    await expect(account.locator("span")).toBeVisible();
+    const desktopAccountBox = await account.boundingBox();
+    expect(desktopAccountBox).not.toBeNull();
+    expect(desktopAccountBox!.height).toBeGreaterThanOrEqual(44);
+});

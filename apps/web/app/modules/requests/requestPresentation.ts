@@ -1,3 +1,4 @@
+import { getEffectiveLocale } from "~/modules/preferences/languagePreference";
 import type { RequestDetail, RequestSummary } from "@workflow/contracts";
 import { isApiFailure } from "~/api/errors";
 
@@ -26,10 +27,7 @@ export function approverSlotLabel(status: string): string
 }
 export function preferredBrowserLocale(): "en" | "th"
 {
-    if (typeof navigator === "undefined") return "en";
-    const candidates = navigator.languages?.length ? navigator.languages : navigator.language ? [navigator.language] : [];
-    const preferred = candidates.find((lang) => lang.startsWith("th") || lang.startsWith("en"));
-    return preferred?.startsWith("th") ? "th" : "en";
+    return getEffectiveLocale();
 }
 
 export interface IViewError

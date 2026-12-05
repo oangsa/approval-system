@@ -8,6 +8,11 @@ import type { DecisionService } from "../Applications/Approvals/DecisionService"
 import { AttachmentService } from "../Applications/Requests/AttachmentService";
 import type { CommentService } from "../Applications/Requests/CommentService";
 import type { RequestService } from "../Applications/Requests/RequestService";
+import type { NotificationService } from "../Applications/Notifications/NotificationService";
+import { registerNotificationRoutes } from "./Routes/NotificationRoutes";
+import type { SlaService } from "../Applications/Sla/SlaService";
+import type { ISchedulerIdentityVerifier } from "../Domains/Sla/Ports";
+import { registerSlaJobRoutes } from "./Routes/SlaJobRoutes";
 import type { RequestTypeService } from "../Applications/RequestTypes/RequestTypeService";
 import type { ApprovalTaskService } from "../Applications/Approvals/ApprovalTaskService";
 import type { IAttachmentUnitOfWork, IPrivateObjectStorage } from "../Domains/Requests/AttachmentPorts";
@@ -36,6 +41,9 @@ export interface ICreateApplicationOptions
     attachments?: AttachmentService;
     attachmentStorage?: IPrivateObjectStorage;
     attachmentUnitOfWork?: IAttachmentUnitOfWork;
+    notifications?: NotificationService;
+    slaService?: SlaService;
+    schedulerVerifier?: ISchedulerIdentityVerifier;
 }
 
 export function createApplication(
@@ -53,6 +61,7 @@ export function createApplication(
 {
     const storage = options?.attachmentStorage ?? CreatePrivateObjectStorage({ ATTACHMENT_STORAGE_DRIVER: "memory" });
     const comments = options?.comments;
+    const notifications = options?.notifications;
     const attachments = options?.attachments
         ?? (options?.attachmentUnitOfWork ? new AttachmentService(options.attachmentUnitOfWork, storage) : undefined);
 
@@ -83,6 +92,7 @@ export function createApplication(
                         const allowedRequest = Boolean(requests && /^(?:GET|POST|PATCH)$/.test(method ?? "") && /^\/api\/v1\/(?:requests|request-types)(?:\/|$)/.test(path));
                         const allowedRequestType = Boolean(requestTypes && /^(?:POST|PATCH)$/.test(method ?? "") && /^\/api\/v1\/admin\/request-types(?:\/|$)/.test(path));
                         const allowedApprovalTask = Boolean(approvalTasks && (method === "POST" && path === "/api/v1/approval-tasks/search" || method === "GET" && /^\/api\/v1\/approval-tasks\/[^/]+$/.test(path) && path !== "/api/v1/approval-tasks/search"));
+                        const allowedNotification = Boolean(notifications && (method === "POST" && (path === "/api/v1/notifications/search" || path === "/api/v1/notifications/mark-all-read") || method === "PATCH" && /^\/api\/v1\/notifications\/[^/]+\/read$/.test(path)));
                         const allowedComment = Boolean(comments && (method === "GET" || method === "POST") && /^\/api\/v1\/requests\/[^/]+\/comments$/.test(path));
                         const allowedAttachment = Boolean(
                             attachments
@@ -104,6 +114,7 @@ export function createApplication(
                             && !allowedRequest
                             && !allowedRequestType
                             && !allowedApprovalTask
+                            && !allowedNotification
                             && !allowedComment
                             && !allowedAttachment
                         )
@@ -170,5 +181,7 @@ export function createApplication(
     if (identity && options?.assignments) registerAssignmentRoutes(app, identity, options.assignments);
     if (identity && decisions) registerDecisionRoutes(app, identity, decisions);
     if (identity && reporting) registerReportingRoutes(app, identity, reporting);
+    if (identity && notifications) registerNotificationRoutes(app, identity, notifications);
+    if (options?.slaService && options?.schedulerVerifier) registerSlaJobRoutes(app, options.schedulerVerifier, options.slaService);
     return app;
 }

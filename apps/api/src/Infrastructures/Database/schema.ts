@@ -238,3 +238,37 @@ export const accountRecoveryProofs = pgTable("account_recovery_proofs", {
     check("account_proof_kind", sql`${t.kind} in ('code','grant')`),
     check("account_grant_identity", sql`(${t.kind} = 'code' and ${t.issuerId} is null and ${t.key} is null and ${t.bodyHash} is null and ${t.expiresAt} is null) or (${t.kind} = 'grant' and ${t.issuerId} is not null and ${t.key} is not null and ${t.bodyHash} is not null and ${t.expiresAt} is not null)`),
 ]);
+
+export const notifications = pgTable("notifications", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    recipientId: uuid("recipient_id").notNull().references(() => users.id),
+    logicalEventKey: text("logical_event_key").notNull(),
+    kind: text("kind").notNull(),
+    title: text("title").notNull(),
+    message: text("message").notNull(),
+    requestId: uuid("request_id").references(() => requests.id),
+    taskId: uuid("task_id").references(() => approvalSlots.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    readAt: timestamp("read_at", { withTimezone: true }),
+}, (t) => [
+    check("notifications_kind", sql`${t.kind} IN ('TASK_ASSIGNED', 'TASK_REASSIGNED', 'REQUEST_APPROVED', 'REQUEST_REJECTED', 'REQUEST_RETURNED', 'REQUEST_WITHDRAWN', 'TASK_OVERDUE_REMINDER', 'TASK_ESCALATED')`),
+    check("notifications_title_length", sql`char_length(btrim(${t.title})) BETWEEN 1 AND 200`),
+    check("notifications_message_length", sql`char_length(btrim(${t.message})) BETWEEN 1 AND 1000`),
+    uniqueIndex("notifications_recipient_logical_event_uidx").on(t.recipientId, t.logicalEventKey),
+    index("notifications_recipient_created_id_idx").on(t.recipientId, t.createdAt.desc(), t.id.asc()),
+    index("notifications_recipient_unread_idx").on(t.recipientId, t.createdAt.desc(), t.id.asc()).where(sql`${t.readAt} IS NULL`),
+]);
+
+export const scheduledJobEvents = pgTable("scheduled_job_events", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    logicalEventKey: text("logical_event_key").notNull().unique(),
+    eventType: text("event_type").notNull(),
+    taskId: uuid("task_id").notNull().references(() => approvalSlots.id),
+    recipientId: uuid("recipient_id").notNull().references(() => users.id),
+    dueAt: timestamp("due_at", { withTimezone: true }).notNull(),
+    processedAt: timestamp("processed_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+    check("scheduled_job_events_event_type", sql`${t.eventType} IN ('TASK_OVERDUE_REMINDER', 'TASK_ESCALATED')`),
+    index("scheduled_job_events_task_type_idx").on(t.taskId, t.eventType),
+    index("scheduled_job_events_processed_idx").on(t.processedAt),
+]);

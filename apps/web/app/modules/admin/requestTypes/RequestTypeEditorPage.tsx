@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { AlertCircle, ArrowLeft, CheckCircle2, LoaderCircle, Plus } from "lucide-react";
 import {
@@ -156,6 +156,46 @@ export function RequestTypeEditorPage()
         };
     }, [confirmToggle]);
 
+    const markDraftDirty = useCallback(() =>
+    {
+        setDirty(true);
+        setStatusMessage("");
+        setIssues((current) => current.length ? [] : current);
+        setError("");
+    }, []);
+
+    const handleFieldChange = useCallback((index: number, nextField: RequestField) =>
+    {
+        setDraft((current) => ({
+            ...current,
+            fields: current.fields.map((row, rowIndex) => rowIndex === index ? nextField : row),
+        }));
+        markDraftDirty();
+    }, [markDraftDirty]);
+
+    const handleMoveField = useCallback((index: number, delta: -1 | 1) =>
+    {
+        setDraft((current) =>
+        {
+            const target = index + delta;
+            if (target < 0 || target >= current.fields.length) return current;
+            const next = [...current.fields];
+            const [moved] = next.splice(index, 1);
+            next.splice(target, 0, moved!);
+            return { ...current, fields: next };
+        });
+        markDraftDirty();
+    }, [markDraftDirty]);
+
+    const handleRemoveField = useCallback((index: number) =>
+    {
+        setDraft((current) => ({
+            ...current,
+            fields: current.fields.filter((_, rowIndex) => rowIndex !== index),
+        }));
+        markDraftDirty();
+    }, [markDraftDirty]);
+
     if (!isAdmin)
     {
         return <div className="mx-auto max-w-5xl space-y-6">
@@ -190,10 +230,7 @@ export function RequestTypeEditorPage()
     function updateDraft(changes: Partial<RequestTypeDraftContent>): void
     {
         setDraft((current) => ({ ...current, ...changes }));
-        setDirty(true);
-        setStatusMessage("");
-        setIssues([]);
-        setError("");
+        markDraftDirty();
     }
 
     function applyActionFailure(failure: unknown, fallback: string): void
@@ -372,16 +409,6 @@ export function RequestTypeEditorPage()
         }
     }
 
-    function moveField(index: number, delta: -1 | 1): void
-    {
-        const target = index + delta;
-        if (target < 0 || target >= draft.fields.length) return;
-        const next = [...draft.fields];
-        const [moved] = next.splice(index, 1);
-        next.splice(target, 0, moved!);
-        updateDraft({ fields: next });
-    }
-
     async function inspectVersion(versionId: string): Promise<void>
     {
         if (!detail) return;
@@ -532,10 +559,9 @@ export function RequestTypeEditorPage()
                                 otherFields={draft.fields.filter((_, otherIndex) => otherIndex !== index)}
                                 disabled={!isEditable}
                                 issues={issues}
-                                onChange={(nextField) => updateDraft({ fields: draft.fields.map((row, rowIndex) => rowIndex === index ? nextField : row) })}
-                                onMoveUp={() => moveField(index, -1)}
-                                onMoveDown={() => moveField(index, 1)}
-                                onRemove={() => updateDraft({ fields: draft.fields.filter((_, rowIndex) => rowIndex !== index) })}
+                                onFieldChange={handleFieldChange}
+                                onMoveField={handleMoveField}
+                                onRemoveField={handleRemoveField}
                             />
                         ))}
                     </div>}

@@ -129,18 +129,23 @@ test("0018/0019 preserve populated synthetic legacy data, recover failed transac
 
         // Current grant scripts also cover later features. Apply their prerequisite
         // migrations only after proving the original 0018/0019 preservation checks.
-        await prepare(journal.entries.at(-1)!.idx, true);
+        await prepare(20, true);
         await expect(migrate(drizzle(client), { migrationsFolder: folder })).rejects.toMatchObject({ cause: { code: "22012" } });
         expect((await client`SELECT to_regclass('public.account_recovery_proofs') AS table`)[0]!.table).toBeNull();
         expect((await client`SELECT count(*)::int AS count FROM information_schema.columns WHERE table_schema='public' AND table_name IN ('users','departments') AND column_name='version'`)[0]!.count).toBe(0);
         expect(await snapshot()).toEqual(legacy);
-        await prepare(journal.entries.at(-1)!.idx);
+        await prepare(21);
         await migrate(drizzle(client), { migrationsFolder: folder });
         await migrate(drizzle(client), { migrationsFolder: folder });
         expect((await client`SELECT count(*)::int AS count FROM users WHERE version<>0`)[0]!.count).toBe(0);
         expect((await client`SELECT count(*)::int AS count FROM departments WHERE version<>0`)[0]!.count).toBe(0);
         expect((await client`SELECT count(*)::int AS count FROM account_recovery_proofs`)[0]!.count).toBe(0);
         expect((await client`SELECT count(*)::int AS count FROM drizzle.__drizzle_migrations`)[0]!.count).toBe(22);
+
+        await prepare(journal.entries.length - 1);
+        await migrate(drizzle(client), { migrationsFolder: folder });
+        expect((await client`SELECT count(*)::int AS count FROM drizzle.__drizzle_migrations`)[0]!.count).toBe(journal.entries.length);
+        expect(await snapshot()).toEqual(legacy);
         await admin.unsafe(`CREATE ROLE ${runtime} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS`);
         await admin.unsafe(`CREATE ROLE ${migrator} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS`);
         const [owner] = await client`SELECT current_user AS name`;

@@ -12,6 +12,7 @@ export default [
         route("admin/users/:id", "routes/admin/users/detail.tsx"),
         route("admin/departments", "routes/admin/departments/index.tsx"),
         route("delegations", "routes/delegations/index.tsx"),
+        route("notifications", "routes/notifications/index.tsx"),
         route("admin/escalations", "routes/admin/escalations/index.tsx"),
         route("reviews", "routes/reviews/index.tsx"),
         route("reviews/:taskId", "routes/reviews/task.tsx"),

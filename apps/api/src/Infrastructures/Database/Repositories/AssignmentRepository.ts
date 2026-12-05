@@ -5,9 +5,11 @@ import { ApprovalTaskError } from "../../../Domains/Approvals/ApprovalTaskRules"
 import { delegationDto, type IAssignmentScope, type IDelegationRecord } from "../../../Domains/Assignments/AssignmentRules";
 import type { IAssignmentRepository, IAssignmentUnitOfWork, IReassignmentTarget } from "../../../Domains/Assignments/Ports";
 import type { IActor } from "../../../Domains/Identity/Identity";
+import { buildTaskReassignedNotification } from "../../../Domains/Notifications/NotificationRules";
 import type { Database } from "../Database";
 import { approvalCycles, approvalDecisions, approvalSlots, approvalStages, assignmentEvents, assignmentIdempotencyRecords, configurationAuditEvents, requestAuditEvents, requests, reviewerDelegations, users, userRoles } from "../schema";
 import { lockApprovalSlot } from "./LockApprovalSlot";
+import { insertWorkflowNotifications } from "./NotificationEventWriter";
 import { RequestRepository } from "./RequestRepository";
 
 type Connection = Database["connection"];
@@ -20,7 +22,7 @@ function pagination(pageNumber: number, pageSize: number, totalCount: number)
 }
 export class AssignmentRepository implements IAssignmentRepository
 {
-    constructor(private readonly db: Transaction)
+    constructor(private readonly db: Transaction, private readonly now: () => Date = () => new Date())
     {}
     public CurrentActor(actor: IActor)
     {
@@ -50,10 +52,28 @@ export class AssignmentRepository implements IAssignmentRepository
         const task = target.task;
         const duplicate = await this.db.select({ id: approvalSlots.id }).from(approvalSlots).where(sql`${approvalSlots.id} <> ${task.id} and ${approvalSlots.reviewerId} = ${body.reviewerId} and ${approvalSlots.stageId} = (select stage_id from approval_slots where id = ${task.id}) and ${approvalSlots.assignmentKey} = (select assignment_key from approval_slots where id = ${task.id})`);
         if (duplicate.length) throw new ApprovalTaskError("ASSIGNMENT_NOT_ELIGIBLE");
-        const now = new Date();
+        const now = this.now();
         await this.db.update(approvalSlots).set({ reviewerId: body.reviewerId, version: task.version + 1, updatedAt: now }).where(eq(approvalSlots.id, task.id));
         await this.db.insert(assignmentEvents).values({ id: randomUUID(), slotId: task.id, oldReviewerId: task.assignedReviewer.id, newReviewerId: body.reviewerId, actorId, reason: body.reason, version: task.version + 1, occurredAt: now });
         await this.db.insert(requestAuditEvents).values({ id: randomUUID(), requestId: task.requestId, revisionId: task.revisionId, cycleId: task.cycleId, actorId, eventType: "REVIEWER_REASSIGNED", note: body.reason, occurredAt: now });
+        if (task.status === "ACTIONABLE")
+        {
+            const [requestRow] = await this.db.select({ requestNumber: requests.requestNumber }).from(requests).where(eq(requests.id, task.requestId));
+            await insertWorkflowNotifications(
+                this.db,
+                [
+                    buildTaskReassignedNotification({
+                        recipientId: body.reviewerId,
+                        requestId: task.requestId,
+                        requestNumber: requestRow?.requestNumber ?? null,
+                        taskId: task.id,
+                        stageNumber: task.stageNumber,
+                        newVersion: task.version + 1,
+                    }),
+                ],
+                now,
+            );
+        }
         const reviewer = (await this.db.select({ id: users.id, displayName: users.displayName }).from(users).where(eq(users.id, body.reviewerId)))[0]!;
         const result = { ...task, assignedReviewer: reviewer, version: task.version + 1, canCurrentUserDecide: actorId === reviewer.id && task.status === "ACTIONABLE" };
         await this.db.insert(assignmentIdempotencyRecords).values({ actorId, scope: task.id, key, bodyHash: hash, response: result });
@@ -143,8 +163,9 @@ export class AssignmentRepository implements IAssignmentRepository
         }
         if (query.searchTerm) clauses.push(sql`"requestNumber" ilike ${`%${escapeLike(query.searchTerm.value)}%`}`);
         const [field, direction] = query.orderBy.split(" ");
+        const now = this.now();
         const rows = await this.db.execute<{ data: { dueAt: string | null; createdAt: string; updatedAt: string } | null; total: number }>(sql`with scoped as (
-            select s.id,r.id as "requestId",r.request_number as "requestNumber",g.stage_number as "stageNumber",s.status,s.reviewer_id as "assignedReviewerId",jsonb_build_object('id',u.id,'displayName',u.display_name) as "assignedReviewer",s.due_at as "dueAt",(s.status='ACTIONABLE' and s.due_at is not null and statement_timestamp()>=s.due_at) as overdue,s.version,s.created_at as "createdAt",s.updated_at as "updatedAt"
+            select s.id,r.id as "requestId",r.request_number as "requestNumber",g.stage_number as "stageNumber",s.status,s.reviewer_id as "assignedReviewerId",jsonb_build_object('id',u.id,'displayName',u.display_name) as "assignedReviewer",s.due_at as "dueAt",(s.status='ACTIONABLE' and s.due_at is not null and ${now.toISOString()}::timestamptz >= s.due_at) as overdue,s.version,s.created_at as "createdAt",s.updated_at as "updatedAt"
             from approval_slots s join approval_stages g on s.stage_id=g.id join approval_cycles c on g.cycle_id=c.id join requests r on c.request_id=r.id join users u on u.id=s.reviewer_id
             where r.status='PENDING' and c.is_active and r.current_cycle_id=c.id and r.submitted_revision_id=c.revision_id and s.status in ('WAITING','ACTIONABLE')),
             filtered as(select * from scoped where ${clauses.length ? sql.join(clauses, sql` and `) : sql`true`}), total as(select count(*)::integer as total from filtered),
@@ -156,10 +177,10 @@ export class AssignmentRepository implements IAssignmentRepository
 }
 export class AssignmentUnitOfWork implements IAssignmentUnitOfWork
 {
-    constructor(private readonly db: Connection)
+    constructor(private readonly db: Connection, private readonly now: () => Date = () => new Date())
     {}
     public Run<T>(operation: (repository: IAssignmentRepository) => Promise<T>): Promise<T>
     {
-        return this.db.transaction((transaction) => operation(new AssignmentRepository(transaction)));
+        return this.db.transaction((transaction) => operation(new AssignmentRepository(transaction, this.now)));
     }
 }

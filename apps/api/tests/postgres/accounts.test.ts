@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -40,7 +41,7 @@ let firstAdmin: Awaited<ReturnType<typeof managementActor>>, secondAdmin: Awaite
 beforeAll(async () =>
 {
     await owner.unsafe(`CREATE DATABASE "${name}"`);
-    await migrate(drizzle(migrator), { migrationsFolder: new URL("../../src/Infrastructures/Database/migrations", import.meta.url).pathname });
+    await migrate(drizzle(migrator), { migrationsFolder: fileURLToPath(new URL("../../src/Infrastructures/Database/migrations", import.meta.url)) });
     await database.connection.insert(roles).values([{ code: "REQUESTER" }, { code: "REVIEWER" }, { code: "ADMINISTRATOR" }]);
     firstAdmin = await managementActor(database.connection, "Synthetic first administrator", ["ADMINISTRATOR", "REQUESTER"], password);
     secondAdmin = await managementActor(database.connection, "Synthetic second administrator", ["ADMINISTRATOR", "REQUESTER"], password);

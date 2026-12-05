@@ -2,7 +2,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { formatMoney, safeItemTotal, sumAmounts, type RequestRevision } from "@workflow/contracts";
 import { ActionButton } from "~/components/actions/ActionButton";
 import { Input } from "~/components/ui/input";
-import { preferredBrowserLocale } from "~/modules/requests/requestPresentation";
+import { useLanguagePreference } from "~/modules/preferences/languagePreference";
 
 export interface IEditableLineItem
 {
@@ -20,8 +20,10 @@ export interface ILineItemsEditorProps
     locale?: "en" | "th";
 }
 
-export function LineItemsEditor({ items, onChange, errorFor, disabled = false, locale = preferredBrowserLocale() }: ILineItemsEditorProps)
+export function LineItemsEditor({ items, onChange, errorFor, disabled = false, locale: localeProp }: ILineItemsEditorProps)
 {
+    const preferredLocale = useLanguagePreference();
+    const locale = localeProp ?? preferredLocale;
     const rowTotals = items.map((item) => safeItemTotal(item.quantity, item.unitAmount));
     const validTotals = rowTotals.filter((total): total is string => total !== null);
     const listError = errorFor("lineItems");
@@ -83,8 +85,10 @@ export interface ILineItemsSummaryProps
     locale?: "en" | "th";
 }
 
-export function LineItemsSummary({ items, amount, currency, locale = preferredBrowserLocale() }: ILineItemsSummaryProps)
+export function LineItemsSummary({ items, amount, currency, locale: localeProp }: ILineItemsSummaryProps)
 {
+    const preferredLocale = useLanguagePreference();
+    const locale = localeProp ?? preferredLocale;
     const code = currency ?? "THB";
     return <div className="space-y-3">
         {items.length > 0 && <ul className="divide-y">{items.map((item) => <li key={item.id} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-2">

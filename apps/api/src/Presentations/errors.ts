@@ -4,6 +4,7 @@ import { RequestError, type RequestErrorCode } from "../Domains/Requests/Request
 import { RequestTypeError, type RequestTypeErrorCode } from "../Domains/RequestTypes/RequestTypeRules";
 import { IdentityError } from "../Domains/Identity/IdentityError";
 import { ApprovalTaskError, type ApprovalTaskErrorCode } from "../Domains/Approvals/ApprovalTaskRules";
+import { SchedulerIdentityError } from "../Domains/Sla/SchedulerIdentityError";
 
 export type HttpErrorCode = AccountErrorCode | RequestErrorCode | RequestTypeErrorCode | ApprovalTaskErrorCode | "CONFLICT" | "BAD_REQUEST" | "VALIDATION_ERROR" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR";
 export class HttpError extends Error
@@ -59,6 +60,10 @@ export function errorResponse(error: unknown, frameworkCode: string | number, re
         code = error.code === "OBJECT_NOT_FOUND" ? "NOT_FOUND" : "SERVICE_UNAVAILABLE";
     }
     else if (error instanceof HttpError) code = error.code;
+    else if (error instanceof SchedulerIdentityError)
+    {
+        code = error.code === "DISALLOWED_IDENTITY" ? "FORBIDDEN" : error.code === "IDENTITY_UNAVAILABLE" ? "SERVICE_UNAVAILABLE" : "UNAUTHENTICATED";
+    }
     else if (error instanceof IdentityError)
     {
         code = error.code === "FORBIDDEN" ? "FORBIDDEN" : error.code === "RATE_LIMITED" ? "RATE_LIMITED" : "UNAUTHENTICATED";

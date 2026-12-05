@@ -14,7 +14,7 @@ export function createProxy(apiPort: number, webPort: number, releaseSha: string
     return createServer((incoming, outgoing) =>
     {
         const path = (incoming.url ?? "/").split("?")[0];
-        const port = path === "/api" || path?.startsWith("/api/") || path === "/health" ? apiPort : webPort;
+        const port = path === "/api" || path?.startsWith("/api/") || path === "/health" || path === "/internal/jobs/sla-process" ? apiPort : webPort;
         const upstream = request({ hostname: "127.0.0.1", port, path: incoming.url, method: incoming.method, headers: forwardedHeaders(incoming.headers) }, (response) =>
         {
             outgoing.writeHead(response.statusCode ?? 502, { ...forwardedHeaders(response.headers), "x-release-sha": releaseSha });

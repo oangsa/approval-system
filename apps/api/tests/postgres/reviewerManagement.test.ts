@@ -4,6 +4,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { adminApprovalTaskSearchSchema, bulkDecisionRequestSchema, delegationCandidateSearchSchema, delegationSearchSchema, type CreateDelegation } from "@workflow/contracts";
 import { AssignmentService } from "../../src/Applications/Assignments/AssignmentService";
 import { ApprovalTaskService } from "../../src/Applications/Approvals/ApprovalTaskService";
+import { businessDueAt } from "../../src/Domains/Sla/BusinessClock";
 import { DecisionService } from "../../src/Applications/Approvals/DecisionService";
 import { CommentService } from "../../src/Applications/Requests/CommentService";
 import { AssignmentRepository, AssignmentUnitOfWork } from "../../src/Infrastructures/Database/Repositories/AssignmentRepository";
@@ -143,8 +144,9 @@ test.each([false, true])("RDB-CX-01 actual reassignment/vote race, activation=%s
         reviewerId: assigned ? item.replacement.id : item.original.id,
         version: activation ? (assigned ? 2 : 1) : 1,
         status: activation || assigned ? "ACTIONABLE" : "APPROVED",
-        dueAt: before!.dueAt,
     });
+    if (activation) expect(before!.dueAt).toBeNull();
+    else expect(after!.dueAt).toEqual(before!.dueAt);
     const [afterRequest] = await db.select().from(requests).where(eq(requests.id, request.id));
     expect(afterRequest).toMatchObject({ status: activation || assigned ? "PENDING" : "APPROVED", version: beforeRequest!.version + (voted ? 1 : 0) });
     const stages = await db.select().from(approvalStages).where(eq(approvalStages.cycleId, beforeRequest!.currentCycleId!)).orderBy(approvalStages.stageNumber);
@@ -155,6 +157,7 @@ test.each([false, true])("RDB-CX-01 actual reassignment/vote race, activation=%s
     {
         expect(slots.find((slot) => slot.id === first.slotId)).toMatchObject({ status: "APPROVED", version: 1, reviewerId: item.original.id });
         expect(stages[1]!.activatedAt).not.toBeNull();
+        expect(after!.dueAt).toEqual(businessDueAt(stages[1]!.activatedAt!, stages[1]!.slaBusinessMinutes));
     }
     const votes = await db.select().from(approvalDecisions).where(eq(approvalDecisions.slotId, first.slotId));
     expect(votes).toHaveLength(voted ? 1 : 0);

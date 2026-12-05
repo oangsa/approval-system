@@ -102,30 +102,8 @@ export function editableContent(detail: RequestDetail, definition: PublishedRequ
     return { typeId: detail.typeId, formDefinitionVersionId: revision.formDefinitionVersionId, title: detail.title, justification: detail.justification, priority: detail.priority, fields: createFieldRecord(revision.fields),
         lineItems: revision.lineItems.map(({ description, quantity, unitAmount }) => ({ description, quantity, unitAmount })), monetaryAmount: validDefinition.supportsLineItems ? null : revision.amount };
 }
-// Pure calendar seam shared by later activation/SLA features; Bangkok has no DST.
-export function businessDueAt(start: Date, minutes: number): Date
-{
-    const date = new Date(start.getTime() + 7 * 3600000);
-    let remaining = minutes;
-    while (remaining > 0)
-    {
-        const day = date.getUTCDay();
-        if (day === 0 || day === 6 || date.getUTCHours() >= 17)
-        {
-            date.setUTCDate(date.getUTCDate() + 1);
-            date.setUTCHours(9, 0, 0, 0);
-            continue;
-        }
-        if (date.getUTCHours() < 9) date.setUTCHours(9, 0, 0, 0);
-        const end = new Date(date);
-        end.setUTCHours(17, 0, 0, 0);
-        const available = (end.getTime() - date.getTime()) / 60000;
-        const consumed = Math.min(remaining, available);
-        date.setTime(date.getTime() + consumed * 60000);
-        remaining -= consumed;
-    }
-    return new Date(date.getTime() - 7 * 3600000);
-}
+// Re-export pure Bangkok business-time calculation from the dedicated SLA clock domain module.
+export { businessDueAt } from "../Sla/BusinessClock";
 
 export function assertWithdrawal(detail: RequestDetail, expectedVersion: number): void
 {

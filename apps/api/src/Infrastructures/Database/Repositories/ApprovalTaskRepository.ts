@@ -12,7 +12,7 @@ type Transaction = Parameters<Parameters<Connection["transaction"]>[0]>[0];
 const escaped = (value: string) => value.replace(/[\\%_]/g, "\\$&");
 export class ApprovalTaskRepository implements IApprovalTaskRepository
 {
-    constructor(private readonly db: Transaction)
+    constructor(private readonly db: Transaction, private readonly now: () => Date = () => new Date())
     {}
     public CurrentActor(actor: IActor)
     {
@@ -44,12 +44,12 @@ export class ApprovalTaskRepository implements IApprovalTaskRepository
     public async Search(actorId: string, query: ApprovalTaskSearch)
     {
         const predicates = this.Scope(actorId);
-        const now = new Date();
+        const now = this.now();
         for (const filter of query.search)
         {
             if (filter.name === "stageNumber") predicates.push(eq(approvalStages.stageNumber, filter.value));
             else if (filter.name === "status") predicates.push(eq(approvalSlots.status, filter.value));
-            else if (filter.name === "overdue") predicates.push(filter.value ? lte(approvalSlots.dueAt, now) : or(isNull(approvalSlots.dueAt), gt(approvalSlots.dueAt, now))!);
+            else if (filter.name === "overdue") predicates.push(filter.value ? and(eq(approvalSlots.status, "ACTIONABLE"), isNotNull(approvalSlots.dueAt), lte(approvalSlots.dueAt, now))! : or(ne(approvalSlots.status, "ACTIONABLE"), isNull(approvalSlots.dueAt), gt(approvalSlots.dueAt, now))!);
             else if (filter.name === "requestNumber")
             {
                 const value = escaped(filter.value);
@@ -94,10 +94,10 @@ export class ApprovalTaskRepository implements IApprovalTaskRepository
 }
 export class ApprovalTaskUnitOfWork implements IApprovalTaskUnitOfWork
 {
-    constructor(private readonly db: Connection)
+    constructor(private readonly db: Connection, private readonly now: () => Date = () => new Date())
     {}
     public Run<T>(operation: (repository: IApprovalTaskRepository) => Promise<T>): Promise<T>
     {
-        return this.db.transaction((tx) => operation(new ApprovalTaskRepository(tx)));
+        return this.db.transaction((tx) => operation(new ApprovalTaskRepository(tx, this.now)));
     }
 }

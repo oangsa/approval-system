@@ -155,6 +155,20 @@
       "when": 1796209598281,
       "tag": "0021_parallel_bloodstorm",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796301734190,
+      "tag": "0022_notifications-and-scheduled-job-events",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796301741258,
+      "tag": "0023_notifications-immutability-and-sla-backfill",
+      "breakpoints": true
     }
   ]
 }

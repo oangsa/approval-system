@@ -27,9 +27,20 @@ export function preflight(request: Request, allowed: readonly string[]): Respons
     const adminRequestTypeResource = /^\/api\/v1\/admin\/request-types(?:\/|$)/.test(pathname);
     const adminConfigurationResource = /^\/api\/v1\/admin\/(?:approval-policies|reviewer-assignments|budget-policies)(?:\/|$)/.test(pathname);
 
+    const notificationRead = /^\/api\/v1\/notifications\/[^/]+\/read$/.test(pathname);
+    const notificationCollection = /^\/api\/v1\/notifications\/(?:search|mark-all-read)$/.test(pathname);
     const accountRelation = /^\/api\/v1\/users\/[^/]+\/(?:roles|department)$/.test(pathname);
     const accountResource = /^\/api\/v1\/(?:users|departments)\/[0-9a-fA-F-]{36}$/.test(pathname);
-    const methods = accountRelation ? ["PUT"] : accountResource ? ["GET", "PATCH"] : attachmentDownloadResource
+
+    const methods = notificationRead
+        ? ["PATCH"]
+        : notificationCollection
+            ? ["POST"]
+            : accountRelation
+                ? ["PUT"]
+                : accountResource
+                    ? ["GET", "PATCH"]
+                    : attachmentDownloadResource
         ? ["GET"]
         : attachmentRequestResource
             ? ["GET", "POST", "DELETE"]

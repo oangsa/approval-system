@@ -12,7 +12,7 @@ test("reporting authenticates, preserves server scope and exposes direct paginat
     const scopes: unknown[] = [];
     const repository: IReportingRepository = {
         CurrentActor: async (actor) => actor,
-        Dashboard: async (actor, _scope, now) => ({ roleContext: [...actor.roles], generatedAt: now.toISOString(), summary: { ownRequests: 0, pendingRequests: 0, returnedRequests: 0, approvedRequests: 0, rejectedRequests: 0 }, recentRequests: [] }),
+        Dashboard: async (actor, _scope, now) => ({ roleContext: [...actor.roles], generatedAt: now.toISOString(), unreadNotifications: 0, summary: { ownRequests: 0, pendingRequests: 0, returnedRequests: 0, approvedRequests: 0, rejectedRequests: 0 }, recentRequests: [] }),
         Search: async (_actor, scope, query) =>
         {
             scopes.push(scope);

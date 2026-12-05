@@ -11,7 +11,8 @@ import { IdentityRepository } from "../../src/Infrastructures/Database/Repositor
 import { seededDefinition } from "../../src/Infrastructures/Database/seedRequests";
 import type { IActor } from "../../src/Domains/Identity/Identity";
 import type { IStageDefinition } from "../../src/Domains/Requests/RequestRules";
-import { approvalCycles, approvalDecisions, approvalPolicyVersions, approvalSlots, approvalStages, departmentMemberships, departments, decisionIdempotencyRecords, requestAuditEvents, requestOutboxEvents, requestRevisions, requests, requestTypes, requestTypeVersions, reviewerAssignmentRules, sessionFamilies, userRoles, users } from "../../src/Infrastructures/Database/schema";
+import { businessDueAt } from "../../src/Domains/Sla/BusinessClock";
+import { approvalCycles, approvalDecisions, approvalPolicyVersions, approvalSlots, approvalStages, notifications, departmentMemberships, departments, decisionIdempotencyRecords, requestAuditEvents, requestOutboxEvents, requestRevisions, requests, requestTypes, requestTypeVersions, reviewerAssignmentRules, sessionFamilies, userRoles, users } from "../../src/Infrastructures/Database/schema";
 const database = createTestDatabase(), observer = createTestDatabase();
 const db = database.connection;
 const service = new RequestService(new RequestUnitOfWork(db));
@@ -170,10 +171,11 @@ test.each([false, true])("two-stage completion activates once and replay preserv
     const result = await decisions.Decide(item.reviewer, item.slot, approve, key);
     expect(result).toMatchObject({ requestStatus: "PENDING", currentStageNumber: 2 });
     const activated = await evidence(item.submitted.id);
+    const activatedStage2 = activated.stages.find((stage) => stage.stageNumber === 2)!;
     expect(activated.stages.find((stage) => stage.stageNumber === 1)).toMatchObject({ status: "COMPLETED", activatedAt: first.activatedAt });
-    expect(activated.stages.find((stage) => stage.stageNumber === 2)).toMatchObject({ status: "ACTIVE", activatedAt: expect.any(Date) });
+    expect(activatedStage2).toMatchObject({ status: "ACTIVE", activatedAt: expect.any(Date) });
     expect(activated.slots.find((slot) => slot.id === item.slot)?.dueAt).toEqual(before.slots.find((slot) => slot.id === item.slot)?.dueAt);
-    expect(activated.slots.find((slot) => slot.id === futureSlot.slotId)).toMatchObject({ status: "ACTIONABLE", version: 1, dueAt: null });
+    expect(activated.slots.find((slot) => slot.id === futureSlot.slotId)).toMatchObject({ status: "ACTIONABLE", version: 1, dueAt: businessDueAt(activatedStage2.activatedAt!, activatedStage2.slaBusinessMinutes) });
     expect(activated.outbox.filter((event) => event.eventType === "APPROVAL_STAGE_ACTIVATED")).toEqual([expect.objectContaining({ eventKey: "stage-activated:" + future.id, payload: { requestId: item.submitted.id, cycleId: item.submitted.currentCycleId } })]);
     expect(await independent.Decide(item.reviewer, item.slot, approve, key)).toEqual(result);
     expect(await evidence(item.submitted.id)).toEqual(activated);
@@ -961,7 +963,9 @@ test("TP-R2 waiting replacement survives activation", async () =>
     expect(reassigned.cycles[0]!.snapshot).toEqual(before.cycles[0]!.snapshot);
     expect(await decisions.Decide(item.reviewer, item.slot, approve, randomUUID())).toMatchObject({ requestStatus: "PENDING", currentStageNumber: 2 });
     const activated = await evidence(item.submitted.id);
-    expect(activated.slots.find((slot) => slot.id === future.slotId)).toMatchObject({ reviewerId: item.other.account.id, status: "ACTIONABLE", version: 2, dueAt: null });
+    const activatedStage2 = activated.stages.find((stage) => stage.stageNumber === 2)!;
+    expect(activatedStage2.activatedAt).toBeInstanceOf(Date);
+    expect(activated.slots.find((slot) => slot.id === future.slotId)).toMatchObject({ reviewerId: item.other.account.id, status: "ACTIONABLE", version: 2, dueAt: businessDueAt(activatedStage2.activatedAt!, activatedStage2.slaBusinessMinutes) });
     expect(activated.outbox.filter((event) => event.eventType === "APPROVAL_STAGE_ACTIVATED")).toHaveLength(1);
     await expect(decisions.Decide(item.reviewer, future.slotId, approve, randomUUID())).rejects.toMatchObject({ code: "NOT_FOUND" });
     await expect(decisions.Decide(item.other, future.slotId, { ...approve, expectedVersion: 1 }, randomUUID())).rejects.toMatchObject({ code: "APPROVAL_TASK_STALE" });
@@ -1006,9 +1010,15 @@ test("TP-R2 grouped assignment requires both votes after replacement", async () 
 
 test.each(["missing", "extra", "unknown", "balanced"] as const)("TP-R2 rejects malformed %s slot counts without writes", async (kind) =>
 {
-    const item = kind === "balanced" ? await pending(true) : await groupedPending();
+    const item = kind === "missing" ? await pending(false, true) : kind === "balanced" ? await pending(true) : await groupedPending();
     const before = await evidence(item.submitted.id), slot = before.slots.find((row) => row.id === item.slot)!;
-    if (kind === "missing") await db.delete(approvalSlots).where(eq(approvalSlots.id, item.peerSlot!));
+    if (kind === "missing")
+    {
+        const waiting = before.slots.find((row) => row.status === "WAITING")!;
+        expect(waiting.status).toBe("WAITING");
+        expect(await db.select().from(notifications).where(eq(notifications.taskId, waiting.id))).toHaveLength(0);
+        await db.delete(approvalSlots).where(eq(approvalSlots.id, waiting.id));
+    }
     if (kind === "extra" || kind === "unknown")
     {
         const extra = await fixture();
@@ -1016,6 +1026,12 @@ test.each(["missing", "extra", "unknown", "balanced"] as const)("TP-R2 rejects m
     }
     if (kind === "balanced") await db.update(approvalSlots).set({ assignmentKey: "review" }).where(eq(approvalSlots.id, item.peerSlot!));
     const malformed = await evidence(item.submitted.id);
+    if (kind === "missing")
+    {
+        const deleted = before.slots.find((row) => row.status === "WAITING")!;
+        expect(malformed.slots.some((row) => row.id === deleted.id)).toBe(false);
+        expect(malformed.slots).toHaveLength(before.slots.length - 1);
+    }
     await expect(decisions.Decide(item.reviewer, item.slot, approve, randomUUID())).rejects.toMatchObject({ code: "INVALID_REQUEST_TRANSITION" });
     expect(await evidence(item.submitted.id)).toEqual(malformed);
 });
