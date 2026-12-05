@@ -6,6 +6,7 @@ import type { ReportSearch } from "@workflow/contracts";
 import { ApiFailure } from "../../app/api/errors";
 import { reportingApi } from "../../app/api/reporting";
 import { beginSession, currentGeneration, endSession } from "../../app/api/tokenStore";
+import { LanguageControl } from "../../app/components/preferences/LanguageControl";
 import { PreferencesProvider } from "../../app/modules/preferences/preferencesContext";
 import { ReportsPage } from "../../app/modules/reports/ReportsPage";
 import { server } from "../helpers/server";
@@ -318,4 +319,33 @@ test("Thai report filters and safe PDF error retain the current view", async () 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("safe-id");
     expect(alert).not.toHaveTextContent("SELECT secret");
+});
+
+
+test("report labels and filter accessibility switch languages without changing the export query", async () =>
+{
+    const search = vi.spyOn(reportingApi, "search").mockResolvedValue({ items: [
+        { dimension: "OUTCOME", key: "APPROVED", label: "APPROVED", count: 3 },
+        { dimension: "DEPARTMENT", key: "UNASSIGNED", label: "No department", count: 2 },
+        { dimension: "DEPARTMENT", key: "actual", label: "Finance", count: 1 },
+        { dimension: "TYPE", key: "fallback-type", label: "Fallback", count: 1 },
+    ], pagination });
+    const exportPdf = vi.spyOn(reportingApi, "exportPdf").mockResolvedValue(undefined);
+    render(<PreferencesProvider initialLanguage="en" detectClientLanguage={false}><MemoryRouter initialEntries={["/reports?dimension=OUTCOME&status=APPROVED&departmentId=ISNULL&createdFrom=2026-11-01"]}><LanguageControl /><ReportsPage /></MemoryRouter></PreferencesProvider>);
+    expect(await screen.findByText("No department")).toBeVisible();
+    expect(screen.getByText("Approved", { selector: "td" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Remove Created from filter" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "ไทย" }));
+    expect(screen.getByText("อนุมัติแล้ว", { selector: "td" })).toBeVisible();
+    expect(screen.getByText("ไม่มีแผนก", { selector: "td" })).toBeVisible();
+    expect(screen.getByText("Finance")).toBeVisible();
+    expect(screen.getByText("Fallback")).toBeVisible();
+    expect(screen.getByRole("button", { name: "นำตัวกรอง สร้างตั้งแต่ ออก" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "นำตัวกรอง แผนก ออก" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "ดาวน์โหลดหน้านี้เป็น PDF" }));
+    const expectedQuery = search.mock.calls[0]?.[0];
+    expect(expectedQuery).toBeDefined();
+    expect(exportPdf).toHaveBeenCalledWith(expectedQuery, expect.anything());
+    fireEvent.click(screen.getByRole("button", { name: "English" }));
+    expect(screen.getByText("Approved", { selector: "td" })).toBeVisible();
 });

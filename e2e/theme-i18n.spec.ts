@@ -136,3 +136,25 @@ test("OPS-05: public account forms preserve drafts across locale changes and sha
         await expectNoPageOverflow(page);
     }
 });
+
+
+test("OPS-05: report values, filter names and PDF errors change language", async ({ page, context }, testInfo) =>
+{
+    await context.addCookies([{ name: "workflow_lang", value: "en", url: testInfo.project.use.baseURL! }]);
+    await loginIssue17(page);
+    await page.route("**/api/v1/reports/requests/search", (route) => route.fulfill({
+        json: [{ dimension: "OUTCOME", key: "APPROVED", label: "APPROVED", count: 3 }],
+        headers: { "X-Pagination": JSON.stringify({ currentPage: 1, pageSize: 20, totalPages: 1, totalCount: 1, hasPrevious: false, hasNext: false }) },
+    }));
+    await page.route("**/api/v1/reports/requests/pdf", (route) => route.fulfill({ status: 500, json: { code: "INTERNAL_ERROR", message: "failure", requestId: "browser-test" } }));
+    await page.goto("/reports?dimension=OUTCOME&status=APPROVED");
+    await expect(page.getByRole("cell", { name: "Approved" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Remove Status filter" })).toBeVisible();
+    await page.getByRole("group", { name: "Language", exact: true }).getByRole("button", { name: "ไทย" }).click();
+    await expect(page.getByRole("cell", { name: "อนุมัติแล้ว" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "นำตัวกรอง สถานะ ออก" })).toBeVisible();
+    await page.getByRole("button", { name: "ดาวน์โหลดหน้านี้เป็น PDF" }).click();
+    await expect(page.getByRole("alert")).toContainText("เกิดข้อผิดพลาดที่ไม่คาดคิด กรุณาลองใหม่อีกครั้ง");
+    await expect(page.getByRole("button", { name: "ลองดาวน์โหลด PDF อีกครั้ง" })).toBeVisible();
+    await expect(page).toHaveURL(/status=APPROVED/);
+});
