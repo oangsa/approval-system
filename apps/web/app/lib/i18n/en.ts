@@ -1,9 +1,34 @@
+import { accountEn } from "./accountMessages";
+import { notificationEn } from "./notificationMessages";
+import { incomingEn } from "./incomingMessages";
 import { reportReviewEn } from "./reportReviewMessages";
 import { sharedEn } from "./sharedMessages";
 import { requestsEn } from "./requestsMessages";
 import { adminEn } from "./adminMessages";
 
 export const en = {
+    ...accountEn,
+    ...notificationEn,
+    ...incomingEn,
+    "bulk.selected": "{count} selected · maximum 25",
+    "bulk.approve": "Approve selected",
+    "bulk.results": "Bulk approval results",
+    "bulk.count": "{succeeded} approved; {failed} failed",
+    "bulk.task": "Selected review task",
+    "bulk.recorded": "Approval recorded",
+    "bulk.retryHelp": "Refresh and select only failures still eligible in the current queue. Each retry is a new confirmed action.",
+    "bulk.retry": "Refresh failed tasks for retry",
+    "bulk.close": "Close dialog",
+    "bulk.title": "Approve selected tasks",
+    "bulk.description": "Each task is authorized and committed independently. Some tasks may fail without undoing successful approvals.",
+    "bulk.question": "Approve {count} selected tasks?",
+    "bulk.stage": "Stage {number}",
+    "bulk.cancel": "Cancel",
+    "bulk.pending": "Approving…",
+    "bulk.confirm": "Confirm bulk approval",
+    "bulk.recovery": "Retry this same confirmation to recover the original batch result.",
+    "bulk.select": "Select {request} stage {stage}",
+
     "nav.delegations": "Delegations",
     "nav.notifications": "Notifications",
     "nav.users": "Users",

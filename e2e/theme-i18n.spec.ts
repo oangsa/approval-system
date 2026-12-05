@@ -71,8 +71,8 @@ test("OPS-05: delivered authenticated screens use persisted locale/theme without
 });
 
 const localizedScreens: ReadonlyArray<{ email: string; screens: ReadonlyArray<readonly [string, TranslationKey]> }> = [
-    { email: "multi@example.test", screens: [["/dashboard", "dashboard.Dashboard"], ["/requests", "requests.myRequests"], ["/reviews", "reviews.MyReviews"], ["/reports", "reports.Reports"], ["/settings", "settings.accountHeading"]] },
-    { email: "admin@example.test", screens: [["/admin/request-types", "admin.requestTypes"], ["/admin/approval-policies", "admin.approvalPolicies"], ["/admin/reviewer-assignments", "admin.reviewerAssignments"], ["/admin/budget-policies", "admin.budgetPolicies"], ["/settings", "settings.accountHeading"]] },
+    { email: "multi@example.test", screens: [["/dashboard", "dashboard.Dashboard"], ["/requests", "requests.myRequests"], ["/reviews", "reviews.MyReviews"], ["/delegations", "incoming.delegations"], ["/notifications", "notification.Notifications"], ["/reports", "reports.Reports"], ["/settings", "settings.accountHeading"]] },
+    { email: "admin@example.test", screens: [["/admin/request-types", "admin.requestTypes"], ["/admin/approval-policies", "admin.approvalPolicies"], ["/admin/reviewer-assignments", "admin.reviewerAssignments"], ["/admin/budget-policies", "admin.budgetPolicies"], ["/admin/escalations", "incoming.escalationsAndReviewerRouting"], ["/admin/users", "account.users.title"], ["/admin/departments", "account.departments.title"], ["/settings", "settings.accountHeading"]] },
 ];
 
 for (const locale of ["en", "th"] as const)
@@ -102,3 +102,37 @@ for (const locale of ["en", "th"] as const)
         }
     }
 }
+
+test("OPS-05: public account forms preserve drafts across locale changes and share persisted preferences", async ({ page, context }, testInfo) =>
+{
+    const origin = testInfo.project.use.baseURL!;
+    await context.addCookies([
+        { name: "workflow_lang", value: "en", url: origin },
+        { name: "workflow_theme", value: "light", url: origin },
+    ]);
+    await page.setViewportSize({ width: 390, height: 900 });
+    await page.goto("/auth/register");
+    await expect(page.getByRole("heading", { name: "Create account", exact: true })).toBeVisible();
+    const name = page.locator('input[autocomplete="name"]');
+    const email = page.locator('input[autocomplete="username"]');
+    await name.fill("Account integration draft");
+    await email.fill("draft@example.test");
+    await page.getByRole("button", { name: "ไทย", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "สร้างบัญชี", exact: true })).toBeVisible();
+    await expect(name).toHaveValue("Account integration draft");
+    await expect(email).toHaveValue("draft@example.test");
+    await page.getByRole("button", { name: "มืด", exact: true }).click();
+    await expectNoPageOverflow(page);
+    await page.screenshot({ path: testInfo.outputPath("register-th-dark-mobile.png"), fullPage: true });
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("lang", "th");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(page.locator("html")).toHaveClass(/dark/);
+    for (const [path, heading] of [["/auth/recover", th["account.recover.title"]], ["/auth/assisted-reset", th["account.assisted.title"]]] as const)
+    {
+        await page.goto(path);
+        await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+        await expect(page.getByRole("group", { name: "ภาษา", exact: true })).toBeVisible();
+        await expectNoPageOverflow(page);
+    }
+});

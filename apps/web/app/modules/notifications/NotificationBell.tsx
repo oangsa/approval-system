@@ -1,5 +1,4 @@
-import { useLanguagePreference } from "~/modules/preferences/languagePreference";
-import { notificationCopy } from "./notificationCopy";
+import { useI18n } from "~/lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Bell, CheckCheck } from "lucide-react";
@@ -7,20 +6,10 @@ import { ActionButton } from "~/components/actions/ActionButton";
 import { NotificationEntry } from "./NotificationEntry";
 import { useOptionalNotifications } from "./NotificationProvider";
 
-function bellAriaLabel(unreadCount: number, locale: "en" | "th"): string
-{
-    if (locale === "th")
-    {
-        return unreadCount > 0 ? `การแจ้งเตือน ยังไม่อ่าน ${unreadCount} รายการ` : "การแจ้งเตือน";
-    }
-    return unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications";
-}
-
 /** Header notification bell with accessible unread count badge and quick-access popover. */
 export function NotificationBell()
 {
-    const locale = useLanguagePreference();
-    const t = (text: string) => notificationCopy(text, locale);
+    const { t } = useI18n();
     const notifications = useOptionalNotifications();
     const [open, setOpen] = useState(false);
     const triggerRef = useRef<HTMLButtonElement>(null);
@@ -78,7 +67,7 @@ export function NotificationBell()
                 size="icon"
                 type="button"
                 className="relative"
-                aria-label={bellAriaLabel(unreadCount, locale)}
+                aria-label={unreadCount > 0 ? t("notification.bellUnread", { count: unreadCount }) : t("notification.Notifications")}
                 aria-expanded={open}
                 aria-controls="notifications-popover"
                 onClick={() => setOpen((previous) => !previous)}
@@ -98,14 +87,14 @@ export function NotificationBell()
                     ref={panelRef}
                     id="notifications-popover"
                     role="region"
-                    aria-label={t("Notifications")}
+                    aria-label={t("notification.Notifications")}
                     className="absolute right-0 top-full z-40 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-lg border bg-popover text-popover-foreground shadow-md sm:w-96"
                 >
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
                         <div>
-                            <p className="text-sm font-semibold">{t("Notifications")}</p>
+                            <p className="text-sm font-semibold">{t("notification.Notifications")}</p>
                             <p className="text-xs text-muted-foreground">
-                                {unreadCount > 0 ? locale === "th" ? `ยังไม่อ่าน ${unreadCount} รายการ` : `${unreadCount} unread` : t("All caught up")}
+                                {unreadCount > 0 ? t("notification.unreadCount", { count: unreadCount }) : t("notification.caughtUp")}
                             </p>
                         </div>
                         {notifications && (
@@ -117,14 +106,14 @@ export function NotificationBell()
                                 onClick={() => void notifications.markAllRead()}
                             >
                                 <CheckCheck aria-hidden="true" className="size-3.5" />
-                                <span>{markingAll ? t("Marking…") : t("Mark all as read")}</span>
+                                <span>{markingAll ? t("notification.marking") : t("notification.markAllRead")}</span>
                             </ActionButton>
                         )}
                     </div>
                     <div className="max-h-96 overflow-y-auto">
                         {error && (
                             <div role="alert" className="space-y-3 p-4">
-                                <p className="text-sm text-destructive">{t(error)}</p>
+                                <p className="text-sm text-destructive">{error}</p>
                                 {notifications && (
                                     <ActionButton
                                         type="button"
@@ -132,18 +121,18 @@ export function NotificationBell()
                                         size="small"
                                         onClick={() => void notifications.refresh()}
                                     >
-                                        {t("Retry")}
+                                        {t("notification.retry")}
                                     </ActionButton>
                                 )}
                             </div>
                         )}
                         {loading && previewItems.length === 0 ? (
                             <p role="status" className="px-4 py-6 text-sm text-muted-foreground">
-                                {t("Loading notifications…")}
+                                {t("notification.loading")}
                             </p>
                         ) : previewItems.length === 0 && !error ? (
                             <p role="status" className="px-4 py-6 text-sm text-muted-foreground">
-                                {t("No unread notifications.")}
+                                {t("notification.previewEmpty")}
                             </p>
                         ) : previewItems.length > 0 ? (
                             <ul className="divide-y">
@@ -168,7 +157,7 @@ export function NotificationBell()
                             onClick={() => setOpen(false)}
                             className="flex min-h-10 w-full items-center justify-center rounded-md px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
                         >
-                            {t("View all notifications")}
+                            {t("notification.viewAll")}
                         </Link>
                     </div>
                 </div>

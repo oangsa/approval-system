@@ -1,3 +1,6 @@
+import { formatInstantBangkok } from "~/lib/i18n/formatters";
+import { useI18n } from "~/lib/i18n";
+import { formatMessageFailure, type IMessageFailure } from "~/lib/i18n/errors";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigationType, useSearchParams } from "react-router";
 import { AlertTriangle } from "lucide-react";
@@ -7,13 +10,22 @@ import { RequestCollection } from "~/components/collections/RequestCollection";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { useSession } from "~/modules/auth/sessionContext";
 import { ReviewerPicker } from "~/modules/delegations/ReviewerPicker";
-import { formatInstant } from "~/modules/reviews/formatDue";
-import { reviewerFailure, searchAdminTasks } from "~/services/reviewerManagementService";
+import { searchAdminTasks } from "~/services/reviewerManagementService";
 import { buildAdminTaskQuery } from "./adminTaskQuery";
 import { ReassignDialog } from "./ReassignDialog";
 
 const maxSearchPage = 10000;
 const maxPageCorrections = 2;
+const sortLabels = {
+    "dueAt asc": "reviews.DueDateAscending",
+    "dueAt desc": "reviews.DueDateDescending",
+    "updatedAt asc": "incoming.updatedAscending",
+    "updatedAt desc": "incoming.updatedDescending",
+    "createdAt asc": "incoming.createdAscending",
+    "createdAt desc": "incoming.createdDescending",
+    "requestNumber asc": "reviews.RequestNumberAscending",
+    "requestNumber desc": "reviews.RequestNumberDescending",
+} as const;
 
 interface IPageCorrections
 {
@@ -29,6 +41,7 @@ interface IEscalationsPageProps
 
 export function EscalationsPage({ navigationPending }: IEscalationsPageProps)
 {
+    const { t, locale } = useI18n();
     const { user, generation } = useSession();
     const admin = !!user?.roles.includes("ADMINISTRATOR");
     const [params, setParams] = useSearchParams();
@@ -39,7 +52,7 @@ export function EscalationsPage({ navigationPending }: IEscalationsPageProps)
     const operation = `${generation}:${refresh}`;
     const routeKey = `${operation}:${serialized}`;
     const key = `${locationKey}:${routeKey}`;
-    const [state, setState] = useState<{ key: string; data: Awaited<ReturnType<typeof searchAdminTasks>> | null; error: string } | null>(null);
+    const [state, setState] = useState<{ key: string; data: Awaited<ReturnType<typeof searchAdminTasks>> | null; error: IMessageFailure | null } | null>(null);
     const corrections = useRef<IPageCorrections | null>(null);
     const activeController = useRef<AbortController | null>(null);
     const committed = useRef({ key, admin, navigationPending });
@@ -83,8 +96,8 @@ export function EscalationsPage({ navigationPending }: IEscalationsPageProps)
         const isCurrent = () => !signal.aborted && activeController.current === controller
             && committed.current.key === key && committed.current.admin && !committed.current.navigationPending;
         if (!isCurrent()) return;
-        setState({ key, data: null, error: "" });
-        const showError = (error: string) =>
+        setState({ key, data: null, error: null });
+        const showError = (error: IMessageFailure | null) =>
         {
             if (isCurrent()) setState({ key, data: null, error });
         };
@@ -101,7 +114,7 @@ export function EscalationsPage({ navigationPending }: IEscalationsPageProps)
             }
             catch
             {
-                showError("Invalid routing filters or task link.");
+                showError({ key: "incoming.invalidRoutingFiltersOrTaskLink" });
                 return;
             }
             const taskId = route.get("taskId")?.toLowerCase();
@@ -112,7 +125,7 @@ export function EscalationsPage({ navigationPending }: IEscalationsPageProps)
             const containsTask = (result: typeof data) => result.items.some((task) => task.id.toLowerCase() === taskId);
             if (!taskId || containsTask(data))
             {
-                setState({ key, data, error: "" });
+                setState({ key, data, error: null });
                 return;
             }
 
@@ -127,7 +140,7 @@ export function EscalationsPage({ navigationPending }: IEscalationsPageProps)
 
                 if (navigation.count >= maxPageCorrections)
                 {
-                    showError("The routing queue changed while locating this task. Please retry.");
+                    showError({ key: "incoming.theRoutingQueueChangedWhileLocating" });
                     return;
                 }
                 route.set("page", String(page));
@@ -140,13 +153,13 @@ export function EscalationsPage({ navigationPending }: IEscalationsPageProps)
             }
             if (data.pagination.totalPages > maxSearchPage)
             {
-                showError("Task search exceeded the supported page limit.");
+                showError({ key: "incoming.taskSearchExceededTheSupportedPage" });
                 return;
             }
-            showError("This escalated task is unavailable or has been resolved.");
+            showError({ key: "incoming.thisEscalatedTaskIsUnavailableOr" });
         }).catch((failure: unknown) =>
         {
-            if (isCurrent()) showError(reviewerFailure(failure));
+            if (isCurrent()) showError({ key: "incoming.actionFailed", cause: failure });
         });
         return () => controller.abort();
     }, [admin, navigationPending, key, navigationType, operation, routeKey, serialized, generation, setParams]);
@@ -179,26 +192,26 @@ export function EscalationsPage({ navigationPending }: IEscalationsPageProps)
     }
     const highlightedTaskId = params.get("taskId")?.toLowerCase() ?? null;
     const reviewerId = params.get("reviewer");
-    const selectedReviewer = reviewerId && (reviewer?.id === reviewerId ? reviewer : { id: reviewerId, displayName: "Selected reviewer" });
-    const action = (task: AdminApprovalTaskSummary) => <ActionButton type="button" onClick={() => setSelected(task)}>Reassign reviewer</ActionButton>;
+    const selectedReviewer = reviewerId && (reviewer?.id === reviewerId ? reviewer : { id: reviewerId, displayName: t("incoming.selectedReviewer") });
+    const action = (task: AdminApprovalTaskSummary) => <ActionButton type="button" onClick={() => setSelected(task)}>{t("incoming.reassignReviewer")}</ActionButton>;
     function dueLabel(task: AdminApprovalTaskSummary): string
     {
-        return task.status === "WAITING" || !task.dueAt ? "—" : formatInstant(task.dueAt);
+        return task.status === "WAITING" || !task.dueAt ? "—" : `${formatInstantBangkok(task.dueAt, locale)} (${t("timezone.bangkok")})`;
     }
     function isOverdue(task: AdminApprovalTaskSummary): boolean
     {
         return task.status === "ACTIONABLE" && task.overdue;
     }
-    return <div className="space-y-6"><PageHeader title="Escalations and reviewer routing" /><p className="max-w-3xl text-sm text-muted-foreground">Routing metadata only. Default view shows overdue actionable slots. Filter Waiting to correct future-stage assignments before activation.</p>
-        {!admin ? <p role="alert">Administrator access required.</p> : <><form className="flex flex-wrap items-end gap-3" onSubmit={(event) =>
+    return <div className="space-y-6"><PageHeader title={t("incoming.escalationsAndReviewerRouting")} /><p className="max-w-3xl text-sm text-muted-foreground">{t("incoming.routingMetadataOnlyDefaultViewShows")}</p>
+        {!admin ? <p role="alert">{t("incoming.administratorAccessRequired")}</p> : <><form className="flex flex-wrap items-end gap-3" onSubmit={(event) =>
 {
  event.preventDefault(); update("search", term.trim());
-}}><label className="grid gap-1 text-sm">Request number<input className="min-h-11 rounded-md border bg-background px-3" maxLength={100} value={term} onChange={(event) => setTerm(event.target.value)} /></label><ActionButton type="submit">Search</ActionButton><ActionButton type="button" onClick={() => setRefresh((value) => value + 1)}>Refresh</ActionButton><ActionButton type="button" onClick={resetFilters}>Reset filters</ActionButton></form>
-            <div className="grid gap-4 rounded-lg border p-4 sm:grid-cols-2 lg:grid-cols-3"><label className="grid gap-1 text-sm">Task status<select className="min-h-11 rounded-md border bg-background px-3" value={params.get("status") ?? ""} onChange={(event) => update("status", event.target.value)}><option value="">Default overdue view</option><option value="ACTIONABLE">Actionable</option><option value="WAITING">Waiting</option></select></label><label className="grid gap-1 text-sm">Stage<select className="min-h-11 rounded-md border bg-background px-3" value={params.get("stage") ?? ""} onChange={(event) => update("stage", event.target.value)}><option value="">All stages</option><option value="1">Stage 1</option><option value="2">Stage 2</option></select></label><label className="grid gap-1 text-sm">Overdue<select className="min-h-11 rounded-md border bg-background px-3" value={params.get("overdue") ?? ""} onChange={(event) => update("overdue", event.target.value)}><option value="">Any</option><option value="true">Overdue</option><option value="false">Not overdue</option></select></label>{["dueFrom", "dueTo"].map((name) => <label key={name} className="grid gap-1 text-sm">{name === "dueFrom" ? "Due from (Bangkok)" : "Due through (Bangkok)"}<input type="datetime-local" className="min-h-11 min-w-0 rounded-md border bg-background px-3" value={params.get(name) ?? ""} onChange={(event) => update(name, event.target.value)} /></label>)}<label className="grid gap-1 text-sm">Sort<select className="min-h-11 rounded-md border bg-background px-3" value={params.get("sort") ?? "dueAt asc"} onChange={(event) => update("sort", event.target.value)}>{["dueAt asc", "dueAt desc", "updatedAt asc", "updatedAt desc", "createdAt asc", "createdAt desc", "requestNumber asc", "requestNumber desc"].map((value) => <option key={value}>{value}</option>)}</select></label><ReviewerPicker admin value={selectedReviewer || null} onChange={(value) =>
+}}><label className="grid gap-1 text-sm">{t("incoming.requestNumber")}<input className="min-h-11 rounded-md border bg-background px-3" maxLength={100} value={term} onChange={(event) => setTerm(event.target.value)} /></label><ActionButton type="submit">{t("incoming.search")}</ActionButton><ActionButton type="button" onClick={() => setRefresh((value) => value + 1)}>{t("incoming.refresh")}</ActionButton><ActionButton type="button" onClick={resetFilters}>{t("incoming.resetFilters")}</ActionButton></form>
+            <div className="grid gap-4 rounded-lg border p-4 sm:grid-cols-2 lg:grid-cols-3"><label className="grid gap-1 text-sm">{t("incoming.taskStatus")}<select className="min-h-11 rounded-md border bg-background px-3" value={params.get("status") ?? ""} onChange={(event) => update("status", event.target.value)}><option value="">{t("incoming.defaultOverdueView")}</option><option value="ACTIONABLE">{t("incoming.actionable")}</option><option value="WAITING">{t("incoming.waiting")}</option></select></label><label className="grid gap-1 text-sm">{t("incoming.stage")}<select className="min-h-11 rounded-md border bg-background px-3" value={params.get("stage") ?? ""} onChange={(event) => update("stage", event.target.value)}><option value="">{t("incoming.allStages")}</option><option value="1">{t("incoming.stage1")}</option><option value="2">{t("incoming.stage2")}</option></select></label><label className="grid gap-1 text-sm">{t("incoming.overdue")}<select className="min-h-11 rounded-md border bg-background px-3" value={params.get("overdue") ?? ""} onChange={(event) => update("overdue", event.target.value)}><option value="">{t("incoming.any")}</option><option value="true">{t("incoming.overdue")}</option><option value="false">{t("incoming.notOverdue")}</option></select></label>{["dueFrom", "dueTo"].map((name) => <label key={name} className="grid gap-1 text-sm">{name === "dueFrom" ? t("incoming.dueFromBangkok") : t("incoming.dueThroughBangkok")}<input type="datetime-local" className="min-h-11 min-w-0 rounded-md border bg-background px-3" value={params.get(name) ?? ""} onChange={(event) => update(name, event.target.value)} /></label>)}<label className="grid gap-1 text-sm">{t("incoming.sort")}<select className="min-h-11 rounded-md border bg-background px-3" value={params.get("sort") ?? "dueAt asc"} onChange={(event) => update("sort", event.target.value)}>{Object.entries(sortLabels).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></label><ReviewerPicker admin value={selectedReviewer || null} onChange={(value) =>
 {
  setReviewer(value); update("reviewer", value?.id ?? "");
 }} /></div>
-            <RequestCollection items={current?.data?.items ?? []} pagination={current?.data?.pagination ?? null} loading={!current || !current.data && !current.error} error={current?.error ?? ""} columns={["Request", "Stage / status", "Assigned reviewer", "Deadline", "Actions"]} onRetry={() => setRefresh((value) => value + 1)} onPageChange={changePage} emptyMessage="No approval slots match this routing search." renderDesktopRow={(task) => <><td className="p-3 font-medium">{task.requestNumber}{highlightedTaskId === task.id.toLowerCase() && <span className="ml-2 inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-foreground">Escalated task</span>}</td><td className="p-3">Stage {task.stageNumber} · {task.status} · Task version {task.version}</td><td className="p-3">{task.assignedReviewer.displayName}</td><td className="p-3"><span>{dueLabel(task)}</span>{isOverdue(task) && <p className="mt-1 inline-flex items-center gap-1 font-medium text-destructive"><AlertTriangle aria-hidden="true" className="size-3.5" />Overdue</p>}</td><td className="p-3">{action(task)}</td></>} renderMobileCard={(task) => <div className="space-y-2"><p className="font-medium">{task.requestNumber} · Stage {task.stageNumber}{highlightedTaskId === task.id.toLowerCase() && <span className="ml-2 inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-foreground">Escalated task</span>}</p><p>Task version {task.version} · {task.status} · {task.assignedReviewer.displayName}</p><div className="flex flex-wrap items-center gap-2"><span>{dueLabel(task)}</span>{isOverdue(task) && <span className="inline-flex items-center gap-1 font-medium text-destructive"><AlertTriangle aria-hidden="true" className="size-3.5" />Overdue</span>}</div>{action(task)}</div>} />
+            <RequestCollection items={current?.data?.items ?? []} pagination={current?.data?.pagination ?? null} loading={!current || !current.data && !current.error} error={formatMessageFailure(current?.error, locale)} columns={[t("incoming.request"), t("incoming.stageStatus"), t("incoming.assignedReviewer"), t("incoming.deadline"), t("incoming.actions")]} onRetry={() => setRefresh((value) => value + 1)} onPageChange={changePage} emptyMessage={t("incoming.noApprovalSlotsMatchThisRouting")} renderDesktopRow={(task) => <><td className="p-3 font-medium">{task.requestNumber}{highlightedTaskId === task.id.toLowerCase() && <span className="ml-2 inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-foreground">{t("incoming.escalatedTask")}</span>}</td><td className="p-3">{t("bulk.stage", { number: task.stageNumber })} · {t(task.status === "WAITING" ? "incoming.waiting" : "incoming.actionable")} · {t("incoming.taskVersionNumber", { version: task.version })}</td><td className="p-3">{task.assignedReviewer.displayName}</td><td className="p-3"><span>{dueLabel(task)}</span>{isOverdue(task) && <p className="mt-1 inline-flex items-center gap-1 font-medium text-destructive"><AlertTriangle aria-hidden="true" className="size-3.5" />{t("incoming.overdue")}</p>}</td><td className="p-3">{action(task)}</td></>} renderMobileCard={(task) => <div className="space-y-2"><p className="font-medium">{task.requestNumber} · {t("bulk.stage", { number: task.stageNumber })}{highlightedTaskId === task.id.toLowerCase() && <span className="ml-2 inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-foreground">{t("incoming.escalatedTask")}</span>}</p><p>{t("incoming.taskVersionNumber", { version: task.version })} · {t(task.status === "WAITING" ? "incoming.waiting" : "incoming.actionable")} · {task.assignedReviewer.displayName}</p><div className="flex flex-wrap items-center gap-2"><span>{dueLabel(task)}</span>{isOverdue(task) && <span className="inline-flex items-center gap-1 font-medium text-destructive"><AlertTriangle aria-hidden="true" className="size-3.5" />{t("incoming.overdue")}</span>}</div>{action(task)}</div>} />
         </>}{admin && selected && <ReassignDialog task={selected} onClose={closeAndRefresh} onSaved={closeAndRefresh} />}
     </div>;
 }

@@ -297,26 +297,37 @@ test("the responsive header fits and retains language and account controls", asy
     const header = page.locator("header");
     const account = header.getByRole("button", { name: "Requester A" });
     const menu = header.getByRole("button", { name: "Open navigation menu" });
+    const panel = page.locator("#account-details");
 
     for (const width of [320, 390])
     {
         await page.setViewportSize({ width, height: 844 });
         for (const locale of ["en", "th"])
         {
-            await header.locator("select").selectOption(locale);
+            const label = locale === "en" ? "English" : "ไทย";
+            await account.click();
+            await panel.getByRole("button", { name: label, exact: true }).click();
             await expect(page.locator("html")).toHaveAttribute("lang", locale);
-            await page.reload();
-            await expect(header.locator("select")).toHaveValue(locale);
-            await expect(page.locator("html")).toHaveAttribute("lang", locale);
+            await expect(panel.getByRole("button", { name: label, exact: true })).toHaveAttribute("aria-pressed", "true");
             expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-            for (const control of await header.locator("button, select").all())
+            for (const control of await header.locator("button:visible").all())
             {
                 const box = await control.boundingBox();
                 expect(box).not.toBeNull();
                 expect(box!.x).toBeGreaterThanOrEqual(0);
                 expect(box!.x + box!.width).toBeLessThanOrEqual(width);
             }
+            await page.reload();
+            await expect(page.locator("html")).toHaveAttribute("lang", locale);
+            await account.click();
+            await expect(panel.getByRole("button", { name: label, exact: true })).toHaveAttribute("aria-pressed", "true");
+            await page.keyboard.press("Escape");
+            await expect(panel).toHaveCount(0);
         }
+        // Return to English before checking the navigation and account disclosure names.
+        await account.click();
+        await panel.getByRole("button", { name: "English", exact: true }).click();
+        await page.keyboard.press("Escape");
         await menu.click();
         await expect(page.getByRole("dialog", { name: "Navigation menu" })).toBeVisible();
         await page.keyboard.press("Escape");

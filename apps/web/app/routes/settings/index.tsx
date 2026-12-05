@@ -1,3 +1,5 @@
+import type { MetaArgs } from "react-router";
+import { accountMeta, useAccountDocumentTitle } from "~/modules/accounts/accountPresentation";
 import { AccountSecurity } from "~/modules/accounts/AccountSecurity";
 import { LogOut } from "lucide-react";
 import { ActionButton } from "~/components/actions/ActionButton";
@@ -6,15 +8,16 @@ import { ThemeControl } from "~/components/preferences/ThemeControl";
 import { useI18n } from "~/lib/i18n";
 import { useSession } from "~/modules/auth/sessionContext";
 
-export function meta()
+export function meta({ matches }: Pick<MetaArgs, "matches"> = { matches: [] })
 {
-    return [{ title: "Settings · Workflow and Approval System" }];
+    return accountMeta(matches, "settings.title");
 }
 
 export default function SettingsRoute()
 {
     const { user, signOut } = useSession();
     const { t } = useI18n();
+    useAccountDocumentTitle("settings.title");
     if (!user) return null;
     return (
         <div className="max-w-lg space-y-8">

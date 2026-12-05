@@ -1,3 +1,5 @@
+import { useI18n } from "~/lib/i18n";
+import { formatMessageFailure, type IMessageFailure } from "~/lib/i18n/errors";
 import {
     createContext,
     useCallback,
@@ -14,7 +16,6 @@ import { useSession } from "~/modules/auth/sessionContext";
 import {
     markAllNotificationsRead,
     markNotificationRead,
-    notificationFailure,
     searchNotifications,
 } from "~/services/notificationService";
 
@@ -60,14 +61,14 @@ interface INotificationProviderState
     loading: boolean;
     refreshing: boolean;
     hasLoaded: boolean;
-    error: string;
+    error: IMessageFailure | null;
     pendingIds: string[];
     markingAll: boolean;
     inboxItems: Notification[];
     inboxPagination: z.infer<typeof paginationSchema> | null;
     inboxLoading: boolean;
     inboxRefreshing: boolean;
-    inboxError: string;
+    inboxError: IMessageFailure | null;
     inboxQuery: INotificationInboxQuery | null;
 }
 
@@ -80,14 +81,14 @@ function createInitialState(scope: string): INotificationProviderState
         loading: scope !== "",
         refreshing: false,
         hasLoaded: false,
-        error: "",
+        error: null,
         pendingIds: [],
         markingAll: false,
         inboxItems: [],
         inboxPagination: null,
         inboxLoading: false,
         inboxRefreshing: false,
-        inboxError: "",
+        inboxError: null,
         inboxQuery: null,
     };
 }
@@ -107,6 +108,7 @@ export function NotificationProvider({
 }: INotificationProviderProps)
 {
     const { status, user, generation } = useSession();
+    const { locale } = useI18n();
     const scope = status === "authenticated" && user ? `${generation}:${user.id}` : "";
 
     const [state, setState] = useState<INotificationProviderState>(() => createInitialState(scope));
@@ -146,7 +148,7 @@ export function NotificationProvider({
                 ...base,
                 loading: !base.hasLoaded,
                 refreshing: base.hasLoaded && manual,
-                error: manual ? "" : base.error,
+                error: manual ? null : base.error,
             };
         });
 
@@ -181,7 +183,7 @@ export function NotificationProvider({
                     loading: false,
                     refreshing: false,
                     hasLoaded: true,
-                    error: preserveError ? base.error : "",
+                    error: preserveError ? base.error : null,
                 };
             });
         }
@@ -204,7 +206,7 @@ export function NotificationProvider({
                     loading: false,
                     refreshing: false,
                     hasLoaded: true,
-                    error: notificationFailure(failure, "Could not load notifications."),
+                    error: { key: "notification.loadFailed", cause: failure },
                 };
             });
         }
@@ -240,7 +242,7 @@ export function NotificationProvider({
                 inboxQuery: query,
                 inboxLoading: !hasExisting,
                 inboxRefreshing: hasExisting,
-                inboxError: preserveError ? base.inboxError : "",
+                inboxError: preserveError ? base.inboxError : null,
             };
         });
 
@@ -280,7 +282,7 @@ export function NotificationProvider({
                     inboxPagination: result.pagination,
                     inboxLoading: false,
                     inboxRefreshing: false,
-                    inboxError: preserveError ? base.inboxError : "",
+                    inboxError: preserveError ? base.inboxError : null,
                 };
             });
         }
@@ -303,7 +305,7 @@ export function NotificationProvider({
                     ...base,
                     inboxLoading: false,
                     inboxRefreshing: false,
-                    inboxError: notificationFailure(failure, "Could not load notifications."),
+                    inboxError: { key: "notification.loadFailed", cause: failure },
                 };
             });
         }
@@ -506,8 +508,8 @@ export function NotificationProvider({
                     ...base,
                     unreadCount: nextUnreadCount,
                     pendingIds: base.pendingIds.filter((pendingId) => pendingId !== id),
-                    error: "",
-                    inboxError: "",
+                    error: null,
+                    inboxError: null,
                     previewItems: base.previewItems.map((item) => (item.id === id ? updated : item)),
                     inboxItems: base.inboxItems.map((item) => (item.id === id ? updated : item)),
                 };
@@ -523,15 +525,15 @@ export function NotificationProvider({
             }
 
             mutationFailedRef.current = true;
-            const message = notificationFailure(failure, "Could not update notification.");
+            const error: IMessageFailure = { key: "notification.updateFailed", cause: failure };
             setState((previous) =>
             {
                 const base = previous.scope === activeScope ? previous : createInitialState(activeScope);
                 return {
                     ...base,
                     pendingIds: base.pendingIds.filter((pendingId) => pendingId !== id),
-                    error: base.error || message,
-                    inboxError: base.inboxError || message,
+                    error: base.error || error,
+                    inboxError: base.inboxError || error,
                 };
             });
             return null;
@@ -562,7 +564,7 @@ export function NotificationProvider({
             return {
                 ...base,
                 markingAll: true,
-                error: "",
+                error: null,
             };
         });
 
@@ -584,14 +586,14 @@ export function NotificationProvider({
             }
 
             mutationFailedRef.current = true;
-            const message = notificationFailure(failure, "Could not mark notifications as read.");
+            const error: IMessageFailure = { key: "notification.markAllFailed", cause: failure };
             setState((previous) =>
             {
                 const base = previous.scope === activeScope ? previous : createInitialState(activeScope);
                 return {
                     ...base,
-                    error: message,
-                    inboxError: message,
+                    error,
+                    inboxError: error,
                 };
             });
             return null;
@@ -610,14 +612,14 @@ export function NotificationProvider({
             previewItems: current.previewItems,
             loading: current.loading,
             refreshing: current.refreshing,
-            error: current.error,
+            error: formatMessageFailure(current.error, locale),
             pendingIds: current.pendingIds,
             markingAll: current.markingAll,
             inboxItems: current.inboxItems,
             inboxPagination: current.inboxPagination,
             inboxLoading: current.inboxLoading,
             inboxRefreshing: current.inboxRefreshing,
-            inboxError: current.inboxError,
+            inboxError: formatMessageFailure(current.inboxError, locale),
             inboxQuery: current.inboxQuery,
             refresh,
             loadInbox,
@@ -626,7 +628,7 @@ export function NotificationProvider({
             markRead,
             markAllRead,
         }),
-        [current, refresh, loadInbox, deactivateInbox, retryInbox, markRead, markAllRead],
+        [current, locale, refresh, loadInbox, deactivateInbox, retryInbox, markRead, markAllRead],
     );
 
     return (

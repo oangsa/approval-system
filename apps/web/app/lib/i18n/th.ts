@@ -1,3 +1,6 @@
+import { accountTh } from "./accountMessages";
+import { notificationTh } from "./notificationMessages";
+import { incomingTh } from "./incomingMessages";
 import type { en } from "./en";
 import { reportReviewTh } from "./reportReviewMessages";
 import { sharedTh } from "./sharedMessages";
@@ -5,6 +8,28 @@ import { requestsTh } from "./requestsMessages";
 import { adminTh } from "./adminMessages";
 
 export const th = {
+    ...accountTh,
+    ...notificationTh,
+    ...incomingTh,
+    "bulk.selected": "เลือกแล้ว {count} รายการ · สูงสุด 25 รายการ",
+    "bulk.approve": "อนุมัติรายการที่เลือก",
+    "bulk.results": "ผลการอนุมัติหลายรายการ",
+    "bulk.count": "อนุมัติแล้ว {succeeded} รายการ; ไม่สำเร็จ {failed} รายการ",
+    "bulk.task": "งานตรวจสอบที่เลือก",
+    "bulk.recorded": "บันทึกการอนุมัติแล้ว",
+    "bulk.retryHelp": "รีเฟรชและเลือกเฉพาะรายการที่ยังมีสิทธิ์ดำเนินการ การลองอีกครั้งต้องยืนยันใหม่",
+    "bulk.retry": "รีเฟรชรายการที่ไม่สำเร็จเพื่อลองอีกครั้ง",
+    "bulk.close": "ปิดกล่องโต้ตอบ",
+    "bulk.title": "อนุมัติงานที่เลือก",
+    "bulk.description": "แต่ละงานได้รับการตรวจสอบสิทธิ์และบันทึกแยกกัน งานที่ไม่สำเร็จจะไม่ยกเลิกงานที่อนุมัติแล้ว",
+    "bulk.question": "อนุมัติงานที่เลือก {count} รายการหรือไม่?",
+    "bulk.stage": "ขั้นที่ {number}",
+    "bulk.cancel": "ยกเลิก",
+    "bulk.pending": "กำลังอนุมัติ…",
+    "bulk.confirm": "ยืนยันการอนุมัติหลายรายการ",
+    "bulk.recovery": "ยืนยันรายการเดิมอีกครั้งเพื่อเรียกผลชุดเดิม",
+    "bulk.select": "เลือก {request} ขั้นที่ {stage}",
+
     "nav.delegations": "การมอบหมาย",
     "nav.notifications": "การแจ้งเตือน",
     "nav.users": "ผู้ใช้",

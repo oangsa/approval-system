@@ -163,3 +163,18 @@ export function formatErrorWithRequestId(message: string, requestId: string | un
     }
     return translate(locale, "errors.WITH_REQUEST_ID", { message, requestId });
 }
+
+export interface IMessageFailure
+{
+    key: TranslationKey;
+    cause?: unknown;
+}
+
+export function formatMessageFailure(error: IMessageFailure | null | undefined, locale: Locale): string
+{
+    if (!error) return "";
+    const fallback = translate(locale, error.key);
+    const { message, requestId, details } = presentLocalizedFailure(error.cause, fallback, locale);
+    const summary = [message, ...new Set(details?.map((detail) => detail.localizedMessage).filter((detail) => detail !== message))].join(" ");
+    return formatErrorWithRequestId(summary, requestId, locale);
+}

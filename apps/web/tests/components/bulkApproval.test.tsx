@@ -1,3 +1,4 @@
+import { PreferencesProvider, usePreferences } from "../../app/modules/preferences/preferencesContext";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import type { ApprovalTask, BulkDecisionResult } from "@workflow/contracts";
@@ -35,14 +36,17 @@ const props = { tasks: [task, other], labels: { [task.id]: "REQ-1", [other.id]: 
 test("RDB-UI-01 mixed results show exact failures and refreshed retry without global success", async () =>
 {
     mocks.submit.mockResolvedValue({ succeeded: 1, failed: 1, results: [{ taskId: task.id, ok: true, result: { decision: "APPROVE" } }, { taskId: other.id, ok: false, error: { statusCode: 409, code: "APPROVAL_TASK_STALE", message: "Task changed" } }] });
-    render(<BulkApprovalPanel {...props} />);
+    render(<PreferencesProvider initialLanguage="en" detectClientLanguage={false}><LanguageSwitch /><BulkApprovalPanel {...props} /></PreferencesProvider>);
     fireEvent.click(screen.getByRole("button", { name: "Approve selected" }));
     expect(screen.getByText("Approve 2 selected tasks?")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Confirm bulk approval" }));
     expect(await screen.findByText("1 approved; 1 failed")).toBeVisible();
-    expect(screen.getByText("Task changed (APPROVAL_TASK_STALE)")).toBeVisible();
+    expect(screen.getByText("This approval task has changed. Reload the task and try again. (APPROVAL_TASK_STALE)")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Thai" }));
+    expect(screen.getByRole("region", { name: "ผลการอนุมัติหลายรายการ" })).toHaveTextContent("APPROVAL_TASK_STALE");
+    expect(screen.queryByText(/Task changed/)).not.toBeInTheDocument();
     expect(mocks.submit).toHaveBeenCalledWith({ items: [{ taskId: task.id, decision: "APPROVE", expectedVersion: 2 }, { taskId: other.id, decision: "APPROVE", expectedVersion: 2 }] }, 1);
-    fireEvent.click(screen.getByRole("button", { name: "Refresh failed tasks for retry" }));
+    fireEvent.click(screen.getByRole("button", { name: "รีเฟรชรายการที่ไม่สำเร็จเพื่อลองอีกครั้ง" }));
     expect(props.onRetry).toHaveBeenCalledWith([other.id]);
 });
 test("RDB-UI-01 ambiguous failure retains confirmation for same accepted batch recovery", async () =>
@@ -73,4 +77,18 @@ test("RDB-UI-01 queue refresh retains confirmation and pending actions cannot do
     view.rerender(<BulkApprovalPanel {...props} tasks={[]} labels={{}} />);
     await act(async () => resolve({ results: [], succeeded: 0, failed: 0 }));
     expect(mocks.submit).toHaveBeenCalledTimes(1);
+});
+
+function LanguageSwitch()
+{
+    const { setLanguage } = usePreferences();
+    return <button type="button" onClick={() => setLanguage("th")}>Thai</button>;
+}
+test("bulk approval switches language without losing its confirmation", () =>
+{
+    render(<PreferencesProvider initialLanguage="en" detectClientLanguage={false}><LanguageSwitch /><BulkApprovalPanel {...props} /></PreferencesProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Approve selected" }));
+    fireEvent.click(screen.getByRole("button", { name: "Thai" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("อนุมัติงานที่เลือก 2 รายการหรือไม่?");
+    expect(screen.getByRole("button", { name: "ยืนยันการอนุมัติหลายรายการ" })).toBeEnabled();
 });

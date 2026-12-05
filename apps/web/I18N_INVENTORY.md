@@ -1,6 +1,6 @@
 # Web localization implementation inventory
 
-Working tree over backend commit `6ba0c1e`, updated 2026-12-03. This is an implementation inventory; actual passing checks, failures and outstanding review gates belong in [verification](../../docs/features/pdf-report-design-localization/verification.md). It does not claim that unavailable #14–#16 screens were implemented or reviewed.
+Updated after the Sprint 3 staging integration to include the Issue #14–#16 screens. Passing checks and remaining review gates are recorded in [verification](../../docs/features/pdf-report-design-localization/verification.md).
 
 One shared preference context supplies the active locale. `en.ts` composes the canonical key set and `th.ts` satisfies that key set; feature catalogs preserve the same typed API. User-written content, configured English/Thai editor values, stable codes/operator keys, route identities, query semantics and calendar-only dates remain unchanged. Unknown error codes retain a sanitized English fallback as specified.
 
@@ -107,8 +107,31 @@ One shared preference context supplies the active locale. `en.ts` composes the c
 | `modules/admin/requestTypes/RequestTypePreview.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
 | `modules/admin/requestTypes/RequestTypesListPage.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
 
+## Integrated reviewer, escalation and notification screens
+
+| File (relative to `apps/web/app/`) | Implementation |
+| --- | --- |
+| `lib/i18n/incomingMessages.ts` | Shared typed copy for delegation, escalation routing and assignment labels. |
+| `lib/i18n/notificationMessages.ts` | Shared typed inbox, bell, pagination, destination and canonical event messages. |
+| `modules/delegations/{DelegationsPage,DelegationForm,ReviewerPicker}.tsx` | Localized lists, scopes, status labels, picker, Bangkok date-time fields, validation and retry messages. |
+| `modules/admin/escalations/{EscalationsPage,ReassignDialog}.tsx` | Localized filters, sort options, task status, Bangkok deadline display, stale result recovery and reassignment. |
+| `modules/reviews/{ReviewQueuePage,BulkApprovalPanel}.tsx` | Localized assignment and task-selection labels, confirmations, ordered results and per-item errors. |
+| `modules/notifications/{NotificationBell,NotificationEntry,NotificationList,NotificationProvider,NotificationsPage}.tsx` | Localized inbox and bell controls, status and retry messages, Bangkok timestamps and live unread counts. |
+| `modules/notifications/notificationCopy.ts` | Matches the canonical English event payloads for translation and preserves historical or custom notification text. |
+| `services/{notificationService,reviewerManagementService}.ts` | Keep queries, record labels and destination values independent of language. |
+
+## Integrated account and department screens
+
+| File (relative to `apps/web/app/`) | Implementation |
+| --- | --- |
+| `lib/i18n/accountMessages.ts` | Shared typed copy for registration, recovery, account security and account administration. |
+| `modules/accounts/{AccountSecurity,AdminDepartmentsPage,AdminUserForms,AdminUserPage,AdminUsersPage}.tsx` | Localized security and administration forms, role and department controls, validation, safe API errors and recovery. |
+| `modules/accounts/{OneTimeSecrets,PublicAccountPage,RecoveryGrantForm}.tsx` and `modules/accounts/accountPresentation.ts` | Localized account entry and recovery flows, one-time credential prompts and Bangkok recovery grant expiry. |
+| `routes/auth/{register,recover,assisted-reset}.tsx`, `routes/admin/{users/index,users/detail,departments/index}.tsx`, and `routes/settings/index.tsx` | Localized route metadata and preference controls on account surfaces. |
+| `services/accountService.ts` | Preserves failure codes and request IDs for localization at render time. |
+
 ## Related orchestration and verification
 
 `services/configurationService.ts` resolves configured type selections with the caller’s locale while preserving English fallback and server sorting. Shared binary API/service/download files preserve authenticated bytes, filename sanitization, object-URL cleanup, and generation/abort guards. PDF content remains the API’s aggregate-only projection; selecting a UI language does not alter the frozen report wire labels or backend query.
 
-Component coverage includes dictionary/placeholder parity, error-code mapping and support IDs, manual language changes preserving wizard and admin edits, English-only configured metadata, decision validation, status focus, and existing request/attachment regressions. Browser coverage and screenshots are recorded separately; automated route coverage is not a substitute for the user’s independent visual/accessibility review. Integration of future #14–#16 consumers remains a separate gate.
+Component coverage includes dictionary/placeholder parity, error-code mapping and support IDs, manual language changes preserving wizard and admin edits, English-only configured metadata, decision validation, status focus, and existing request/attachment regressions. Browser coverage and screenshots are recorded separately; automated route coverage is not a substitute for the user’s independent visual/accessibility review.
