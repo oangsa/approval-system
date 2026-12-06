@@ -104,3 +104,20 @@ test("CT-01 validates PDF export and JSON search query parity, error envelopes, 
     expect(localizedTextSchema.safeParse({ en: "   " }).success).toBe(false);
     expect(localizedTextSchema.safeParse({ en: "Valid", extra: "bad" }).success).toBe(false);
 });
+
+test("oversized report filters reject before accumulating element failures", () =>
+{
+    for (const entry of [null, { name: "invalid", condition: "invalid" }])
+    {
+        const result = reportSearchSchema.safeParse({ search: Array(200).fill(entry) });
+        expect(result.success).toBe(false);
+        if (!result.success)
+        {
+            expect(result.error.issues).toEqual([
+                expect.objectContaining({ code: "too_big", path: ["search"], maximum: 20 }),
+            ]);
+        }
+    }
+    expect(reportSearchSchema.parse({ search: [] }).search).toEqual([]);
+    expect(reportSearchSchema.parse({ search: [{ name: "status", condition: "EQUAL", value: "DRAFT" }] }).search).toHaveLength(1);
+});

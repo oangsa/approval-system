@@ -29,7 +29,7 @@
     "jose": "^6.2.15",
     "pdfkit": "^0.21.0",
     "postgres": "^3.4.8",
-    "zod": "^4.3.6"
+    "zod": "4.6.6"
   },
   "devDependencies": {
     "@types/pdfkit": "^0.17.7",

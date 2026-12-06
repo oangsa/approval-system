@@ -91,3 +91,4 @@ These are required regression targets for B04–B07 and N04. Execution results a
 | IR-03 | AC-040, AC-052 | Collaboration errors and length validation follow the active locale without reloading or losing retry state. |
 | IR-04 | AC-050, D17-01 | Export is unavailable until the current scope and attempt has loaded successfully, including pagination recovery; valid empty results remain exportable. |
 | IR-05 | AC-050 | Reject a mislabeled or empty PDF body with its request ID; preserve abort and session guards. Signature validation is not complete PDF integrity validation. |
+| IR-06 | S-12, shared UTC contracts | Patched Zod rejects oversized report filters before per-element failure accumulation; minute, second and fractional UTC inputs remain accepted unchanged, with invalid dates, clocks and offsets rejected. |
