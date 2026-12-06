@@ -27,11 +27,10 @@ export function RequestTypesListPage()
     const [attempt, setAttempt] = useState(0);
     const [result, setResult] = useState<IAdminRequestTypeSearchResult | null>(null);
     const [loading, setLoading] = useState(true);
-    const [error, setError] = useState("");
-    const [requestId, setRequestId] = useState<string | undefined>(undefined);
+    const [listFailure, setListFailure] = useState<unknown>(null);
     const [toggleTarget, setToggleTarget] = useState<AdminRequestTypeSummary | null>(null);
     const [toggleBusy, setToggleBusy] = useState(false);
-    const [toggleError, setToggleError] = useState("");
+    const [toggleFailure, setToggleFailure] = useState<unknown>(null);
     const toggleDialog = useRef<HTMLDialogElement>(null);
     const attempts = useRef(new RequestTypeActionAttempt());
 
@@ -52,7 +51,7 @@ export function RequestTypesListPage()
         if (!isAdmin) return;
         const controller = new AbortController();
         setLoading(true);
-        setError("");
+        setListFailure(null);
         const search: AdminRequestTypeSearch["search"] = [];
         if (enabledFilter !== "all") search.push({ name: "isEnabled", condition: "EQUAL", value: enabledFilter === "enabled" });
         if (draftFilter === "draft") search.push({ name: "hasDraft", condition: "EQUAL", value: true });
@@ -73,23 +72,20 @@ export function RequestTypesListPage()
             if (!controller.signal.aborted)
             {
                 setResult(data);
-                setError("");
-                setRequestId(undefined);
+                setListFailure(null);
             }
         }).catch((failure: unknown) =>
         {
             if (!controller.signal.aborted)
             {
-                const view = presentLocalizedFailure(failure, t("admin.loadTypesFailed"), locale);
-                setError(view.message);
-                setRequestId(view.requestId);
+                setListFailure(failure);
             }
         }).finally(() =>
         {
             if (!controller.signal.aborted) setLoading(false);
         });
         return () => controller.abort();
-    }, [isAdmin, generation, term, enabledFilter, draftFilter, orderBy, pageNumber, pageSize, attempt, locale, t]);
+    }, [isAdmin, generation, term, enabledFilter, draftFilter, orderBy, pageNumber, pageSize, attempt]);
 
     useEffect(() =>
     {
@@ -118,7 +114,7 @@ export function RequestTypesListPage()
     {
         if (!toggleTarget || toggleBusy) return;
         setToggleBusy(true);
-        setToggleError("");
+        setToggleFailure(null);
         try
         {
             await setAdminRequestTypeEnabled(toggleTarget.id, !toggleTarget.isEnabled, { expectedVersion: toggleTarget.version }, attempts.current, generation);
@@ -128,8 +124,7 @@ export function RequestTypesListPage()
         }
         catch (failure: unknown)
         {
-            const view = presentLocalizedFailure(failure, t("admin.updateTypeFailed"), locale);
-            setToggleError(formatErrorWithRequestId(view.message, view.requestId, locale));
+            setToggleFailure(failure);
         }
         finally
         {
@@ -138,6 +133,9 @@ export function RequestTypesListPage()
     }
 
     const filtered = !!term || enabledFilter !== "all" || draftFilter !== "all";
+    const listErrorView = listFailure !== null ? presentLocalizedFailure(listFailure, t("admin.loadTypesFailed"), locale) : null;
+    const toggleErrorView = toggleFailure !== null ? presentLocalizedFailure(toggleFailure, t("admin.updateTypeFailed"), locale) : null;
+    const toggleError = toggleErrorView ? formatErrorWithRequestId(toggleErrorView.message, toggleErrorView.requestId, locale) : "";
 
     function clearFilters(): void
     {
@@ -192,8 +190,8 @@ export function RequestTypesListPage()
             items={result?.items ?? []}
             pagination={result?.pagination ?? null}
             loading={loading}
-            error={error}
-            requestId={requestId}
+            error={listErrorView?.message ?? ""}
+            requestId={listErrorView?.requestId}
             onRetry={() => setAttempt((value) => value + 1)}
             columns={[t("admin.code"), t("admin.name"), t("admin.version"), t("admin.state"), t("admin.monetary"), t("admin.actions")]}
             emptyMessage={filtered ? t("admin.noMatchingTypes") : t("admin.noTypes")}
@@ -232,7 +230,7 @@ export function RequestTypesListPage()
                         <Link className={actionStyles({ size: "small" })} to={`/admin/request-types/${item.id}`}>{item.hasDraft ? t("admin.editDraft") : t("admin.open")}</Link>
                         <ActionButton type="button" size="small" onClick={() =>
                         {
-                            setToggleError("");
+                            setToggleFailure(null);
                             setToggleTarget(item);
                         }}>{item.isEnabled ? t("admin.disable") : t("admin.enable")}</ActionButton>
                     </div>
@@ -249,7 +247,7 @@ export function RequestTypesListPage()
                     <Link className={actionStyles({ size: "small" })} to={`/admin/request-types/${item.id}`}>{item.hasDraft ? t("admin.editDraft") : t("admin.open")}</Link>
                     <ActionButton type="button" size="small" onClick={() =>
                     {
-                        setToggleError("");
+                        setToggleFailure(null);
                         setToggleTarget(item);
                     }}>{item.isEnabled ? t("admin.disable") : t("admin.enable")}</ActionButton>
                 </div>

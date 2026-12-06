@@ -1,6 +1,7 @@
 import { expect, test, vi } from "vitest";
-import { lookupConfiguration, lookupSelection } from "../../app/services/configurationService";
+import { formatSelectionLabel, lookupConfiguration, lookupSelection } from "../../app/services/configurationService";
 import { readAdminRequestType, searchAdminRequestTypes } from "../../app/services/requestTypeService";
+import { translate } from "../../app/lib/i18n";
 
 vi.mock("../../app/services/requestTypeService", () => ({
     readAdminRequestType: vi.fn(),
@@ -20,6 +21,12 @@ test("configuration type lookups use the selected locale with English fallback",
 
     const result = await lookupConfiguration("types", "", 1, undefined, 7, "th");
     expect(result.items.map((item) => item.label)).toEqual(["ONE — หนึ่ง", "TWO — Two"]);
-    expect((await lookupSelection("types", "one", undefined, 7, "th")).label).toBe("ONE — หนึ่ง");
+    expect(result.items.map((item) => formatSelectionLabel(item, "en"))).toEqual(["ONE — One", "TWO — Two"]);
+    expect(result.items.map((item) => formatSelectionLabel(item, "th"))).toEqual(["ONE — หนึ่ง", "TWO — Two"]);
+    const selection = await lookupSelection("types", "one", undefined, 7, "th");
+    expect(selection.label).toBe("ONE — หนึ่ง");
+    expect(formatSelectionLabel(selection, "en")).toBe("ONE — One");
+    expect(formatSelectionLabel(selection, "th")).toBe("ONE — หนึ่ง");
     expect((await lookupSelection("types", "one")).label).toBe("ONE — One");
+    expect(formatSelectionLabel({ id: "missing", label: "", labelKey: "admin.chooseAgain" }, "th")).toBe(translate("th", "admin.chooseAgain"));
 });

@@ -1,29 +1,30 @@
 import { useEffect, useState } from "react";
 import { useI18n } from "~/lib/i18n";
 import { useSession } from "~/modules/auth/sessionContext";
-import { lookupSelection, type LookupKind } from "~/services/configurationService";
+import { formatSelectionLabel, lookupSelection, type ISelection, type LookupKind } from "~/services/configurationService";
 interface IConfigurationReferenceProps
 {
     kind: LookupKind;
     id: string;
 }
+type ReferenceState = { status: "loading" } | { status: "ready"; item: ISelection } | { status: "unavailable" };
 export function ConfigurationReference({ kind, id }: IConfigurationReferenceProps)
 {
     const { generation } = useSession();
     const { t, locale } = useI18n();
-    const [label, setLabel] = useState(t("admin.loading"));
+    const [state, setState] = useState<ReferenceState>({ status: "loading" });
     useEffect(() =>
     {
         const controller = new AbortController();
-        setLabel(t("admin.loading"));
-        void lookupSelection(kind, id, controller.signal, generation, locale).then((item) =>
+        setState({ status: "loading" });
+        void lookupSelection(kind, id, controller.signal, generation).then((item) =>
         {
-            if (!controller.signal.aborted) setLabel(item.label);
+            if (!controller.signal.aborted) setState({ status: "ready", item });
         }).catch(() =>
         {
-            if (!controller.signal.aborted) setLabel(t("admin.unavailableSelection"));
+            if (!controller.signal.aborted) setState({ status: "unavailable" });
         });
         return () => controller.abort();
-    }, [kind, id, generation, t, locale]);
-    return <span>{label}</span>;
+    }, [kind, id, generation]);
+    return <span>{state.status === "loading" ? t("admin.loading") : state.status === "unavailable" ? t("admin.unavailableSelection") : formatSelectionLabel(state.item, locale)}</span>;
 }

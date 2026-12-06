@@ -7,7 +7,7 @@ import { Input } from "~/components/ui/input";
 import { useI18n } from "~/lib/i18n";
 import { presentLocalizedFailure, formatErrorWithRequestId } from "~/lib/i18n/errors";
 import { useSession } from "~/modules/auth/sessionContext";
-import { lookupConfiguration, lookupSelection, type ISelection, type LookupKind } from "~/services/configurationService";
+import { formatSelectionLabel, lookupConfiguration, lookupSelection, type ISelection, type LookupKind } from "~/services/configurationService";
 interface IConfigurationLookupProps
 {
     label: string; kind: LookupKind; values: string[]; multiple?: boolean; optional?: boolean; emptyLabel?: string;
@@ -25,19 +25,19 @@ export function ConfigurationLookup({ label, kind, values, multiple = false, opt
     const [page, setPage] = useState(1);
     const [result, setResult] = useState<IPageResult<ISelection> | null>(null);
     const [loading, setLoading] = useState(false);
-    const [error, setError] = useState("");
+    const [lookupFailure, setLookupFailure] = useState<unknown>(null);
     const [retry, setRetry] = useState(0);
     const identities = JSON.stringify(values);
     useEffect(() =>
     {
         const controller = new AbortController();
         setLabels([]);
-        void Promise.all((JSON.parse(identities) as string[]).map((id) => lookupSelection(kind, id, controller.signal, generation, locale).catch(() => ({ id, label: t("admin.chooseAgain") })))).then((items) =>
+        void Promise.all((JSON.parse(identities) as string[]).map((id) => lookupSelection(kind, id, controller.signal, generation).catch((): ISelection => ({ id, label: "", labelKey: "admin.chooseAgain" })))).then((items) =>
         {
             if (!controller.signal.aborted) setLabels(items);
         });
         return () => controller.abort();
-    }, [kind, identities, generation, t, locale]);
+    }, [kind, identities, generation]);
     useEffect(() =>
     {
         const timer = setTimeout(() =>
@@ -50,23 +50,29 @@ export function ConfigurationLookup({ label, kind, values, multiple = false, opt
     {
         if (!open) return;
         const controller = new AbortController();
-        setLoading(true); setError("");
-        void lookupConfiguration(kind, term, page, controller.signal, generation, locale).then((next) =>
+        setLoading(true);
+        setLookupFailure(null);
+        void lookupConfiguration(kind, term, page, controller.signal, generation).then((next) =>
         {
-            if (!controller.signal.aborted) setResult(next);
+            if (!controller.signal.aborted)
+            {
+                setResult(next);
+                setLookupFailure(null);
+            }
         }).catch((failure: unknown) =>
         {
             if (!controller.signal.aborted)
             {
-                const view = presentLocalizedFailure(failure, t("admin.lookupFailed"), locale);
-                setError(formatErrorWithRequestId(view.message, view.requestId, locale));
+                setLookupFailure(failure);
             }
         }).finally(() =>
         {
             if (!controller.signal.aborted) setLoading(false);
         });
         return () => controller.abort();
-    }, [open, kind, term, page, generation, retry, t, locale]);
+    }, [open, kind, term, page, generation, retry]);
+    const lookupErrorView = lookupFailure !== null ? presentLocalizedFailure(lookupFailure, t("admin.lookupFailed"), locale) : null;
+    const error = lookupErrorView ? formatErrorWithRequestId(lookupErrorView.message, lookupErrorView.requestId, locale) : "";
     function choose(item: ISelection)
     {
         if (!multiple)
@@ -77,11 +83,11 @@ export function ConfigurationLookup({ label, kind, values, multiple = false, opt
     }
     function selection(item: ISelection)
     {
-        return <ActionButton type="button" aria-pressed={multiple ? selected.includes(item.id) : undefined} disabled={loading || input.trim() !== term} onClick={() => choose(item)}>{multiple && selected.includes(item.id) ? t("admin.remove") : t("admin.select")} {item.label}</ActionButton>;
+        return <ActionButton type="button" aria-pressed={multiple ? selected.includes(item.id) : undefined} disabled={loading || input.trim() !== term} onClick={() => choose(item)}>{multiple && selected.includes(item.id) ? t("admin.remove") : t("admin.select")} {formatSelectionLabel(item, locale)}</ActionButton>;
     }
     return <div className="space-y-2">
         <p className="text-sm font-medium">{label}</p>
-        <p className="break-words text-sm text-muted-foreground">{values.length ? labels.length ? labels.map((item) => item.label).join(", ") : t("admin.loadingSelection") : optional ? emptyLabel ?? t("admin.allDepartments") : t("admin.noSelection")}</p>
+        <p className="break-words text-sm text-muted-foreground">{values.length ? labels.length ? labels.map((item) => formatSelectionLabel(item, locale)).join(", ") : t("admin.loadingSelection") : optional ? emptyLabel ?? t("admin.allDepartments") : t("admin.noSelection")}</p>
         <div className="flex flex-wrap gap-2"><ActionButton type="button" onClick={() =>
         {
             setSelected(values); setInput(""); setTerm(""); setPage(1); setOpen(true);
@@ -89,7 +95,7 @@ export function ConfigurationLookup({ label, kind, values, multiple = false, opt
         {open && <CollectionDialog title={t("admin.chooseLabel", { label: label.toLowerCase() })} description={t("admin.lookupDescription")} onClose={() => setOpen(false)}>
             <div className="space-y-4 p-6">
                 <label className="grid gap-2 text-sm">{t("admin.searchLabel", { label: label.toLowerCase() })}<Input value={input} onChange={(event) => setInput(event.target.value)} /></label>
-                <RequestCollection items={result?.items ?? []} pagination={result?.pagination ?? null} loading={loading} error={error} columns={[t("admin.name"), t("admin.select")]} emptyMessage={t("admin.noMatches")} onRetry={() => setRetry((value) => value + 1)} onPageChange={setPage} renderDesktopRow={(item) => <><td className="p-3">{item.label}</td><td className="p-3">{selection(item)}</td></>} renderMobileCard={(item) => <div>{selection(item)}</div>} />
+                <RequestCollection items={result?.items ?? []} pagination={result?.pagination ?? null} loading={loading} error={error} columns={[t("admin.name"), t("admin.select")]} emptyMessage={t("admin.noMatches")} onRetry={() => setRetry((value) => value + 1)} onPageChange={setPage} renderDesktopRow={(item) => <><td className="p-3">{formatSelectionLabel(item, locale)}</td><td className="p-3">{selection(item)}</td></>} renderMobileCard={(item) => <div>{selection(item)}</div>} />
                 {multiple && <div className="flex flex-wrap justify-end gap-2"><p className="text-sm">{t("admin.selectedCount", { count: selected.length })}</p><ActionButton type="button" onClick={() => setOpen(false)}>{t("admin.cancel")}</ActionButton><ActionButton type="button" variant="primary" disabled={!selected.length || selected.length > 50} onClick={() =>
                 {
                     onChange(selected); setOpen(false);

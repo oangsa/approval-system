@@ -83,7 +83,7 @@ One shared preference context supplies the active locale. `en.ts` composes the c
 | --- | --- |
 | `modules/dashboard/DashboardPage.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
 | `modules/reports/ReportFilters.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
-| `modules/reports/ReportsPage.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
+| `modules/reports/ReportsPage.tsx` | Localizes displayed `STATUS`/`OUTCOME` labels and filter chips while `searchTerm: { name: "label", value }` matches canonical server-side aggregate labels without altering frozen query semantics. |
 | `modules/reports/reportQuery.ts` | Canonical query/date validation is unchanged; consumers translate its presentation failures. |
 | `modules/reviews/DecisionActions.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
 | `modules/reviews/DecisionDialog.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
@@ -98,14 +98,14 @@ One shared preference context supplies the active locale. `en.ts` composes the c
 | --- | --- |
 | `modules/admin/policies/ApprovalPolicyEditorPage.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
 | `modules/admin/policies/ConfigurationListPage.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
-| `modules/admin/policies/ConfigurationLookup.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
-| `modules/admin/policies/ConfigurationReference.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
+| `modules/admin/policies/ConfigurationLookup.tsx` | Retains language-neutral selection metadata and semantic lookup failures in state; derives localized labels and errors at render time without locale-triggered refetches. |
+| `modules/admin/policies/ConfigurationReference.tsx` | Retains language-neutral selection state and derives localized labels at render time without locale-triggered refetches. |
 | `modules/admin/policies/configurationError.ts` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
 | `modules/admin/requestTypes/ConditionBuilder.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
 | `modules/admin/requestTypes/FieldEditorCard.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
 | `modules/admin/requestTypes/RequestTypeEditorPage.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
 | `modules/admin/requestTypes/RequestTypePreview.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
-| `modules/admin/requestTypes/RequestTypesListPage.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
+| `modules/admin/requestTypes/RequestTypesListPage.tsx` | Retains semantic list/toggle failures and configured metadata in state; derives localized labels, errors, and support IDs at render time without locale-triggered refetches. |
 
 ## Integrated reviewer, escalation and notification screens
 
@@ -132,7 +132,7 @@ One shared preference context supplies the active locale. `en.ts` composes the c
 
 ## Related orchestration and verification
 
-`services/configurationService.ts` resolves configured type selections with the caller’s locale while preserving English fallback and server sorting. Shared binary API/service/download files preserve authenticated bytes, filename sanitization, object-URL cleanup, and generation/abort guards. PDF content remains the API’s aggregate-only projection; selecting a UI language does not alter the frozen report wire labels or backend query.
+`services/configurationService.ts` resolves configured type selections with the caller’s locale while preserving language-neutral metadata (`code`, `name`, `labelKey`), English fallback, and server sorting. `ReportsPage.tsx` localizes displayed `STATUS`/`OUTCOME` labels and filter chips while report label searches (`searchTerm: { name: "label", value }`) match canonical server-side aggregate labels without altering frozen query semantics. `RequestTypesListPage.tsx`, `ConfigurationLookup.tsx`, and `ConfigurationReference.tsx` retain language-neutral metadata and semantic failures in state and derive localized labels and error messages at render time without locale-triggered refetches. Shared binary API/service/download files preserve authenticated bytes, filename sanitization, object-URL cleanup, and generation/abort guards. PDF content remains the API’s aggregate-only projection; selecting a UI language does not alter the frozen report wire labels or backend query.
 
 Component coverage includes dictionary/placeholder parity, error-code mapping and support IDs, manual language changes preserving wizard and admin edits, English-only configured metadata, decision validation, status focus, and existing request/attachment regressions. Browser coverage and screenshots are recorded separately; automated route coverage is not a substitute for the user’s independent visual/accessibility review.
 

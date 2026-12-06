@@ -1,16 +1,18 @@
 import { LanguageControl } from "../../app/components/preferences/LanguageControl";
 import { PreferencesProvider } from "../../app/modules/preferences/preferencesContext";
 import { translate } from "../../app/lib/i18n";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import type { ApprovalPolicyDTO, AssignmentRuleDTO, UserRole } from "@workflow/contracts";
 import { ApprovalPolicyEditorPage } from "../../app/modules/admin/policies/ApprovalPolicyEditorPage";
 import { ConfigurationListPage } from "../../app/modules/admin/policies/ConfigurationListPage";
+import { ConfigurationLookup } from "../../app/modules/admin/policies/ConfigurationLookup";
+import { ConfigurationReference } from "../../app/modules/admin/policies/ConfigurationReference";
 import { ApiFailure } from "../../app/api/errors";
 import { configurationApi } from "../../app/api/configuration";
-import { searchConfiguration, policyAction, lookupSelection } from "../../app/services/configurationService";
+import { searchConfiguration, policyAction, lookupSelection, lookupConfiguration } from "../../app/services/configurationService";
 let roles: UserRole[] = ["ADMINISTRATOR"];
 const show = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "showModal");
 const close = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "close");
@@ -36,7 +38,7 @@ vi.mock("../../app/modules/auth/sessionContext", () => ({ useSession: () => ({ g
 vi.mock("../../app/services/configurationService", async () =>
 {
     const actual = await vi.importActual<typeof import("../../app/services/configurationService")>("../../app/services/configurationService");
-    return { ...actual, searchConfiguration: vi.fn(), policyAction: vi.fn(), lookupSelection: vi.fn() };
+    return { ...actual, searchConfiguration: vi.fn(), policyAction: vi.fn(), lookupSelection: vi.fn(), lookupConfiguration: vi.fn() };
 });
 const policy: ApprovalPolicyDTO = {
     id: "11111111-1111-4111-8111-111111111111", code: "ROUTING", typeId: "22222222-2222-4222-8222-222222222222",
@@ -51,6 +53,7 @@ function renderEditor(id = policy.id)
 }
 beforeEach(() =>
 {
+    vi.clearAllMocks();
     roles = ["ADMINISTRATOR"];
     vi.mocked(searchConfiguration).mockResolvedValue({ items: [policy], pagination });
     vi.mocked(lookupSelection).mockImplementation(async (_kind, id) => ({ id, label: `Label ${id}` }));
@@ -173,4 +176,103 @@ test("configuration pending failure uses current language without restarting", a
     await user.click(screen.getByRole("button", { name: "English" }));
     expect(screen.getByText(/pending-id/)).toHaveTextContent(translate("en", "errors.SERVICE_UNAVAILABLE"));
     expect(searchConfiguration).toHaveBeenCalledTimes(1);
+});
+
+
+test("ConfigurationLookup preserves dialog, search input, and selection while updating localized labels and errors without refetches", async () =>
+{
+    const user = userEvent.setup();
+    vi.mocked(lookupSelection).mockResolvedValue({
+        id: "type-1",
+        label: "ONE — One",
+        code: "ONE",
+        name: { en: "One", th: "หนึ่ง" },
+    });
+    vi.mocked(lookupConfiguration)
+        .mockResolvedValueOnce({
+            items: [
+                { id: "type-1", label: "ONE — One", code: "ONE", name: { en: "One", th: "หนึ่ง" } },
+                { id: "type-2", label: "TWO — Two", code: "TWO", name: { en: "Two", th: "สอง" } },
+            ],
+            pagination,
+        })
+        .mockRejectedValueOnce(new ApiFailure({
+            kind: "http",
+            status: 503,
+            code: "SERVICE_UNAVAILABLE",
+            message: "Unavailable",
+            requestId: "lookup-req-1",
+        }));
+
+    render(
+        <PreferencesProvider initialLanguage="en">
+            <LanguageControl />
+            <ConfigurationLookup label="Request types" kind="types" values={["type-1"]} multiple onChange={vi.fn()} />
+        </PreferencesProvider>,
+    );
+
+    expect(await screen.findByText("ONE — One")).toBeVisible();
+    expect(lookupSelection).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: translate("en", "admin.chooseLabel", { label: "request types" }) }));
+    const dialog = screen.getByRole("dialog");
+    expect(await within(dialog).findAllByText("TWO — Two")).not.toHaveLength(0);
+    expect(lookupConfiguration).toHaveBeenCalledTimes(1);
+
+    await user.click(within(dialog).getAllByRole("button", { name: /Select TWO — Two/ })[0]!);
+    expect(within(dialog).getByText(translate("en", "admin.selectedCount", { count: 2 }))).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "ไทย" }));
+    expect(screen.getByRole("dialog")).toBeVisible();
+    expect(screen.getAllByText("ONE — หนึ่ง")).toHaveLength(2);
+    expect(within(dialog).getAllByText("TWO — สอง")).not.toHaveLength(0);
+    expect(within(dialog).getByText(translate("th", "admin.selectedCount", { count: 2 }))).toBeVisible();
+    expect(lookupSelection).toHaveBeenCalledTimes(1);
+    expect(lookupConfiguration).toHaveBeenCalledTimes(1);
+
+    const searchInput = within(dialog).getByLabelText(translate("th", "admin.searchLabel", { label: "request types" }));
+    await user.type(searchInput, "err");
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(translate("th", "errors.SERVICE_UNAVAILABLE"));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("lookup-req-1");
+    expect(lookupConfiguration).toHaveBeenCalledTimes(2);
+
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect(screen.getByRole("dialog")).toBeVisible();
+    expect(within(dialog).getByLabelText(translate("en", "admin.searchLabel", { label: "request types" }))).toHaveValue("err");
+    expect(screen.getByText("ONE — One")).toBeVisible();
+    expect(within(dialog).getByText(translate("en", "admin.selectedCount", { count: 2 }))).toBeVisible();
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(translate("en", "errors.SERVICE_UNAVAILABLE"));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("lookup-req-1");
+    expect(lookupSelection).toHaveBeenCalledTimes(1);
+    expect(lookupConfiguration).toHaveBeenCalledTimes(2);
+});
+
+
+test("ConfigurationReference updates localized type label across en -> th -> en without refetching", async () =>
+{
+    const user = userEvent.setup();
+    vi.mocked(lookupSelection).mockResolvedValue({
+        id: "type-1",
+        label: "ONE — One",
+        code: "ONE",
+        name: { en: "One", th: "หนึ่ง" },
+    });
+
+    render(
+        <PreferencesProvider initialLanguage="en">
+            <LanguageControl />
+            <ConfigurationReference kind="types" id="type-1" />
+        </PreferencesProvider>,
+    );
+
+    expect(await screen.findByText("ONE — One")).toBeVisible();
+    expect(lookupSelection).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "ไทย" }));
+    expect(screen.getByText("ONE — หนึ่ง")).toBeVisible();
+    expect(lookupSelection).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect(screen.getByText("ONE — One")).toBeVisible();
+    expect(lookupSelection).toHaveBeenCalledTimes(1);
 });

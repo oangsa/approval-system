@@ -1,4 +1,5 @@
 import { LanguageControl } from "../../app/components/preferences/LanguageControl";
+import { translate } from "../../app/lib/i18n";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -699,4 +700,68 @@ test("IR-07D switching English -> Thai -> English preserves active Name sort and
         expect.any(AbortSignal),
         1,
     );
+    expect(requestTypeApi.searchAdmin).toHaveBeenCalledTimes(2);
+});
+
+
+test("list-load failure translates across en -> th -> en without extra searchAdmin calls", async () =>
+{
+    vi.mocked(requestTypeApi.searchAdmin).mockRejectedValue(
+        new ApiFailure({ kind: "http", status: 503, code: "SERVICE_UNAVAILABLE", message: "Unavailable", requestId: "list-req-1" }),
+    );
+
+    const user = userEvent.setup();
+    render(<PreferencesProvider initialLanguage="en"><LanguageControl /><RouterProvider router={createMemoryRouter([{ path: "/admin/request-types", Component: RequestTypesListPage }], { initialEntries: ["/admin/request-types"] })} /></PreferencesProvider>);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(translate("en", "errors.SERVICE_UNAVAILABLE"));
+    expect(alert).toHaveTextContent("list-req-1");
+    expect(requestTypeApi.searchAdmin).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "ไทย" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(translate("th", "errors.SERVICE_UNAVAILABLE"));
+    expect(screen.getByRole("alert")).toHaveTextContent("list-req-1");
+    expect(requestTypeApi.searchAdmin).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(translate("en", "errors.SERVICE_UNAVAILABLE"));
+    expect(screen.getByRole("alert")).toHaveTextContent("list-req-1");
+    expect(requestTypeApi.searchAdmin).toHaveBeenCalledTimes(1);
+});
+
+
+test("toggle disable failure translates across en -> th -> en without extra API calls", async () =>
+{
+    vi.mocked(requestTypeApi.searchAdmin).mockResolvedValue({
+        items: [summaryItem],
+        pagination: { currentPage: 1, pageSize: 20, totalPages: 1, totalCount: 1, hasPrevious: false, hasNext: false },
+    });
+    vi.mocked(requestTypeApi.disable).mockRejectedValue(
+        new ApiFailure({ kind: "http", status: 503, code: "SERVICE_UNAVAILABLE", message: "Unavailable", requestId: "toggle-req-1" }),
+    );
+
+    const user = userEvent.setup();
+    render(<PreferencesProvider initialLanguage="en"><LanguageControl /><RouterProvider router={createMemoryRouter([{ path: "/admin/request-types", Component: RequestTypesListPage }], { initialEntries: ["/admin/request-types"] })} /></PreferencesProvider>);
+
+    expect(await screen.findAllByText("Procurement")).not.toHaveLength(0);
+    await user.click(screen.getAllByRole("button", { name: "Disable" })[0]!);
+    await user.click(screen.getByRole("button", { name: "Confirm disable" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(translate("en", "errors.SERVICE_UNAVAILABLE"));
+    expect(alert).toHaveTextContent("toggle-req-1");
+    expect(requestTypeApi.disable).toHaveBeenCalledTimes(1);
+    expect(requestTypeApi.searchAdmin).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "ไทย" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(translate("th", "errors.SERVICE_UNAVAILABLE"));
+    expect(screen.getByRole("alert")).toHaveTextContent("toggle-req-1");
+    expect(requestTypeApi.disable).toHaveBeenCalledTimes(1);
+    expect(requestTypeApi.searchAdmin).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(translate("en", "errors.SERVICE_UNAVAILABLE"));
+    expect(screen.getByRole("alert")).toHaveTextContent("toggle-req-1");
+    expect(requestTypeApi.disable).toHaveBeenCalledTimes(1);
+    expect(requestTypeApi.searchAdmin).toHaveBeenCalledTimes(1);
 });
