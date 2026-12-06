@@ -1,5 +1,5 @@
 import { useI18n } from "~/lib/i18n";
-import { presentLocalizedFailure } from "~/lib/i18n/errors";
+import { presentLocalizedFailure, type IMessageFailure } from "~/lib/i18n/errors";
 import { formatInstantBangkok } from "~/lib/i18n/formatters";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { AlertCircle, Download, FileText, LoaderCircle, MessageSquare, Send } from "lucide-react";
@@ -16,7 +16,12 @@ import { ActionButton } from "~/components/actions/ActionButton";
 import { useSession } from "~/modules/auth/sessionContext";
 import { addComment, downloadRequestAttachment, readAttachments, readComments, readRevisions } from "~/services/requestService";
 import { WorkingAttachmentsUploader } from "./WorkingAttachmentsUploader";
-import { formatFileSize, type IViewError } from "./requestPresentation";
+import { formatFileSize } from "./requestPresentation";
+
+interface ICollaborationFailure extends IMessageFailure
+{
+    mode?: "collaboration";
+}
 
 export interface IDiscussionFilesPanelProps
 {
@@ -69,25 +74,25 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
 
     const [commentPage, setCommentPage] = useState(1);
     const [commentAttempt, setCommentAttempt] = useState(0);
-    const [commentsState, setCommentsState] = useState<{ requestScope: string; data?: ICommentsState; error?: IViewError } | null>(null);
+    const [commentsState, setCommentsState] = useState<{ requestScope: string; data?: ICommentsState; error?: ICollaborationFailure } | null>(null);
 
     const [draftBody, setDraftBody] = useState("");
     const [submittingComment, setSubmittingComment] = useState(false);
-    const [commentSubmitError, setCommentSubmitError] = useState<IViewError | null>(null);
+    const [commentSubmitFailure, setCommentSubmitError] = useState<ICollaborationFailure | null>(null);
 
     const [workingAttempt, setWorkingAttempt] = useState(0);
-    const [workingState, setWorkingState] = useState<{ requestScope: string; data?: IWorkingAttachmentsState; error?: IViewError } | null>(null);
+    const [workingState, setWorkingState] = useState<{ requestScope: string; data?: IWorkingAttachmentsState; error?: ICollaborationFailure } | null>(null);
 
     const [revisionPage, setRevisionPage] = useState(1);
     const [revisionAttempt, setRevisionAttempt] = useState(0);
-    const [revisionsState, setRevisionsState] = useState<{ requestScope: string; data?: ISubmittedRevisionsState; error?: IViewError } | null>(null);
+    const [revisionsState, setRevisionsState] = useState<{ requestScope: string; data?: ISubmittedRevisionsState; error?: ICollaborationFailure } | null>(null);
     const [selectedRevisionId, setSelectedRevisionId] = useState<string | null>(null);
 
     const [submittedAttachmentAttempt, setSubmittedAttachmentAttempt] = useState(0);
-    const [submittedAttachmentsState, setSubmittedAttachmentsState] = useState<{ requestScope: string; data?: ISubmittedAttachmentsState; error?: IViewError } | null>(null);
+    const [submittedAttachmentsState, setSubmittedAttachmentsState] = useState<{ requestScope: string; data?: ISubmittedAttachmentsState; error?: ICollaborationFailure } | null>(null);
 
     const [downloadingId, setDownloadingId] = useState<string | null>(null);
-    const [downloadError, setDownloadError] = useState<IViewError | null>(null);
+    const [downloadFailure, setDownloadError] = useState<ICollaborationFailure | null>(null);
 
     const isOwnerAccount = Boolean(user && detail.requester.id === user.id);
     const isRequesterOwner = Boolean(user && isOwnerAccount && user.roles.includes("REQUESTER"));
@@ -161,7 +166,7 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
                 {
                     setCommentsState({
                         requestScope: commentsRequestScope,
-                        error: presentLocalizedFailure(failure, t("requests.loadCommentsError"), locale),
+                        error: { key: "requests.loadCommentsError", cause: failure },
                     });
                 }
             });
@@ -196,7 +201,7 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
                 {
                     setWorkingState({
                         requestScope: workingRequestScope,
-                        error: presentLocalizedFailure(failure, t("requests.wLoadAttachments"), locale),
+                        error: { key: "requests.wLoadAttachments", cause: failure },
                     });
                 }
             });
@@ -228,7 +233,7 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
                 {
                     setRevisionsState({
                         requestScope: revisionsRequestScope,
-                        error: presentLocalizedFailure(failure, t("requests.loadRevisionsSubmittedError"), locale),
+                        error: { key: "requests.loadRevisionsSubmittedError", cause: failure },
                     });
                 }
             });
@@ -299,7 +304,7 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
                 {
                     setSubmittedAttachmentsState({
                         requestScope: submittedAttachmentsRequestScope,
-                        error: presentLocalizedFailure(failure, t("requests.loadSubmittedFilesError"), locale),
+                        error: { key: "requests.loadSubmittedFilesError", cause: failure },
                     });
                 }
             });
@@ -323,12 +328,7 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
         if (!parsed.success)
         {
             const trimmedLength = draftBody.trim().length;
-            setCommentSubmitError({
-                message: trimmedLength === 0
-                    ? t("requests.commentRequired")
-                    : `Comment must be ${MAX_COMMENT_BODY_LENGTH} characters or fewer.`,
-                terminal: false,
-            });
+            setCommentSubmitError({ key: trimmedLength === 0 ? "requests.commentRequired" : "requests.commentTooLong" });
             commentTextareaRef.current?.focus();
             return;
         }
@@ -391,7 +391,7 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
             {
                 return;
             }
-            setCommentSubmitError(presentLocalizedFailure(failure, t("requests.postCommentError"), locale, "collaboration"));
+            setCommentSubmitError({ key: "requests.postCommentError", cause: failure, mode: "collaboration" });
         }
         finally
         {
@@ -424,7 +424,7 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
             {
                 return;
             }
-            setDownloadError(presentLocalizedFailure(failure, t("requests.downloadError"), locale, "collaboration"));
+            setDownloadError({ key: "requests.downloadError", cause: failure, mode: "collaboration" });
         }
         finally
         {
@@ -478,11 +478,21 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
         });
     }
 
-    const commentListError = currentComments?.error;
+    function present(error: ICollaborationFailure | null | undefined)
+    {
+        if (!error) return null;
+        const fallback = error.key === "requests.commentTooLong"
+            ? t("requests.commentTooLong", { max: MAX_COMMENT_BODY_LENGTH })
+            : t(error.key);
+        return presentLocalizedFailure(error.cause, fallback, locale, error.mode);
+    }
+    const commentSubmitError = present(commentSubmitFailure);
+    const downloadError = present(downloadFailure);
+    const commentListError = present(currentComments?.error);
     const canPostComment = Boolean(loadedComments) && !commentListError?.terminal && (isRequesterOwner || isCurrentReviewerParticipant);
-    const workingListError = currentWorking?.error;
-    const revisionsError = currentRevisions?.error;
-    const submittedListError = currentSubmittedAttachments?.error;
+    const workingListError = present(currentWorking?.error);
+    const revisionsError = present(currentRevisions?.error);
+    const submittedListError = present(currentSubmittedAttachments?.error);
     const activeRevisionLabel = activeRevision ? t("requests.revision", { number: activeRevision.revisionNumber }) : null;
 
     return <div className="space-y-8 rounded-xl border bg-card p-5 sm:p-8">
@@ -579,7 +589,7 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
                 workingRevisionId={workingRevisionId}
                 attachments={workingAttachments}
                 loading={!currentWorking?.data && !workingListError}
-                loadError={workingListError ? (workingListError.requestId ? `${workingListError.message} Request ID: ${workingListError.requestId}` : workingListError.message) : ""}
+                loadError={workingListError ? (workingListError.requestId ? `${workingListError.message} ${t("requests.requestId", { id: workingListError.requestId })}` : workingListError.message) : ""}
                 canEdit={canEditWorking}
                 heading={t("requests.workingFiles")}
                 onUploaded={handleWorkingUploaded}

@@ -4,12 +4,15 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { AttachmentDTO, CommentDTO, IRequestTypeSearchResult, PublishedRequestType, RequestDetail, RevisionMetadata } from "@workflow/contracts";
+import { MAX_COMMENT_BODY_LENGTH, type AttachmentDTO, type CommentDTO, type IRequestTypeSearchResult, type PublishedRequestType, type RequestDetail, type RevisionMetadata } from "@workflow/contracts";
 type Pagination = IRequestTypeSearchResult["pagination"];
 import { requestApi } from "../../app/api/requests";
 import { ApiFailure } from "../../app/api/errors";
 import { beginSession, currentGeneration, endSession } from "../../app/api/tokenStore";
 import { SessionProvider } from "../../app/modules/auth/sessionContext";
+import { LanguageControl } from "../../app/components/preferences/LanguageControl";
+import { PreferencesProvider } from "../../app/modules/preferences/preferencesContext";
+import { DiscussionFilesPanel } from "../../app/modules/requests/DiscussionFilesPanel";
 import { RequestDetailPage } from "../../app/modules/requests/RequestDetailPage";
 import { RequestDetailTabs } from "../../app/modules/requests/RequestDetailTabs";
 import DetailRoute from "../../app/routes/requests/detail";
@@ -849,4 +852,128 @@ test("ATT-UI-RO-01 read-only owner without REQUESTER role sees working attachmen
     expect(screen.getAllByRole("button", { name: "Download" })).toHaveLength(2);
     expect(screen.queryByLabelText("Attach supporting file")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Delete/i })).not.toBeInTheDocument();
+});
+
+
+test("comment list errors follow language changes without another request", async () =>
+{
+    vi.stubEnv("VITE_API_BASE_URL", "http://localhost/api");
+    let calls = 0;
+    server.use(http.get(`http://localhost/api/v1/requests/${requestId}/comments`, () =>
+    {
+        calls += 1;
+        return HttpResponse.json({ statusCode: 503, code: "SERVICE_UNAVAILABLE", message: "unavailable", error: "Service Unavailable", requestId: "3f1a2b3c-4d5e-4f70-8192-a3b4c5d6e7f8" }, { status: 503 });
+    }));
+    render(<PreferencesProvider initialLanguage="en" detectClientLanguage={false}><LanguageControl /><DiscussionFilesPanel detail={baseDetail} /></PreferencesProvider>);
+    const alert = await screen.findByText(/3f1a2b3c-4d5e-4f70-8192-a3b4c5d6e7f8/);
+    const before = alert.parentElement?.textContent;
+    fireEvent.click(screen.getByRole("button", { name: "ไทย" }));
+    expect(alert.parentElement?.textContent).not.toBe(before);
+    expect(alert).toHaveTextContent("3f1a2b3c-4d5e-4f70-8192-a3b4c5d6e7f8");
+    expect(calls).toBe(1);
+});
+
+
+test.each(["working", "revisions", "submitted", "comment", "download"])("%s collaboration failure follows language without repeating the operation", async (operation) =>
+{
+    const failure = new ApiFailure({ kind: "http", status: 503, code: "SERVICE_UNAVAILABLE", message: "SELECT private", requestId: "collab-id" });
+    vi.spyOn(requestApi, "listComments").mockResolvedValue({ items: [], pagination: makePage(0) });
+    const revisions = vi.spyOn(requestApi, "revisions").mockImplementation(async () =>
+    {
+        if (operation === "revisions") throw failure;
+        return { items: [makeRevisionMeta(1, submittedRevId)], pagination: makePage(1) };
+    });
+    const attachments = vi.spyOn(requestApi, "listAttachments").mockImplementation(async (_id, query) =>
+    {
+        if ((operation === "working" && query?.revisionId === workingRevId) || (operation === "submitted" && query?.revisionId === submittedRevId)) throw failure;
+        return { items: query?.revisionId === submittedRevId ? [makeAttachment(1, submittedRevId)] : [], pagination: makePage(1) };
+    });
+    const post = vi.spyOn(requestApi, "createComment").mockRejectedValue(failure);
+    const download = vi.spyOn(requestApi, "downloadAttachment").mockRejectedValue(failure);
+    const detail: RequestDetail = { ...baseDetail, status: "RETURNED", revisionNumber: 1, submittedRevision: { id: submittedRevId, revisionNumber: 1, formDefinitionVersionId: versionId, fields: {}, lineItems: [], amount: null, currency: null, submittedAt: "2026-11-06T09:00:00Z", submittedBy: ownerId } };
+    render(<PreferencesProvider initialLanguage="en" detectClientLanguage={false}><LanguageControl /><DiscussionFilesPanel detail={detail} /></PreferencesProvider>);
+    if (operation === "comment")
+    {
+        fireEvent.change(await screen.findByLabelText("Add a comment"), { target: { value: "Keep this comment" } });
+        fireEvent.click(screen.getByRole("button", { name: "Post comment" }));
+    }
+    if (operation === "download") fireEvent.click(await screen.findByRole("button", { name: "Download" }));
+    const id = await screen.findByText(/collab-id/);
+    if (operation === "working" || operation === "comment") await screen.findByText("evidence-1.pdf");
+    expect(screen.getByText(/The service is temporarily unavailable/)).toBeVisible();
+    const calls = [revisions.mock.calls.length, attachments.mock.calls.length, post.mock.calls.length, download.mock.calls.length];
+    fireEvent.click(screen.getByRole("button", { name: "ไทย" }));
+    expect(screen.queryByText(/The service is temporarily unavailable/)).not.toBeInTheDocument();
+    expect(id).toHaveTextContent("collab-id");
+    expect([revisions.mock.calls.length, attachments.mock.calls.length, post.mock.calls.length, download.mock.calls.length]).toEqual(calls);
+    if (operation === "comment") expect(screen.getByDisplayValue("Keep this comment")).toBeVisible();
+});
+
+
+test("pending comment failure uses the new locale and retains the draft without resubmitting", async () =>
+{
+    vi.spyOn(requestApi, "listComments").mockResolvedValue({ items: [], pagination: makePage(0) });
+    vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
+    let reject!: (reason: unknown) => void;
+    const post = vi.spyOn(requestApi, "createComment").mockReturnValue(new Promise((_resolve, fail) =>
+    {
+        reject = fail;
+    }));
+    render(<PreferencesProvider initialLanguage="en" detectClientLanguage={false}><LanguageControl /><DiscussionFilesPanel detail={baseDetail} /></PreferencesProvider>);
+    fireEvent.change(await screen.findByLabelText("Add a comment"), { target: { value: "Retain my draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Post comment" }));
+    fireEvent.click(screen.getByRole("button", { name: "ไทย" }));
+    await act(async () => reject(new ApiFailure({ kind: "http", status: 503, code: "SERVICE_UNAVAILABLE", message: "unavailable", requestId: "pending-id" })));
+    expect(await screen.findByText(/pending-id/)).toBeVisible();
+    expect(screen.queryByText(/The service is temporarily unavailable/)).not.toBeInTheDocument();
+    expect(screen.getByDisplayValue("Retain my draft")).toBeVisible();
+    expect(post).toHaveBeenCalledTimes(1);
+});
+
+test("terminal comment authorization failure remains terminal when language changes", async () =>
+{
+    const list = vi.spyOn(requestApi, "listComments").mockRejectedValue(new ApiFailure({ kind: "http", status: 403, code: "FORBIDDEN", message: "denied", requestId: "terminal-id" }));
+    vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
+    render(<PreferencesProvider initialLanguage="en" detectClientLanguage={false}><LanguageControl /><DiscussionFilesPanel detail={baseDetail} /></PreferencesProvider>);
+    await screen.findByText(/terminal-id/);
+    expect(screen.queryByRole("button", { name: "Retry comments" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "ไทย" }));
+    expect(screen.queryByRole("button", { name: /Retry comments/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/terminal-id/)).toBeVisible();
+    expect(list).toHaveBeenCalledTimes(1);
+});
+
+test("account change discards a pending previous account collaboration failure", async () =>
+{
+    let reject!: (reason: unknown) => void;
+    vi.spyOn(requestApi, "listComments").mockReturnValueOnce(new Promise((_resolve, fail) =>
+    {
+        reject = fail;
+    })).mockResolvedValue({ items: [], pagination: makePage(0) });
+    vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
+    const view = render(<DiscussionFilesPanel detail={baseDetail} />);
+    session.generation += 1;
+    session.user = { id: reviewerId, displayName: "Reviewer", roles: ["REVIEWER"] };
+    view.rerender(<DiscussionFilesPanel detail={baseDetail} />);
+    await act(async () => reject(new ApiFailure({ kind: "http", status: 503, message: "old", requestId: "old-account-id" })));
+    expect(screen.queryByText(/old-account-id/)).not.toBeInTheDocument();
+    expect(await screen.findByText("No comments yet.")).toBeVisible();
+});
+
+
+test("comment required and maximum length validation follows Thai and the shared limit", async () =>
+{
+    vi.spyOn(requestApi, "listComments").mockResolvedValue({ items: [], pagination: makePage(0) });
+    vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
+    const post = vi.spyOn(requestApi, "createComment");
+    render(<PreferencesProvider initialLanguage="en" detectClientLanguage={false}><LanguageControl /><DiscussionFilesPanel detail={baseDetail} /></PreferencesProvider>);
+    const input = await screen.findByLabelText("Add a comment");
+    fireEvent.click(screen.getByRole("button", { name: "Post comment" }));
+    expect(screen.getByText("Enter a comment before posting.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "ไทย" }));
+    expect(screen.getByText("กรุณาเขียนความคิดเห็นก่อนส่ง")).toBeVisible();
+    fireEvent.change(input, { target: { value: "a".repeat(MAX_COMMENT_BODY_LENGTH + 1) } });
+    fireEvent.click(screen.getByRole("button", { name: "ส่งความคิดเห็น" }));
+    expect(screen.getByText(`ความคิดเห็นต้องมีความยาวไม่เกิน ${MAX_COMMENT_BODY_LENGTH} ตัวอักษร`)).toBeVisible();
+    expect(post).not.toHaveBeenCalled();
 });

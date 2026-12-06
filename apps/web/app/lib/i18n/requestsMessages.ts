@@ -324,6 +324,7 @@ export const requestsEn = {
     "requests.downloading": "Downloading…",
     "requests.download": "Download",
     "requests.commentRequired": "Enter a comment before posting.",
+    "requests.commentTooLong": "Comment must be {max} characters or fewer.",
 } as const;
 
 export const requestsTh = {
@@ -652,4 +653,5 @@ export const requestsTh = {
     "requests.downloading": "กำลังดาวน์โหลด…",
     "requests.download": "ดาวน์โหลด",
     "requests.commentRequired": "กรุณาเขียนความคิดเห็นก่อนส่ง",
+    "requests.commentTooLong": "ความคิดเห็นต้องมีความยาวไม่เกิน {max} ตัวอักษร",
 } satisfies Record<keyof typeof requestsEn, string>;

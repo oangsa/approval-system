@@ -135,3 +135,7 @@ One shared preference context supplies the active locale. `en.ts` composes the c
 `services/configurationService.ts` resolves configured type selections with the caller’s locale while preserving English fallback and server sorting. Shared binary API/service/download files preserve authenticated bytes, filename sanitization, object-URL cleanup, and generation/abort guards. PDF content remains the API’s aggregate-only projection; selecting a UI language does not alter the frozen report wire labels or backend query.
 
 Component coverage includes dictionary/placeholder parity, error-code mapping and support IDs, manual language changes preserving wizard and admin edits, English-only configured metadata, decision validation, status focus, and existing request/attachment regressions. Browser coverage and screenshots are recorded separately; automated route coverage is not a substitute for the user’s independent visual/accessibility review.
+
+## PR #101 collaboration and decision feedback
+
+Decision errors and discussion comment, revision, attachment, submission and download errors retain their semantic failure until render. The active locale determines the displayed message and support ID label without restarting requests. Comment length validation uses the shared maximum and localized interpolation.
