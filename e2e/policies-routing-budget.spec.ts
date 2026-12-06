@@ -111,7 +111,7 @@ test("E2E-08 admin configures mappings, immutable policy versions and ceiling; r
     await choose(page, "Request type", code, `${code} — Routing ${suffix}`);
     await page.getByLabel("Maximum amount", { exact: true }).fill("30.00");
     await page.getByRole("button", { name: "Save configuration", exact: true }).click();
-    await expect(page.getByRole("alert")).toContainText("Configuration changed or conflicts with an existing scope");
+    await expect(page.getByRole("alert")).toContainText("The operation conflicts with the current state. Reload and try again.");
     await page.getByRole("dialog", { name: "Budget ceiling", exact: true }).getByRole("button", { name: "Close filters", exact: true }).click();
     const ssr = await request.get(`/admin/approval-policies/${policyId}`);
     expect(await ssr.text()).not.toContain(assignmentKey);
@@ -133,7 +133,8 @@ test("E2E-08 admin configures mappings, immutable policy versions and ceiling; r
         for (let step = 0; step < 3; step++) await requesterPage.getByRole("button", { name: "Next", exact: true }).click();
         await requesterPage.getByRole("button", { name: "Submit request", exact: true }).click();
         await requesterPage.getByRole("button", { name: "Confirm submission", exact: true }).click();
-        await expect(requesterPage.getByText("Amount exceeds the configured limit", { exact: true })).toBeVisible();
+        await expect(requesterPage.locator('div[role="alert"]')).toContainText("The requested amount exceeds the configured budget ceiling.");
+        await expect(requesterPage.locator('ul[role="alert"]')).toContainText("The requested amount exceeds the configured budget ceiling.");
         // Correct amount via existing edit API, then submit through browser UI.
         const current = await requesterPage.request.get(`${apiUrl.origin}/api/v1/requests/${draft.id}`, { headers: { Authorization: `Bearer ${requesterToken}` } });
         const state = await current.json() as { version: number };

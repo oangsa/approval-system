@@ -1,3 +1,4 @@
+import { utcDateTimeSchema } from "./utcDateTime";
 import { z } from "zod";
 
 export const notificationKinds = [
@@ -14,14 +15,14 @@ export const notificationSchema = z.strictObject({
     message: z.string(),
     requestId: z.uuid().optional(),
     taskId: z.uuid().optional(),
-    createdAt: z.iso.datetime(),
-    readAt: z.iso.datetime().nullable(),
+    createdAt: utcDateTimeSchema,
+    readAt: utcDateTimeSchema.nullable(),
 });
 export type Notification = z.infer<typeof notificationSchema>;
 
 const notificationFilterSchema = z.union([
     z.strictObject({ name: z.literal("readAt"), condition: z.enum(["ISNULL", "ISNOTNULL"]) }),
-    z.strictObject({ name: z.literal("createdAt"), condition: z.enum(["GREATER", "LESSER", "GREATEROREQUAL", "LESSEROREQUAL"]), value: z.iso.datetime() }),
+    z.strictObject({ name: z.literal("createdAt"), condition: z.enum(["GREATER", "LESSER", "GREATEROREQUAL", "LESSEROREQUAL"]), value: utcDateTimeSchema }),
     z.strictObject({ name: z.literal("kind"), condition: z.literal("EQUAL"), value: notificationKindSchema }),
 ]);
 

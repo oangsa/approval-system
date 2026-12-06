@@ -1,19 +1,29 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router";
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { LanguageControl } from "../../app/components/preferences/LanguageControl";
+import { PreferencesProvider } from "../../app/modules/preferences/preferencesContext";
 import { RequestEditPage } from "../../app/modules/requests/RequestEditPage";
 import { RequestOwnerActions } from "../../app/modules/requests/RequestOwnerActions";
 import { requestApi } from "../../app/api/requests";
 import { ApiFailure } from "../../app/api/errors";
 import { definition, draft, id } from "../helpers/requestLifecycle";
-vi.mock("../../app/modules/auth/sessionContext", () => ({ useSession: () => ({ generation: 1, user: { id: "7bb91ef4-5982-405f-8bd5-61b5c3cf410b", roles: ["REQUESTER"] } }) }));
+const session = vi.hoisted(() => ({ generation: 1, user: { id: "7bb91ef4-5982-405f-8bd5-61b5c3cf410b", roles: ["REQUESTER"] } as { id: string; roles: string[] } | null }));
+vi.mock("../../app/modules/auth/sessionContext", () => ({ useSession: () => session }));
 vi.mock("../../app/api/requests", () => ({ requestApi: { read: vi.fn(), version: vi.fn(), type: vi.fn(), types: vi.fn(), create: vi.fn(), patch: vi.fn(), withdraw: vi.fn(), listAttachments: vi.fn() } }));
 const show = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "showModal");
 const close = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "close");
 beforeEach(() =>
 {
     vi.mocked(requestApi.listAttachments).mockResolvedValue({ items: [], pagination: { currentPage: 1, pageSize: 100, totalPages: 1, totalCount: 0, hasPrevious: false, hasNext: false } });
+});
+afterEach(() =>
+{
+    session.generation = 1;
+    session.user = { id: "7bb91ef4-5982-405f-8bd5-61b5c3cf410b", roles: ["REQUESTER"] };
+    document.cookie = "workflow_lang=; Path=/; Max-Age=0";
 });
 beforeAll(() =>
 {
@@ -84,7 +94,7 @@ test("stale withdrawal preserves reason, requires reload and confirms refreshed 
     await user.click(screen.getByRole("button", { name: "Withdraw" }));
     await user.type(screen.getByLabelText("Reason (optional)"), "Keep this reason");
     await user.click(screen.getByRole("button", { name: "Confirm withdrawal" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Stale request");
+    expect(await screen.findByRole("alert")).toHaveTextContent("The working revision has changed. Reload the request and try again.");
     expect(screen.getByRole("button", { name: "Confirm withdrawal" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Reload request" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Confirm withdrawal" })).toBeEnabled());
@@ -101,7 +111,7 @@ test.each([403, 404])("withdrawal %s refreshes parent permission scope", async (
     await user.click(screen.getByRole("button", { name: "Withdraw" }));
     await user.click(screen.getByRole("button", { name: "Confirm withdrawal" }));
     await waitFor(() => expect(unavailable).toHaveBeenCalledOnce());
-    expect(screen.getByRole("alert")).toHaveTextContent(status === 403 ? "You do not have access" : "This request is unavailable");
+    expect(screen.getByRole("alert")).toHaveTextContent(status === 403 ? "You do not have access" : "The requested item is unavailable");
 });
 test("foreign and terminal requests offer no owner mutations", () =>
 {
@@ -429,4 +439,159 @@ test("B07 withdrawal dialog returns focus to trigger when surviving and calls fa
     fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Withdraw" })).not.toBeInTheDocument());
     expect(fallbackConflict).toHaveBeenCalledTimes(1);
+});
+
+
+test("saved draft feedback changes language while retaining the edited input", async () =>
+{
+    vi.mocked(requestApi.read).mockResolvedValue(draft);
+    vi.mocked(requestApi.version).mockResolvedValue(definition);
+    vi.mocked(requestApi.types).mockResolvedValue({ items: [definition], pagination: { currentPage: 1, pageSize: 100, totalCount: 1, totalPages: 1, hasNext: false, hasPrevious: false } });
+    let finish!: (value: typeof draft) => void;
+    vi.mocked(requestApi.patch).mockReturnValue(new Promise((resolve) =>
+    {
+        finish = resolve;
+    }));
+    const user = userEvent.setup();
+    render(<PreferencesProvider initialTheme="light" initialLanguage="en"><LanguageControl variant="full" /><RouterProvider router={createMemoryRouter([{ path: "/requests/:id/edit", Component: RequestEditPage }], { initialEntries: [`/requests/${id}/edit`] })} /></PreferencesProvider>);
+    const title = await screen.findByLabelText("Title (required)");
+    await user.clear(title);
+    await user.type(title, "Changed");
+    await user.click(screen.getByRole("button", { name: "Save Draft" }));
+    await user.click(screen.getByRole("button", { name: "ไทย" }));
+    finish({ ...draft, title: "Changed", version: 3 });
+    expect(await screen.findByText(/บันทึกร่างแล้ว/)).toBeVisible();
+    expect(screen.getByLabelText("ชื่อ (จำเป็น)")).toHaveValue("Changed");
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect(screen.getByText(/Draft saved/)).toBeVisible();
+    expect(requestApi.patch).toHaveBeenCalledTimes(1);
+});
+
+test("withdrawal reload status follows language and retains reason without another read", async () =>
+{
+    const pending = { ...draft, status: "PENDING" as const, availableActions: ["WITHDRAW"] };
+    vi.mocked(requestApi.withdraw).mockRejectedValueOnce(new ApiFailure({ kind: "http", status: 409, code: "REQUEST_STALE", message: "Stale" }));
+    vi.mocked(requestApi.read).mockResolvedValue({ ...pending, status: "WITHDRAWN", version: 4, availableActions: [] });
+    const user = userEvent.setup();
+    render(<PreferencesProvider initialTheme="light" initialLanguage="en"><LanguageControl variant="full" /><MemoryRouter><RequestOwnerActions detail={pending} /></MemoryRouter></PreferencesProvider>);
+    await user.click(screen.getByRole("button", { name: "Withdraw" }));
+    await user.type(screen.getByLabelText("Reason (optional)"), "Retain me");
+    await user.click(screen.getByRole("button", { name: "Confirm withdrawal" }));
+    await user.click(await screen.findByRole("button", { name: "Reload request" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Current server status: Withdrawn"));
+    await user.click(screen.getByRole("button", { name: "ไทย" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("สถานะปัจจุบันจากระบบ");
+    expect(screen.getByDisplayValue("Retain me")).toBeVisible();
+    expect(requestApi.read).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Current server status: Withdrawn");
+});
+
+test("I17-ERR-02/07/09: RequestEditPage 500 shows safe message, requestId, links, translates without refetch, and clears on retry", async () =>
+{
+    const requestId = "edit-load-500-id";
+    vi.mocked(requestApi.read)
+        .mockReset()
+        .mockRejectedValueOnce(new ApiFailure({ kind: "http", status: 500, code: "INTERNAL_ERROR", message: "SELECT * FROM requests WHERE id = $1", requestId }))
+        .mockResolvedValue(draft);
+    vi.mocked(requestApi.version).mockResolvedValue(definition);
+    vi.mocked(requestApi.types).mockResolvedValue({ items: [definition], pagination: { currentPage: 1, pageSize: 100, totalCount: 1, totalPages: 1, hasNext: false, hasPrevious: false } });
+    const user = userEvent.setup();
+    render(
+        <PreferencesProvider initialLanguage="en" detectClientLanguage={false}>
+            <LanguageControl />
+            <RouterProvider router={createMemoryRouter([{ path: "/requests/:id/edit", Component: RequestEditPage }], { initialEntries: [`/requests/${id}/edit`] })} />
+        </PreferencesProvider>,
+    );
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("The service encountered an unexpected error. Try again.");
+    expect(alert).toHaveTextContent(`Request ID: ${requestId}`);
+    expect(screen.getByText(requestId)).toHaveClass("select-all");
+    expect(alert).not.toHaveTextContent("SELECT * FROM");
+    expect(screen.getByRole("link", { name: "My Requests" })).toHaveAttribute("href", "/requests");
+    expect(screen.getByRole("button", { name: "Retry draft" })).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "ไทย" }));
+    expect(alert).toHaveTextContent("เกิดข้อผิดพลาดที่ไม่คาดคิด กรุณาลองใหม่อีกครั้ง");
+    expect(alert).toHaveTextContent(`รหัสอ้างอิง: ${requestId}`);
+    expect(screen.getByRole("link", { name: "คำขอของฉัน" })).toHaveAttribute("href", "/requests");
+    expect(requestApi.read).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect(alert).toHaveTextContent("The service encountered an unexpected error. Try again.");
+    expect(alert).toHaveTextContent(`Request ID: ${requestId}`);
+    expect(requestApi.read).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "Retry draft" }));
+    expect(await screen.findByLabelText("Title (required)")).toHaveValue("Saved incomplete");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText(requestId)).not.toBeInTheDocument();
+    expect(requestApi.read).toHaveBeenCalledTimes(2);
+});
+
+test("I17-ERR-08: RequestEditPage network failure omits Request ID label", async () =>
+{
+    vi.mocked(requestApi.read).mockReset().mockRejectedValueOnce(new Error("ECONNREFUSED"));
+    render(
+        <PreferencesProvider initialLanguage="en" detectClientLanguage={false}>
+            <RouterProvider router={createMemoryRouter([{ path: "/requests/:id/edit", Component: RequestEditPage }], { initialEntries: [`/requests/${id}/edit`] })} />
+        </PreferencesProvider>,
+    );
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("This draft cannot be edited.");
+    expect(alert).not.toHaveTextContent("ECONNREFUSED");
+    expect(alert).not.toHaveTextContent(/Request ID:|รหัสอ้างอิง:/);
+});
+
+test("I17-ERR-10: RequestEditPage session switch while requestApi.read pending aborts signal and blocks late 500", async () =>
+{
+    const pending: { signal: AbortSignal; reject: (reason: unknown) => void; resolve: (value: typeof draft) => void }[] = [];
+    vi.mocked(requestApi.read).mockReset().mockImplementation((_id, signal) => new Promise((resolve, reject) => pending.push({ signal: signal!, resolve, reject })));
+    vi.mocked(requestApi.version).mockResolvedValue(definition);
+    vi.mocked(requestApi.types).mockResolvedValue({ items: [definition], pagination: { currentPage: 1, pageSize: 100, totalCount: 1, totalPages: 1, hasNext: false, hasPrevious: false } });
+    let rerenderPage!: () => void;
+    function EditHarness()
+    {
+        const [, setTick] = useState(0);
+        rerenderPage = () => setTick((value) => value + 1);
+        return <RequestEditPage />;
+    }
+    const router = createMemoryRouter([{ path: "/requests/:id/edit", Component: EditHarness }], { initialEntries: [`/requests/${id}/edit`] });
+    render(
+        <PreferencesProvider initialLanguage="en" detectClientLanguage={false}>
+            <RouterProvider router={router} />
+        </PreferencesProvider>,
+    );
+    await waitFor(() => expect(pending).toHaveLength(1));
+    session.generation = 2;
+    session.user = { id: "other-requester", roles: ["REQUESTER"] };
+    act(() => rerenderPage());
+    await waitFor(() => expect(pending).toHaveLength(2));
+    expect(pending[0]!.signal.aborted).toBe(true);
+    await act(async () => pending[0]!.reject(new ApiFailure({ kind: "http", status: 500, code: "INTERNAL_ERROR", message: "stale 500", requestId: "stale-edit-500" })));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText("stale-edit-500")).not.toBeInTheDocument();
+    await act(async () => pending[1]!.resolve(draft));
+    expect(await screen.findByLabelText("Title (required)")).toHaveValue("Saved incomplete");
+});
+
+test("RequestOwnerActions withdrawal dialog traps Tab and Shift+Tab within controls", async () =>
+{
+    const pending = { ...draft, status: "PENDING" as const, availableActions: ["WITHDRAW"], requestNumber: "REQ-00000001" };
+    const user = userEvent.setup();
+    render(
+        <MemoryRouter>
+            <button type="button">Outside before</button>
+            <RequestOwnerActions detail={pending} />
+            <button type="button">Outside after</button>
+        </MemoryRouter>,
+    );
+    await user.click(screen.getByRole("button", { name: "Withdraw" }));
+    const reason = screen.getByLabelText("Reason (optional)");
+    const confirm = screen.getByRole("button", { name: "Confirm withdrawal" });
+    expect(reason).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(confirm).toHaveFocus();
+    await user.tab();
+    expect(reason).toHaveFocus();
 });

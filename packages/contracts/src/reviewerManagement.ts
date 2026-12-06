@@ -1,9 +1,10 @@
+import { utcDateTimeSchema } from "./utcDateTime";
 import { z } from "zod";
 import { decisionRequestSchema, decisionResultSchema } from "./decisions";
 
 const id = z.uuid().transform((value) => value.toLowerCase());
 const version = z.number().int().nonnegative();
-const utc = z.iso.datetime();
+const utc = utcDateTimeSchema;
 const taskIds = z.array(id).min(1).max(100).refine((values) => new Set(values).size === values.length, "Task IDs must be distinct");
 const scope = z.strictObject({ taskIds: taskIds.optional() });
 const paging = { pageNumber: z.number().int().min(1).max(10000).default(1), pageSize: z.number().int().min(1).max(100).default(20) };

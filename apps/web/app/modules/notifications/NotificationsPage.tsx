@@ -1,5 +1,4 @@
-import { useLanguagePreference } from "~/modules/preferences/languagePreference";
-import { notificationCopy } from "./notificationCopy";
+import { useI18n } from "~/lib/i18n";
 import { useEffect } from "react";
 import { useSearchParams } from "react-router";
 import { CheckCheck, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
@@ -30,8 +29,7 @@ export interface INotificationsPageProps
 /** Full notification inbox page consuming the shared NotificationProvider state. */
 export function NotificationsPage({ navigationPending }: INotificationsPageProps)
 {
-    const locale = useLanguagePreference();
-    const t = (text: string) => notificationCopy(text, locale);
+    const { t } = useI18n();
     const {
         unreadCount,
         pendingIds,
@@ -127,8 +125,8 @@ export function NotificationsPage({ navigationPending }: INotificationsPageProps
     return (
         <div className="mx-auto max-w-5xl space-y-6">
             <PageHeader
-                title={t("Notifications")}
-                description={t("Review assignment updates, request outcomes, and escalation alerts.")}
+                title={t("notification.Notifications")}
+                description={t("notification.description")}
                 actions={
                     <>
                         <ActionButton
@@ -138,7 +136,7 @@ export function NotificationsPage({ navigationPending }: INotificationsPageProps
                             onClick={handleRefresh}
                         >
                             <RefreshCw aria-hidden="true" className="size-4" />
-                            <span>{t("Refresh")}</span>
+                            <span>{t("notification.refresh")}</span>
                         </ActionButton>
                         <ActionButton
                             type="button"
@@ -147,14 +145,14 @@ export function NotificationsPage({ navigationPending }: INotificationsPageProps
                             onClick={() => void markAllRead()}
                         >
                             <CheckCheck aria-hidden="true" className="size-4" />
-                            <span>{markingAll ? t("Marking…") : t("Mark all as read")}</span>
+                            <span>{markingAll ? t("notification.marking") : t("notification.markAllRead")}</span>
                         </ActionButton>
                     </>
                 }
             />
 
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <div role="tablist" aria-label={t("Notification filter")} className="inline-flex rounded-lg border bg-card p-1">
+                <div role="tablist" aria-label={t("notification.filter")} className="inline-flex rounded-lg border bg-card p-1">
                     <button
                         type="button"
                         role="tab"
@@ -167,7 +165,7 @@ export function NotificationsPage({ navigationPending }: INotificationsPageProps
                                 : "text-muted-foreground hover:bg-secondary hover:text-secondary-foreground",
                         )}
                     >
-                        {t("All")}
+                        {t("notification.all")}
                     </button>
                     <button
                         type="button"
@@ -181,7 +179,7 @@ export function NotificationsPage({ navigationPending }: INotificationsPageProps
                                 : "text-muted-foreground hover:bg-secondary hover:text-secondary-foreground",
                         )}
                     >
-                        <span>{t("Unread")}</span>
+                        <span>{t("notification.unread")}</span>
                         <span className="tabular-nums text-xs opacity-90">({unreadCount})</span>
                     </button>
                 </div>
@@ -192,7 +190,7 @@ export function NotificationsPage({ navigationPending }: INotificationsPageProps
                 loading={inboxLoading}
                 refreshing={inboxRefreshing}
                 error={inboxError}
-                emptyMessage={filter === "unread" ? t("You have no unread notifications.") : t("You have no notifications yet.")}
+                emptyMessage={filter === "unread" ? t("notification.emptyUnread") : t("notification.empty")}
                 pendingIds={pendingIds}
                 markingAll={markingAll}
                 onRetry={retryInbox}
@@ -200,18 +198,20 @@ export function NotificationsPage({ navigationPending }: INotificationsPageProps
             />
 
             {!inboxLoading && inboxPagination && (
-                <nav aria-label={t("Notifications pagination")} className="flex flex-wrap items-center justify-between gap-3 text-sm">
+                <nav aria-label={t("notification.pagination")} className="flex flex-wrap items-center justify-between gap-3 text-sm">
                     <div className="space-y-1">
                         <p aria-live="polite" className="tabular-nums text-muted-foreground">
-                            {inboxPagination.totalCount} {t("results")}
+                            {t("notification.results", { count: inboxPagination.totalCount })}
                             {inboxPagination.totalPages > 0
-                                ? ` · ${t("Page")} ${inboxPagination.currentPage} ${t("of")} ${inboxPagination.totalPages}`
+                                ? ` · ${t("notification.page", { page: inboxPagination.currentPage, total: inboxPagination.totalPages })}`
                                 : ""}
                         </p>
                         {inboxItems.length > 0 && (
                             <p className="text-xs tabular-nums text-muted-foreground">
-                                {t("Showing")} {(inboxPagination.currentPage - 1) * inboxPagination.pageSize + 1}–
-                                {(inboxPagination.currentPage - 1) * inboxPagination.pageSize + inboxItems.length}
+                                {t("notification.showing", {
+                                    first: (inboxPagination.currentPage - 1) * inboxPagination.pageSize + 1,
+                                    last: (inboxPagination.currentPage - 1) * inboxPagination.pageSize + inboxItems.length,
+                                })}
                             </p>
                         )}
                     </div>
@@ -223,7 +223,7 @@ export function NotificationsPage({ navigationPending }: INotificationsPageProps
                             onClick={() => changePage(inboxPagination.currentPage - 1)}
                         >
                             <ChevronLeft aria-hidden="true" className="size-4" />
-                            <span>{t("Previous")}</span>
+                            <span>{t("notification.previous")}</span>
                         </ActionButton>
                         <ActionButton
                             type="button"
@@ -231,7 +231,7 @@ export function NotificationsPage({ navigationPending }: INotificationsPageProps
                             disabled={inboxRefreshing || !inboxPagination.hasNext}
                             onClick={() => changePage(inboxPagination.currentPage + 1)}
                         >
-                            <span>{t("Next")}</span>
+                            <span>{t("notification.next")}</span>
                             <ChevronRight aria-hidden="true" className="size-4" />
                         </ActionButton>
                     </div>

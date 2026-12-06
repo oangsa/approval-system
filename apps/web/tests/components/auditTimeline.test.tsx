@@ -42,7 +42,7 @@ test("renders chronological readable facts and safely handles unknown events", a
     expect(list).toHaveTextContent("Cycle ID: cycle-id");
     expect(list).toHaveTextContent("Revision ID: revision-id");
     expect(list.querySelector("time")).toHaveAttribute("datetime", "2026-11-06T00:00:00Z");
-    expect(list.querySelector("time")).toHaveTextContent("Bangkok");
+    expect(list.querySelector("time")).toHaveTextContent("6 Nov 2026, 07:00");
     expect(list).not.toHaveTextContent("never render");
 });
 

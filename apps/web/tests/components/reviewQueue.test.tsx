@@ -211,7 +211,7 @@ test("recovers from a rejected filter query with a default retry", async () =>
     vi.mocked(searchApprovalTasks).mockRejectedValueOnce(new ApiFailure({ kind: "http", status: 422, code: "VALIDATION_ERROR", message: "invalid" })).mockResolvedValue(page);
     vi.mocked(requestApi.read).mockRejectedValue(new Error("denied"));
     render(<MemoryRouter initialEntries={["/reviews?stage=2"]}><ReviewQueuePage /></MemoryRouter>);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Some filters could not be applied. Adjust them and try again.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Check the highlighted fields and try again.");
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(searchApprovalTasks).toHaveBeenLastCalledWith(expect.objectContaining({ pageNumber: 1, pageSize: 20, search: [], orderBy: "dueAt asc" }), expect.any(AbortSignal), 0));
     expect(screen.getByLabelText("Stage")).toHaveValue("");

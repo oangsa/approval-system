@@ -8,6 +8,9 @@ type Pagination = IRequestTypeSearchResult["pagination"];
 import { requestApi } from "../../app/api/requests";
 import { beginSession, currentGeneration, endSession } from "../../app/api/tokenStore";
 import { RequestWizard } from "../../app/modules/requests/RequestWizard";
+import { WorkingAttachmentsUploader } from "../../app/modules/requests/WorkingAttachmentsUploader";
+import { LanguageControl } from "../../app/components/preferences/LanguageControl";
+import { PreferencesProvider } from "../../app/modules/preferences/preferencesContext";
 import { server } from "../helpers/server";
 
 const ownerId = "7bb91ef4-5982-405f-8bd5-61b5c3cf410b";
@@ -1258,4 +1261,36 @@ test("ATT-UI-LC-14 matches sanitized server filename conservatively after ambigu
     expect(screen.getByRole("button", { name: "Dismiss O'Brien's \"quote\".pdf" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Next$/ })).toBeDisabled();
+});
+
+
+test("upload failure follows active language without restarting the upload", async () =>
+{
+    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    const user = userEvent.setup({ applyAccept: false });
+    render(<PreferencesProvider initialTheme="light" initialLanguage="en"><LanguageControl variant="full" /><WorkingAttachmentsUploader requestId={savedRequestId} workingRevisionId={workingRevId} attachments={[]} canEdit onUploaded={vi.fn()} onDeleted={vi.fn()} /></PreferencesProvider>);
+    await user.upload(screen.getByLabelText("Attach supporting file"), new File(["bad"], "bad.bin", { type: "application/octet-stream" }));
+    await waitFor(() => expect(xhrInstances).toHaveLength(1));
+    await user.click(screen.getByRole("button", { name: "ไทย" }));
+    await act(async () =>
+    {
+        xhrInstances[0]!.status = 413;
+        xhrInstances[0]!.responseText = JSON.stringify({ statusCode: 413, code: "FILE_TOO_LARGE", message: "Server rejected file", error: "FILE_TOO_LARGE", requestId: "3c9c1f24-6d0e-4f6a-9d2b-5a7f0c8e4b31" });
+        xhrInstances[0]!.onload?.();
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent("10 MB");
+    expect(screen.getByRole("alert")).toHaveTextContent("รหัสอ้างอิง");
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("10 MB");
+    expect(screen.getByRole("alert")).toHaveTextContent("Request ID");
+    expect(xhrInstances).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(xhrInstances).toHaveLength(2));
+    await act(async () =>
+    {
+        xhrInstances[1]!.status = 201;
+        xhrInstances[1]!.responseText = JSON.stringify(makeAttachment(1, "bad.bin", 3));
+        xhrInstances[1]!.onload?.();
+    });
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
 });

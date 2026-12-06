@@ -316,7 +316,7 @@ test("E2E-11 complete SLA, reminder, admin escalation, safe routing handoff, and
         await expect(replacementPage).toHaveURL(new RegExp(`/reviews/${slotId}$`));
         await replacementPage.getByRole("button", { name: "Approve", exact: true }).click();
         await replacementPage.getByRole("dialog").getByRole("button", { name: "Confirm approval", exact: true }).click();
-        await expect(replacementPage.getByRole("status").filter({ hasText: "Decision recorded" })).toContainText("APPROVED");
+        await expect(replacementPage.getByRole("status").filter({ hasText: "Decision recorded" })).toContainText("Request status: Approved.");
 
         await adminPage.goto(focusedUrl.href);
         await expect(adminPage.getByRole("alert")).toContainText("This escalated task is unavailable or has been resolved.");

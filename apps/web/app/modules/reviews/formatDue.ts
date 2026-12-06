@@ -1,20 +1,14 @@
 import type { ApprovalTask } from "@workflow/contracts";
+import { translate, type Locale } from "~/lib/i18n";
+import { formatInstantBangkok } from "~/lib/i18n/formatters";
 
-const BANGKOK = "Asia/Bangkok";
-
-/** Single display rule for instants: EN-GB medium date + short time in Asia/Bangkok. */
-export function formatInstant(value: string): string
+export function formatInstant(value: string, locale: Locale = "en"): string
 {
-    return `${new Date(value).toLocaleString("en-GB", { timeZone: BANGKOK, dateStyle: "medium", timeStyle: "short" })} (Bangkok)`;
+    return `${formatInstantBangkok(value, locale)} (Bangkok)`;
 }
 
-/** Queue/task due label: shared instant format plus an overdue marker for actionable tasks. */
-export function formatDueLabel(task: ApprovalTask): string
+export function formatDueLabel(task: ApprovalTask, locale: Locale = "en"): string
 {
-    if (!task.dueAt)
-    {
-        return "No due date";
-    }
-    const overdue = task.status === "ACTIONABLE" && new Date(task.dueAt).getTime() <= Date.now();
-    return `${formatInstant(task.dueAt)}${overdue ? " · Overdue" : ""}`;
+    if (!task.dueAt) return translate(locale, "reviews.NoDueDate");
+    return formatInstant(task.dueAt, locale);
 }

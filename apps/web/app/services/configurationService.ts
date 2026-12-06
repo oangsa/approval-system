@@ -1,11 +1,32 @@
 import { z } from "zod";
-import { configurationSearchSchema, createApprovalPolicySchema, createAssignmentRuleSchema, createBudgetPolicySchema, patchApprovalPolicySchema, patchAssignmentRuleSchema, patchBudgetPolicySchema, policyActionSchema, type ConfigurationKind, type ApprovalPolicyDTO, type AssignmentRuleDTO, type BudgetPolicyDTO, type DepartmentSummary, type EligibleReviewer, type CreateApprovalPolicy, type PatchApprovalPolicy, type CreateAssignmentRule, type PatchAssignmentRule, type CreateBudgetPolicy, type PatchBudgetPolicy } from "@workflow/contracts";
+import { configurationSearchSchema, createApprovalPolicySchema, createAssignmentRuleSchema, createBudgetPolicySchema, patchApprovalPolicySchema, patchAssignmentRuleSchema, patchBudgetPolicySchema, policyActionSchema, resolveLocalizedText, type ConfigurationKind, type ApprovalPolicyDTO, type AssignmentRuleDTO, type BudgetPolicyDTO, type DepartmentSummary, type EligibleReviewer, type CreateApprovalPolicy, type PatchApprovalPolicy, type CreateAssignmentRule, type PatchAssignmentRule, type CreateBudgetPolicy, type PatchBudgetPolicy, type LocalizedText, type IPageResult } from "@workflow/contracts";
+import { translate, type Locale } from "~/lib/i18n";
 import { isApiFailure } from "~/api/errors";
 import { configurationApi } from "~/api/configuration";
 import { readAdminRequestType, searchAdminRequestTypes, type RequestTypeActionAttempt } from "./requestTypeService";
 export type ConfigurationRow = ApprovalPolicyDTO | AssignmentRuleDTO | BudgetPolicyDTO | DepartmentSummary | EligibleReviewer;
 export type LookupKind = "types" | "departments" | "reviewers" | "assignments";
-export interface ISelection { id: string; label: string; }
+export interface ISelection
+{
+    id: string;
+    label: string;
+    code?: string;
+    name?: LocalizedText;
+    labelKey?: "admin.unavailableSelection" | "admin.chooseAgain";
+}
+
+export function formatSelectionLabel(item: ISelection, locale: Locale): string
+{
+    if (item.labelKey)
+    {
+        return translate(locale, item.labelKey);
+    }
+    if (item.code !== undefined)
+    {
+        return `${item.code} — ${item.name ? resolveLocalizedText(item.name, locale) : item.code}`;
+    }
+    return item.label;
+}
 export function searchConfiguration(kind: ConfigurationKind, query: unknown, signal?: AbortSignal, generation?: number)
 {
     return configurationApi.search(kind, configurationSearchSchema(kind).parse(query), signal, generation);
@@ -29,12 +50,12 @@ export function saveBudget(id: string | null, body: CreateBudgetPolicy | PatchBu
 {
     return configurationApi.budget(id, id ? patchBudgetPolicySchema.parse(body) : createBudgetPolicySchema.parse(body), generation);
 }
-export async function lookupConfiguration(kind: LookupKind, term: string, pageNumber: number, signal?: AbortSignal, generation?: number)
+export async function lookupConfiguration(kind: LookupKind, term: string, pageNumber: number, signal?: AbortSignal, generation?: number, locale: Locale = "en"): Promise<IPageResult<ISelection>>
 {
     if (kind === "types")
     {
         const result = await searchAdminRequestTypes({ pageNumber, pageSize: 10, search: [], orderBy: "code asc", ...(term ? { searchTerm: { name: "code,name", value: term } } : {}) }, signal, generation);
-        return { ...result, items: result.items.map((item) => ({ id: item.id, label: `${item.code} — ${item.name.en}` })) };
+        return { ...result, items: result.items.map((item) => ({ id: item.id, label: `${item.code} — ${resolveLocalizedText(item.name, locale)}`, code: item.code, name: item.name })) };
     }
     const collection = kind === "assignments" ? "reviewer-assignments" : kind;
     const field = kind === "assignments" ? "key" : kind === "reviewers" ? "displayName" : "code,name";
@@ -42,16 +63,33 @@ export async function lookupConfiguration(kind: LookupKind, term: string, pageNu
     const items = result.items.map((item) => ({ id: "key" in item ? item.key : item.id, label: "key" in item ? item.key : "displayName" in item ? item.displayName : "name" in item ? `${item.code} — ${item.name}` : item.id }));
     return { ...result, items: [...new Map(items.map((item) => [item.id, item])).values()] };
 }
-export async function lookupSelection(kind: LookupKind, id: string, signal?: AbortSignal, generation?: number): Promise<ISelection>
+export async function lookupSelection(kind: LookupKind, id: string, signal?: AbortSignal, generation?: number, locale: Locale = "en"): Promise<ISelection>
 {
     if (kind === "types")
     {
         const item = await readAdminRequestType(id, signal, generation);
-        return { id, label: `${item.code} — ${item.draft?.name.en ?? item.publishedVersion?.name.en ?? item.code}` };
+        const name = item.draft?.name ?? item.publishedVersion?.name;
+        return { id, label: `${item.code} — ${name ? resolveLocalizedText(name, locale) : item.code}`, code: item.code, ...(name ? { name } : {}) };
     }
     const result = await searchConfiguration(kind === "assignments" ? "reviewer-assignments" : kind, { search: [{ name: kind === "assignments" ? "key" : "id", condition: "EQUAL", value: id }], pageSize: 1 }, signal, generation);
     const item = result.items[0];
-    return { id, label: item ? "key" in item ? item.key : "displayName" in item ? item.displayName : "name" in item ? `${item.code} — ${item.name}` : "Unavailable selection" : "Unavailable selection — choose again" };
+    if (!item)
+    {
+        return { id, label: translate(locale, "admin.chooseAgain"), labelKey: "admin.chooseAgain" };
+    }
+    if ("key" in item)
+    {
+        return { id, label: item.key };
+    }
+    if ("displayName" in item)
+    {
+        return { id, label: item.displayName };
+    }
+    if ("name" in item)
+    {
+        return { id, label: `${item.code} — ${item.name}` };
+    }
+    return { id, label: translate(locale, "admin.unavailableSelection"), labelKey: "admin.unavailableSelection" };
 }
 export function configurationFailure(error: unknown): string
 {

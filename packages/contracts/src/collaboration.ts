@@ -1,3 +1,4 @@
+import { utcDateTimeSchema } from "./utcDateTime";
 import { z } from "zod";
 
 export const ALLOWED_ATTACHMENT_MEDIA_TYPES = [
@@ -22,7 +23,7 @@ export const commentSchema = z.strictObject({
     requestId: z.uuid(),
     author: commentAuthorSchema,
     body: z.string().min(1).max(MAX_COMMENT_BODY_LENGTH),
-    createdAt: z.iso.datetime(),
+    createdAt: utcDateTimeSchema,
 });
 
 export const createCommentSchema = z.strictObject({
@@ -44,7 +45,7 @@ export const attachmentSchema = z.strictObject({
     mediaType: attachmentMediaTypeSchema,
     sizeBytes: z.number().int().min(1).max(MAX_ATTACHMENT_BYTES),
     uploadedBy: z.uuid(),
-    uploadedAt: z.iso.datetime(),
+    uploadedAt: utcDateTimeSchema,
 });
 
 export const attachmentQuerySchema = z.strictObject({

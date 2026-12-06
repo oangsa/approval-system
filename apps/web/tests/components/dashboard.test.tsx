@@ -18,7 +18,7 @@ test("administrator receives counts without private request links", async () =>
     vi.spyOn(dashboardApi, "read").mockResolvedValue(admin);
     render(<MemoryRouter><DashboardPage /></MemoryRouter>);
     expect(await screen.findByText("Enabled published types")).toBeVisible();
-    expect(screen.getByText("Pending")).toBeVisible();
+    expect(screen.getByText("Pending approval")).toBeVisible();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
 });
 test("stale session responses cannot display after an account switch", async () =>

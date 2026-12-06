@@ -51,7 +51,7 @@ test("E2E-01 wizard incomplete save, Back/Next preservation, conditional validat
         else await route.fulfill({ response });
     });
     await page.getByRole("button", { name: "Confirm submission" }).click();
-    await expect(page.getByRole("alert")).toContainText("Network request failed");
+    await expect(page.getByRole("alert")).toContainText("The request could not be completed. Your inputs are preserved.");
     await expect(page.getByRole("region", { name: "Review & Submit" })).toContainText("Browser submission");
     await page.getByRole("button", { name: "Submit request", exact: true }).click();
     await page.getByRole("button", { name: "Confirm submission" }).click();

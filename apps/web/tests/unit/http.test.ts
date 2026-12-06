@@ -1,10 +1,13 @@
 import { http as mockHttp, HttpResponse, delay } from "msw";
 import { expect, test, vi } from "vitest";
 import { healthResponseSchema } from "@workflow/contracts";
-import { http, refreshAccessToken } from "../../app/api/http";
+import { http, httpBinary, httpBinaryDownload, refreshAccessToken } from "../../app/api/http";
+import { exportPdf } from "../../app/api/reporting";
+import { requestApi } from "../../app/api/requests";
 import { isApiFailure } from "../../app/api/errors";
 import { beginSession, currentGeneration, endSession, readAccessToken, subscribeInvalidation } from "../../app/api/tokenStore";
 import { server } from "../helpers/server";
+import { parseContentDispositionFileName, triggerBrowserDownload } from "../../app/lib/download";
 
 const endpoint = "http://localhost/api/health";
 const refreshEndpoint = "http://localhost/api/v1/auth/refresh";
@@ -412,5 +415,458 @@ test("refresh ownership remains single-flight for the replacement generation", a
     expect(await Promise.all([b1, b2, b3])).toEqual([true, true, true]);
     expect(calls).toBe(2);
     expect(readAccessToken()).toEqual({ token: "refreshed-b", generation: generationB });
+    endSession();
+});
+
+const binaryEndpoint = "http://localhost/api/v1/reports/requests/pdf";
+
+async function readBlobBytes(blob: Blob): Promise<Uint8Array>
+{
+    if (typeof blob.arrayBuffer === "function")
+    {
+        return new Uint8Array(await blob.arrayBuffer());
+    }
+    return new Promise((resolve, reject) =>
+    {
+        const reader = new FileReader();
+        reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer));
+        reader.onerror = () => reject(reader.error ?? new Error("Failed to read Blob"));
+        reader.readAsArrayBuffer(blob);
+    });
+}
+
+test("BIN-01 httpBinary preserves raw binary bytes without JSON or UTF-8 corruption", async () =>
+{
+    stubBase();
+    beginSession("binary-token");
+    const rawPdfBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a, 0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x00, 0xff]);
+    server.use(mockHttp.post(binaryEndpoint, ({ request }) =>
+    {
+        expect(request.credentials).toBe("include");
+        expect(request.headers.get("authorization")).toBe("Bearer binary-token");
+        expect(request.headers.get("accept")).toBe("application/pdf");
+        return new HttpResponse(rawPdfBytes, {
+            status: 200,
+            headers: {
+                "Content-Type": "application/pdf",
+                "Content-Disposition": 'attachment; filename="requests-report-status-page-1.pdf"',
+                "X-Request-Id": "11111111-1111-4111-8111-111111111111",
+            },
+        });
+    }));
+
+    const result = await httpBinary("/v1/reports/requests/pdf", {
+        method: "POST",
+        body: { dimension: "STATUS" },
+        expectedContentType: "application/pdf",
+        accept: "application/pdf",
+        fallbackFileName: "fallback.pdf",
+    });
+
+    const received = await readBlobBytes(result.blob);
+    expect(received).toEqual(rawPdfBytes);
+    expect(result.fileName).toBe("requests-report-status-page-1.pdf");
+    expect(result.contentType).toBe("application/pdf");
+    expect(result.requestId).toBe("11111111-1111-4111-8111-111111111111");
+    endSession();
+});
+
+test("BIN-02 httpBinary refreshes once on 401 and stops after a single retry", async () =>
+{
+    stubBase();
+    beginSession("stale-pdf");
+    const pdfBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]);
+    let refreshCalls = 0;
+    let protectedCalls = 0;
+    server.use(
+        mockHttp.post(binaryEndpoint, ({ request }) =>
+        {
+            protectedCalls += 1;
+            if (request.headers.get("authorization") === "Bearer fresh-pdf")
+            {
+                return new HttpResponse(pdfBytes, {
+                    status: 200,
+                    headers: { "Content-Type": "application/pdf" },
+                });
+            }
+            return HttpResponse.json(unauthorized, { status: 401 });
+        }),
+        mockHttp.post(refreshEndpoint, () =>
+        {
+            refreshCalls += 1;
+            return HttpResponse.json({ accessToken: "fresh-pdf" });
+        }),
+    );
+
+    const result = await httpBinary("/v1/reports/requests/pdf", {
+        method: "POST",
+        body: { dimension: "STATUS" },
+        expectedContentType: "application/pdf",
+    });
+
+    expect(protectedCalls).toBe(2);
+    expect(refreshCalls).toBe(1);
+    expect(await readBlobBytes(result.blob)).toEqual(pdfBytes);
+
+    let secondProtectedCalls = 0;
+    let secondRefreshCalls = 0;
+    server.use(
+        mockHttp.post(binaryEndpoint, () =>
+        {
+            secondProtectedCalls += 1;
+            return HttpResponse.json(unauthorized, { status: 401 });
+        }),
+        mockHttp.post(refreshEndpoint, () =>
+        {
+            secondRefreshCalls += 1;
+            return HttpResponse.json({ accessToken: "still-bad" });
+        }),
+    );
+
+    const failure = await httpBinary("/v1/reports/requests/pdf", {
+        method: "POST",
+        body: { dimension: "STATUS" },
+        expectedContentType: "application/pdf",
+    }).catch((error: unknown) => error);
+
+    expect(isApiFailure(failure)).toBe(true);
+    if (!isApiFailure(failure)) throw new Error("expected ApiFailure");
+    expect(failure.status).toBe(401);
+    expect(secondProtectedCalls).toBe(2);
+    expect(secondRefreshCalls).toBe(1);
+    expect(readAccessToken()).toBeNull();
+    endSession();
+});
+
+test("BIN-03 failed refresh after binary 401 surfaces ApiFailure and triggers no download", async () =>
+{
+    stubBase();
+    beginSession("stale-pdf");
+    const createObjectUrl = vi.spyOn(URL, "createObjectURL");
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+
+    server.use(
+        mockHttp.post(binaryEndpoint, () => HttpResponse.json(unauthorized, { status: 401 })),
+        mockHttp.post(refreshEndpoint, () => HttpResponse.json(unauthorized, { status: 401 })),
+    );
+
+    const failure = await httpBinaryDownload("/v1/reports/requests/pdf", {
+        method: "POST",
+        body: { dimension: "STATUS" },
+        expectedContentType: "application/pdf",
+    }).catch((error: unknown) => error);
+
+    expect(isApiFailure(failure)).toBe(true);
+    if (!isApiFailure(failure)) throw new Error("expected ApiFailure");
+    expect(failure.status).toBe(401);
+    expect(failure.requestId).toBe(unauthorized.requestId);
+    expect(createObjectUrl).not.toHaveBeenCalled();
+    expect(anchorClick).not.toHaveBeenCalled();
+    expect(readAccessToken()).toBeNull();
+    endSession();
+});
+
+test("BIN-04 rejects 200 HTML or JSON responses when PDF is expected and parses non-2xx JSON error envelopes", async () =>
+{
+    stubBase();
+    beginSession("pdf-token");
+    const createObjectUrl = vi.spyOn(URL, "createObjectURL");
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+
+    server.use(
+        mockHttp.post(binaryEndpoint, () => new HttpResponse("<html><body>Login</body></html>", {
+            status: 200,
+            headers: {
+                "Content-Type": "text/html; charset=utf-8",
+                "X-Request-Id": "22222222-2222-4222-8222-222222222222",
+            },
+        })),
+    );
+
+    const htmlFailure = await httpBinaryDownload("/v1/reports/requests/pdf", {
+        method: "POST",
+        body: { dimension: "STATUS" },
+        expectedContentType: "application/pdf",
+    }).catch((error: unknown) => error);
+
+    expect(isApiFailure(htmlFailure)).toBe(true);
+    if (!isApiFailure(htmlFailure)) throw new Error("expected ApiFailure");
+    expect(htmlFailure.kind).toBe("malformed");
+    expect(htmlFailure.code).toBe("INVALID_BINARY_RESPONSE");
+    expect(htmlFailure.requestId).toBe("22222222-2222-4222-8222-222222222222");
+
+    server.use(
+        mockHttp.post(binaryEndpoint, () => HttpResponse.json({ status: "wrong" }, { status: 200 })),
+    );
+
+    const json200Failure = await httpBinaryDownload("/v1/reports/requests/pdf", {
+        method: "POST",
+        body: { dimension: "STATUS" },
+        expectedContentType: "application/pdf",
+    }).catch((error: unknown) => error);
+
+    expect(isApiFailure(json200Failure)).toBe(true);
+    if (!isApiFailure(json200Failure)) throw new Error("expected ApiFailure");
+    expect(json200Failure.kind).toBe("malformed");
+
+    server.use(
+        mockHttp.post(binaryEndpoint, () => HttpResponse.json(
+            {
+                statusCode: 422,
+                code: "VALIDATION_ERROR",
+                message: "Invalid date range",
+                error: "Unprocessable Entity",
+                requestId: "33333333-3333-4333-8333-333333333333",
+                details: [{ field: "search", code: "INVALID_RANGE", message: "Start after end" }],
+            },
+            { status: 422 },
+        )),
+    );
+
+    const httpError = await httpBinaryDownload("/v1/reports/requests/pdf", {
+        method: "POST",
+        body: { dimension: "STATUS" },
+        expectedContentType: "application/pdf",
+    }).catch((error: unknown) => error);
+
+    expect(isApiFailure(httpError)).toBe(true);
+    if (!isApiFailure(httpError)) throw new Error("expected ApiFailure");
+    expect(httpError.kind).toBe("http");
+    expect(httpError.status).toBe(422);
+    expect(httpError.code).toBe("VALIDATION_ERROR");
+    expect(httpError.message).toBe("Invalid date range");
+    expect(httpError.requestId).toBe("33333333-3333-4333-8333-333333333333");
+    expect(httpError.details).toHaveLength(1);
+    expect(createObjectUrl).not.toHaveBeenCalled();
+    expect(anchorClick).not.toHaveBeenCalled();
+    endSession();
+});
+
+test("BIN-05 sanitizes unsafe Content-Disposition filenames and falls back safely", () =>
+{
+    expect(parseContentDispositionFileName('attachment; filename="../../etc/secret.pdf"', "request-report.pdf")).toBe("secret.pdf");
+    expect(parseContentDispositionFileName("attachment; filename=\"..\\..\\evil\u0007name.pdf\"", "request-report.pdf")).toBe("evilname.pdf");
+    expect(parseContentDispositionFileName('attachment; filename="...hidden:bad*?.pdf"', "request-report.pdf")).toBe("hiddenbad.pdf");
+    expect(parseContentDispositionFileName('attachment; filename="..."', "request-report.pdf")).toBe("request-report.pdf");
+    expect(parseContentDispositionFileName('attachment; filename="CON.pdf"', "request-report.pdf")).toBe("request-report.pdf");
+    expect(parseContentDispositionFileName("attachment; filename*=UTF-8''%2E%2E%2F..%2F%E0%B8%A3%E0%B8%B2%E0%B8%A2%E0%B8%87%E0%B8%B2%E0%B8%99%3A1.pdf", "request-report.pdf")).toBe("รายงาน1.pdf");
+    expect(parseContentDispositionFileName("attachment; filename*=UTF-8''%ZZinvalid", "fallback-report.pdf")).toBe("fallback-report.pdf");
+});
+
+test("BIN-06 aborting binary download triggers no object URL or anchor click", async () =>
+{
+    stubBase();
+    beginSession("pdf-token");
+    const createObjectUrl = vi.spyOn(URL, "createObjectURL");
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+
+    const controller = new AbortController();
+    server.use(mockHttp.post(binaryEndpoint, async () =>
+    {
+        await delay(50);
+        return new HttpResponse(new Uint8Array([0x25, 0x50, 0x44, 0x46]), {
+            status: 200,
+            headers: { "Content-Type": "application/pdf" },
+        });
+    }));
+
+    const pending = httpBinaryDownload("/v1/reports/requests/pdf", {
+        method: "POST",
+        body: { dimension: "STATUS" },
+        expectedContentType: "application/pdf",
+        signal: controller.signal,
+    }).catch((error: unknown) => error);
+
+    controller.abort();
+    const failure = await pending;
+
+    expect(isApiFailure(failure)).toBe(true);
+    if (!isApiFailure(failure)) throw new Error("expected ApiFailure");
+    expect(failure.kind).toBe("network");
+    expect(failure.message).toBe("Request cancelled");
+    expect(createObjectUrl).not.toHaveBeenCalled();
+    expect(anchorClick).not.toHaveBeenCalled();
+    endSession();
+});
+
+test("BIN-07 changing session generation during binary download discards bytes without saving", async () =>
+{
+    stubBase();
+    beginSession("user-a");
+    const generationA = currentGeneration();
+    const createObjectUrl = vi.spyOn(URL, "createObjectURL");
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+
+    let entered!: () => void;
+    let release!: (value: Blob) => void;
+    const blobStarted = new Promise<void>((resolve) =>
+    {
+        entered = resolve;
+    });
+    const blobPromise = new Promise<Blob>((resolve) =>
+    {
+        release = resolve;
+    });
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({
+            "Content-Type": "application/pdf",
+            "Content-Disposition": 'attachment; filename="user-a-secret.pdf"',
+        }),
+        blob: () =>
+        {
+            entered();
+            return blobPromise;
+        },
+    } as Response);
+
+    try
+    {
+        const pending = httpBinaryDownload("/v1/reports/requests/pdf", {
+            method: "POST",
+            body: { dimension: "STATUS" },
+            generation: generationA,
+            expectedContentType: "application/pdf",
+        }).catch((error: unknown) => error);
+
+        await blobStarted;
+        beginSession("user-b");
+        release(new Blob([new Uint8Array([0x25, 0x50, 0x44, 0x46])], { type: "application/pdf" }));
+
+        const failure = await pending;
+        expect(isApiFailure(failure)).toBe(true);
+        if (!isApiFailure(failure)) throw new Error("expected ApiFailure");
+        expect(failure.message).toBe("Request cancelled");
+        expect(createObjectUrl).not.toHaveBeenCalled();
+        expect(anchorClick).not.toHaveBeenCalled();
+        expect(readAccessToken()?.token).toBe("user-b");
+    }
+    finally
+    {
+        fetchSpy.mockRestore();
+        endSession();
+    }
+});
+
+test("BIN-08 triggerBrowserDownload always revokes object URL on success and when anchor click throws", () =>
+{
+    const createObjectUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:http://localhost/pdf-obj");
+    const revokeObjectUrl = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click")
+        .mockImplementationOnce(() => undefined)
+        .mockImplementationOnce(() =>
+        {
+            throw new Error("blocked popup");
+        });
+
+    triggerBrowserDownload(new Blob(["%PDF-1.4"], { type: "application/pdf" }), "ok.pdf");
+    expect(createObjectUrl).toHaveBeenCalledTimes(1);
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+    expect(revokeObjectUrl).toHaveBeenCalledWith("blob:http://localhost/pdf-obj");
+    expect(document.body.querySelectorAll("a")).toHaveLength(0);
+
+    expect(() => triggerBrowserDownload(new Blob(["%PDF-1.4"], { type: "application/pdf" }), "fail.pdf")).toThrow("blocked popup");
+    expect(revokeObjectUrl).toHaveBeenCalledTimes(2);
+    expect(document.body.querySelectorAll("a")).toHaveLength(0);
+});
+
+test("BIN-09 attachment download regression uses shared binary transport cleanly", async () =>
+{
+    stubBase();
+    beginSession("att-token");
+    const attachmentBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37]);
+    let seenAuth: string | null = null;
+
+    server.use(mockHttp.get("http://localhost/api/v1/attachments/att-1/download", ({ request }) =>
+    {
+        seenAuth = request.headers.get("authorization");
+        return new HttpResponse(attachmentBytes, {
+            status: 200,
+            headers: {
+                "Content-Type": "application/pdf",
+                "Content-Disposition": "attachment; filename=\"fallback.pdf\"; filename*=UTF-8''invoice%20%231.pdf",
+            },
+        });
+    }));
+
+    const createObjectUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:http://localhost/att-obj");
+    const revokeObjectUrl = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    let downloadedName = "";
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement)
+    {
+        downloadedName = this.download;
+    });
+
+    await requestApi.downloadAttachment("att-1", "fallback.pdf");
+    expect(seenAuth).toBe("Bearer att-token");
+    expect(createObjectUrl).toHaveBeenCalledTimes(1);
+    expect(downloadedName).toBe("invoice #1.pdf");
+    expect(revokeObjectUrl).toHaveBeenCalledWith("blob:http://localhost/att-obj");
+
+    server.use(mockHttp.get("http://localhost/api/v1/attachments/att-missing/download", () =>
+        HttpResponse.json(
+            {
+                statusCode: 404,
+                code: "NOT_FOUND",
+                message: "Attachment not found",
+                error: "Not Found",
+                requestId: "44444444-4444-4444-8444-444444444444",
+            },
+            { status: 404 },
+        )));
+
+    const error = await requestApi.downloadAttachment("att-missing", "missing.pdf").catch((err: unknown) => err);
+    expect(isApiFailure(error)).toBe(true);
+    if (!isApiFailure(error)) throw new Error("expected ApiFailure");
+    expect(error.status).toBe(404);
+    expect(error.code).toBe("NOT_FOUND");
+    expect(error.requestId).toBe("44444444-4444-4444-8444-444444444444");
+    endSession();
+});
+
+
+test.each(["", "not a PDF"])("PDF export rejects invalid body %j and preserves support ID", async (body) =>
+{
+    stubBase();
+    server.use(mockHttp.post(binaryEndpoint, () => new HttpResponse(body, { headers: { "Content-Type": "application/pdf", "X-Request-Id": "pdf-support" } })));
+    const download = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    const failure = await exportPdf({ dimension: "STATUS", pageNumber: 1, pageSize: 20, orderBy: "key asc", search: [] }).catch((error: unknown) => error);
+    expect(failure).toMatchObject({ kind: "malformed", code: "INVALID_BINARY_RESPONSE", requestId: "pdf-support" });
+    expect(download).not.toHaveBeenCalled();
+    download.mockRestore();
+});
+
+
+test.each(["abort", "session"])("PDF validation prevents download after %s during signature reading", async (change) =>
+{
+    stubBase();
+    server.use(mockHttp.post(binaryEndpoint, () => new HttpResponse("%PDF-1.4", { headers: { "Content-Type": "application/pdf" } })));
+    let started!: () => void;
+    const reading = new Promise<void>((resolve) =>
+    {
+        started = resolve;
+    });
+    const read = vi.spyOn(FileReader.prototype, "readAsText").mockImplementation(() =>
+    {
+        started();
+    });
+    const download = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    const controller = new AbortController();
+    beginSession("pdf-validation-token");
+    const generation = currentGeneration();
+    const pending = exportPdf({ dimension: "STATUS", pageNumber: 1, pageSize: 20, orderBy: "key asc", search: [] }, { signal: controller.signal, expectedGeneration: generation }).catch((error: unknown) => error);
+    await reading;
+    const reader = read.mock.instances[0];
+    if (!(reader instanceof FileReader)) throw new Error("expected FileReader");
+    if (change === "abort") controller.abort(); else endSession();
+    Object.defineProperty(reader, "result", { value: "%PDF-", configurable: true });
+    reader.dispatchEvent(new ProgressEvent("load"));
+    const failure = await pending;
+    expect(failure).toMatchObject({ kind: "network", message: "Request cancelled" });
+    expect(download).not.toHaveBeenCalled();
+    read.mockRestore();
+    download.mockRestore();
     endSession();
 });
