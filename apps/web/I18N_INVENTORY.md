@@ -27,7 +27,7 @@ One shared preference context supplies the active locale. `en.ts` composes the c
 
 | File (relative to `apps/web/app/`) | Implementation |
 | --- | --- |
-| `components/collections/CollectionDialog.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
+| `components/collections/CollectionDialog.tsx` | Uses shared locale/messages and exports shared `trapDialogTab` focus-wrapping and nested-dialog `Tab`/`onCancel`/backdrop `onClick` isolation across modal `<dialog>` elements. |
 | `components/collections/RequestCollection.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
 | `components/forms/FieldRenderer.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
 | `components/forms/LineItemsEditor.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
@@ -43,7 +43,7 @@ One shared preference context supplies the active locale. `en.ts` composes the c
 
 | File (relative to `apps/web/app/`) | Implementation |
 | --- | --- |
-| `modules/auth/LoginForm.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
+| `modules/auth/LoginForm.tsx` | Retains failure cause in state, translates HTTP/validation/network errors at render time across `en <-> th` without resubmit, displays exact `requestId` for `400`/`422`/`429`/`5xx` while omitting `requestId` on `401` and ID-less network failures, and ignores stale rejections on unmount/`AbortError`. |
 | `modules/landing/LandingPage.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
 | `modules/shell/AppShell.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
 | `modules/shell/ProtectedLayout.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
@@ -63,19 +63,19 @@ One shared preference context supplies the active locale. `en.ts` composes the c
 | `modules/requests/DiscussionFilesPanel.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
 | `modules/requests/RequestDetailPage.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
 | `modules/requests/RequestDetailTabs.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
-| `modules/requests/RequestEditPage.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
+| `modules/requests/RequestEditPage.tsx` | Stores load failure cause in state and derives localized error copy and exact support `requestId` (`collection.requestId`) at render time without refetching on locale change. |
 | `modules/requests/RequestFiltersDialog.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
-| `modules/requests/RequestListPage.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
+| `modules/requests/RequestListPage.tsx` | Renders localized selection/filter failures and exact support `requestId` from `useRequestTypeSelection` alongside localized collection controls and responsive cards. |
 | `modules/requests/RequestOwnerActions.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
 | `modules/requests/RequestResult.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
-| `modules/requests/RequestTypeFilter.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
-| `modules/requests/RequestWizard.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
-| `modules/requests/RevisionHistory.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
+| `modules/requests/RequestTypeFilter.tsx` | Stores option-load failure cause in state and renders localized error copy and exact support `requestId` (`collection.requestId`) across `en <-> th` without refetching. |
+| `modules/requests/RequestWizard.tsx` | Preserves form inputs, dynamic field validation, and `reviewUpdatedForm` failure `cause` in state so localized error text and support `requestId` re-translate at render time without extra refetches. |
+| `modules/requests/RevisionHistory.tsx` | Stores revision-list and snapshot failure causes in state and derives localized error messages and exact support `requestId` at render time without stale snapshots or locale-triggered refetches. |
 | `modules/requests/RevisionViewer.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
 | `modules/requests/WorkingAttachmentsUploader.tsx` | Uses shared locale/messages for user-facing text and configured metadata where applicable. |
 | `modules/requests/requestListQuery.ts` | Canonical query/date validation is unchanged; consumers translate its presentation failures. |
 | `modules/requests/requestPresentation.ts` | Localized status/priority/task helpers; safe transport adapters retained; independent navigator detection removed. |
-| `modules/requests/useRequestTypeSelection.ts` | Caches authorized metadata; derives selection errors from the active locale without resetting selection. |
+| `modules/requests/useRequestTypeSelection.ts` | Caches authorized metadata per session generation; derives selection errors and exact support `requestId` from the active locale at render time without resetting selection or refetching. |
 
 ## Reviews, reports and dashboard
 
@@ -138,4 +138,4 @@ Component coverage includes dictionary/placeholder parity, error-code mapping an
 
 ## PR #101 collaboration and decision feedback
 
-Decision errors and discussion comment, revision, attachment, submission and download errors retain their semantic failure until render. The active locale determines the displayed message and support ID label without restarting requests. Comment length validation uses the shared maximum and localized interpolation.
+Decision errors and discussion comment, revision, attachment, submission and download errors retain their semantic failure until render. The active locale determines the displayed message and support ID label without restarting requests. Comment length validation uses the shared maximum and localized interpolation. Round-5 remediation (`R5-B01`, `R5-B02`) extends render-time localized failure + `requestId` presentation to `LoginForm`, `RequestTypeFilter`, `RequestEditPage`, `RevisionHistory`, `useRequestTypeSelection` -> `RequestListPage`, and `RequestWizard` (`reviewUpdatedForm`), and shares `trapDialogTab` + nested `<dialog>` event isolation across modal dialogs.

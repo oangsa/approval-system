@@ -6052,3 +6052,818 @@ reflection/output: Inspected repository status, uncommitted documentation baseli
 @kittipichcha
 prompt: continue
 reflection/output: Orchestrated execution of the post-`1804151` PR #101 independent review remediation plan (`F01`–`F06`) on `feature/17-sprint-3-full-stack-pdf-reports-responsive-ui-dark-mode-i18n` while preserving locked decisions `D17-01`–`D17-04`, shared API/data contracts, and database migrations. Delivered four scoped source/test commits through `fc0e74d4a5a8d1ba688d16a4c45d05d5c7363b5e`: `b156b80` (`fix(admin): preserve sorting across localized headers` + `IR-07A`–`IR-07D`), `6ae7036` (`fix(reviews): preserve decision state on locale changes` + `IR-08A`–`IR-08F`), `6a6d10c` (`fix(reports): wrap long report filter labels` + `390px` 200-char unbroken EN/TH overflow checks), and `fc0e74d` (`fix(i18n): retain semantic admin feedback` across `RequestTypesListPage`, `ConfigurationLookup`, `ConfigurationReference`, `configurationService`, and `I18N_INVENTORY.md`). Executed the complete verification and dependency audit pipeline on `fc0e74d4a5a8d1ba688d16a4c45d05d5c7363b5e` with zero failures or retries (`npm ci`, `npm audit --omit=dev` = `0` advisories with `12` dev-only advisories tracked in Issue #102 and `zod@4.6.6`, targeted Vitest `5` files / `73` tests, `npm run check` `107` files / `950` tests + typecheck/lint/builds, disposable PostgreSQL migration + `test:initialization` `1/1` + seed + `RUN_BUILT_HTTP_SMOKE=1 npm run test:integration` `31` files / `323` tests, `npm run test:release` `14/14`, fresh-DB Playwright Chromium `npm run test:e2e` `84/84`, and an independent `review-pr` audit returning `0` defects). Synchronized `sts.md`, `verification.md`, `plan.md`, `docs/specs/test.md`, `docs/specs/traceability.md`, and `ai_use.md`, committed as `docs(issue-17): synchronize final regression evidence`, pushed to `origin`, updated PR #101 and Issue #17, and re-requested `@oangsa` review.
+
+## Issue #17 assistance
+
+@kittipichcha
+prompt: U are orchestrator agent fix this for me 
+
+PR #101 — Review and remediation plan
+I found one currently open pull request in [oangsa/approval-system](https://github.com/oangsa/approval-system/pulls?utm_source=chatgpt.com).
+1. Review baseline
+Property
+Current value
+Pull request
+[#101 — PDF reports, responsive UI, dark mode and i18n](https://github.com/oangsa/approval-system/pull/101?utm_source=chatgpt.com)
+Linked issue
+[#17 — Sprint 3 full-stack feature](https://github.com/oangsa/approval-system/issues/17?utm_source=chatgpt.com)
+Author
+@kittipichcha
+Independent reviewer
+@oangsa
+Head commit
+f0f1c80
+Base commit
+49aa61f
+Target branch
+sprint-3-staging
+Changed files
+206
+Commits
+34
+Lines changed
++16,515 / −1,986
+GitHub mergeable
+Yes
+Independent approval
+Pending
+Current hosted CI — head f0f1c80Pull request verification
+Passed
+Push verification
+Passed
+Project automation
+Passed
+Verified directly through GitHub Actions: [PR run](https://github.com/oangsa/approval-system/actions/runs/47627880402?utm_source=chatgpt.com) · [Push run](https://github.com/oangsa/approval-system/actions/runs/47627875310?utm_source=chatgpt.com)
+The final-head CI runs are no longer pending, contrary to the current PR description and latest issue update. Both have completed successfully.
+The scope of this PR is substantial because it modifies four features and introduces cross-cutting localization and accessibility changes across previously completed application modules. Passing CI is a positive signal, but it does not independently establish that every frozen requirement has been satisfied.
+2. Verdict
+Changes Requested — partial review
+Blocking findings3
+Non-blocking4
+New contract decisions0
+Of the three confirmed blockers, one requires application code changes. The other two concern manual acceptance and independent teammate approval.
+I would not recommend another application-wide redesign or refactoring cycle. The inspected architecture and existing automated verification provide a reasonable foundation. The remaining confirmed work should be narrowly scoped.
+This is not an exhaustive certification of all 206 changed files. Some mandatory review-skill files are unavailable in this environment, and I could not independently execute the application locally.
+3. Ground-truth requirement verification
+I used Issue #17, the frozen product/API/UI specifications, feature-level acceptance criteria and the repository's AGENTS.md as the review authorities.
+Feature
+Requirement
+Acceptance criterion
+Review status
+R17 — Responsive UX
+FR-040
+AC-040
+Partial — B01, B02
+O21 — PDF export
+FR-050
+AC-050
+Supported by inspected code and CI
+O24 — Dark mode
+FR-051
+AC-051
+Automated checks passed; B02 pending
+O25 — Thai/English
+FR-052
+AC-052
+Partial — B02 pending
+Integration and delivery
+I17-AC11–12
+Definition of Done
+B03 pending
+Locked decisions
+These decisions must remain unchanged during remediation.
+Decision
+Required implementation
+Action
+D17-01
+Export current filtered, sorted and paginated report using ReportingService.Search()
+Preserve
+D17-02
+Theme and language stored in non-sensitive SSR-readable cookies
+Preserve
+D17-03
+PDFKit, bundled Noto Sans Thai fonts, aggregate-only data
+Preserve
+D17-04
+Typed dictionaries, React Context, Bangkok timestamps, unchanged calendar-only dates
+Preserve
+D-01
+Node.js 24, npm Workspaces, Elysia, Drizzle, React Router 7
+Preserve
+No new database migration, endpoint, authorization model or external localization library is required by the confirmed remediation findings.
+4. PR description mapping
+PR claim
+Evidence inspected
+Result
+Authorized PDF export
+Reporting route and application service
+Consistent
+Exact filters and pagination
+Shared report schema and PostgreSQL tests
+Consistent
+PDF binary validation
+reporting.ts and download utility
+Consistent
+Theme persistence
+Preference provider, cookies and SSR root
+Consistent
+Localized administrator sorting
+RequestTypesListPage
+Fixed in current code
+Preserve decision state during language changes
+ReviewTaskPage, IR-08A–F specification
+Consistent with fix
+Long report filter wrapping
+ReportsPage, browser regression coverage
+Fixed in current code
+Safe localized error feedback
+Several request and login components
+Incomplete — B01
+Final-head CI
+GitHub Actions
+Passed; description outdated
+Independent teammate approval
+GitHub review history
+Pending
+5. Requirement → implementation → test → evidence matrix
+The following maps the 12 feature-level acceptance criteria from the [Issue #17 acceptance criteria document](https://github.com/oangsa/approval-system/blob/f0f1c80d4332ba6c54063a852d8661e6e86b6013/docs/features/pdf-report-design-localization/acceptance-criteria.md?utm_source=chatgpt.com).
+AC
+Implementation
+Primary tests
+Status
+I17-AC01
+ReportingRoutes.ts, reporting.ts schema
+BIN-01–06, EP-075
+CI passed
+I17-AC02
+ReportingService.ExportPdf, Search
+FT-050, SEC-10
+Inspected
+I17-AC03
+ReportsPage, exportPdf, download utility
+IR-04, IR-05, E2E-12
+Inspected
+I17-AC04
+PreferencesProvider, root.tsx
+E2E-14, OPS-05
+Manual pending
+I17-AC05
+Typed translations and preference context
+I18N tests, IR-07–09
+Manual pending
+I17-AC06
+Localized metadata and date formatters
+PDF-UNIT, UI-24
+Manual pending
+I17-AC07
+Semantic statuses and theme tokens
+IR-01, UI-02
+Manual pending
+I17-AC08
+Responsive shell and collections
+E2E-13, IR-09
+Partial verification
+I17-AC09
+Dialogs, keyboard navigation and focus
+UI-21, OPS-06
+Manual pending
+I17-AC10
+Error handling and session isolation
+UI-20, SEC-14, E2E-15
+Fail — B01
+I17-AC11
+Build and integration verification
+Full CI pipeline
+Hosted CI passed
+I17-AC12
+Documentation and review governance
+DoD, independent review
+Pending — B03
+CI passing is execution evidence for the automated suites, not proof that every assertion required by every AC exists.
+6. Blocking findings
+B01 — Request IDs are discarded in several error-handling flows
+Implementation defect
+Violates: FR-040, BR-073, I17-AC10 and the Issue #17 UI contract's safe-error and support-ID requirements.
+The shared error localization system correctly supports retaining request IDs. However, several components either fail to render the ID or discard the original API failure before rendering.
+Affected locations
+File
+Evidence
+Current problem
+[RequestTypeFilter.tsx:62–73](https://github.com/oangsa/approval-system/blob/f0f1c80d4332ba6c54063a852d8661e6e86b6013/apps/web/app/modules/requests/RequestTypeFilter.tsx?utm_source=chatgpt.com#L62-L73)
+Renders error.message only
+Support ID omitted
+[RequestEditPage.tsx:35–38](https://github.com/oangsa/approval-system/blob/f0f1c80d4332ba6c54063a852d8661e6e86b6013/apps/web/app/modules/requests/RequestEditPage.tsx?utm_source=chatgpt.com#L35-L38)
+Renders error.message only
+Draft-loading failure loses visible ID
+[RevisionHistory.tsx:24–67](https://github.com/oangsa/approval-system/blob/f0f1c80d4332ba6c54063a852d8661e6e86b6013/apps/web/app/modules/requests/RevisionHistory.tsx?utm_source=chatgpt.com#L24-L67)
+Stores error: true
+Both revision-list and snapshot failures discard API metadata
+[useRequestTypeSelection.ts:15–36](https://github.com/oangsa/approval-system/blob/f0f1c80d4332ba6c54063a852d8661e6e86b6013/apps/web/app/modules/requests/useRequestTypeSelection.ts?utm_source=chatgpt.com#L15-L36)
+Retains only id and terminal
+Request ID discarded
+[RequestListPage.tsx:163](https://github.com/oangsa/approval-system/blob/f0f1c80d4332ba6c54063a852d8661e6e86b6013/apps/web/app/modules/requests/RequestListPage.tsx?utm_source=chatgpt.com#L163)
+Displays selected-type failure
+No support ID
+[LoginForm.tsx:77–115](https://github.com/oangsa/approval-system/blob/f0f1c80d4332ba6c54063a852d8661e6e86b6013/apps/web/app/modules/auth/LoginForm.tsx?utm_source=chatgpt.com#L77-L115)
+Stores only classified error kind
+HTTP server failure metadata discarded
+Why this is blocking
+The feature-level I17-AC10 explicitly requires safe errors with requestId for server failures across application views. This is not merely a preference for more detailed error messages.
+Example failure flowUser loads a request revision
+API returns HTTP 503
+Safe error code: SERVICE_UNAVAILABLE
+Request ID: request-id-123
+Current behavior
+Could not load revisions.
+Retry
+Request ID discarded
+Required behavior
+Service temporarily unavailable.
+Request ID: request-id-123
+Retry
+The implementation already has suitable reusable solutions in presentLocalizedFailure, formatMessageFailure and formatErrorWithRequestId. The fix should reuse them instead of introducing another error framework.
+Verification status: Confirmed through static source inspection. I did not reproduce these six surfaces in a running browser.
+B02 — Manual OPS-05 and OPS-06 acceptance remains incomplete
+Missing mandatory evidence
+Violates: I17-AC04–07, I17-AC09 and the feature Definition of Done.
+The automated tests provide substantial coverage, including theme switching, localized headings, keyboard interaction, responsive layouts and destructive-button contrast.
+However, the authoritative [test specification](https://github.com/oangsa/approval-system/blob/f0f1c80d4332ba6c54063a852d8661e6e86b6013/docs/specs/test.md?utm_source=chatgpt.com#L500-L509) requires:
+OPS-05: Localization, theme, configured-label fallback and readable semantic states across critical screens.
+OPS-06: Automated accessibility checks plus manual keyboard navigation covering the wizard, dialogs, tabs and mobile cards.
+The current verification ledger explicitly leaves clause-level manual acceptance pending.
+Required fix: Complete the manual verification matrix in Section 15. Do not rewrite working application code unless a specific acceptance failure is reproduced.
+B03 — Independent teammate approval is outstanding
+Governance gate
+Violates: I17-AC12, Definition of Done item 6 and AGENTS.md branch workflow.
+GitHub currently records a CHANGES_REQUESTED review from @oangsa on December 5, 2026.
+The original blocking issue concerned white text on destructive red buttons in dark mode. The inspected current implementation addresses that defect through:
+--destructive-foreground theme tokens.
+text-destructive-foreground in DecisionActions.tsx.
+The same treatment in DecisionDialog.tsx.
+IR-01 browser regression coverage.
+However, the two original review threads remain unresolved, and an updated teammate approval has not been submitted.
+Required fix: Complete B01 and B02, provide the resulting verification evidence to @oangsa and obtain independent re-review. Do not resolve the human review by self-approval.
+[Original teammate review](https://github.com/oangsa/approval-system/pull/101?utm_source=chatgpt.com#pullrequestreview-6204206883)
+7. Non-blocking findings
+ID
+Finding
+Required or recommended action
+N01
+PR and verification records describe final-head CI as pending
+Append actual successful CI results with run IDs and reviewed SHA
+N02
+Duplicate review-finding identifiers across remediation rounds
+Introduce round-qualified IDs and preserve historical references
+N03
+Thai report labels are displayed locally, but free-text search operates on canonical backend labels
+Clarify search behavior in UI help text if desired; do not change the frozen search API
+N04
+Twelve development dependency advisories remain, including one critical and one high
+Continue separately under [Issue #102](https://github.com/oangsa/approval-system/issues/102?utm_source=chatgpt.com); reassess runtime image exposure
+N02 — Review traceability ambiguity
+The [verification ledger](https://github.com/oangsa/approval-system/blob/f0f1c80d4332ba6c54063a852d8661e6e86b6013/docs/features/pdf-report-design-localization/verification.md?utm_source=chatgpt.com) uses the same identifiers for different defects in different review rounds.
+Finding ID
+Earlier meaning
+Later meaning
+IR-B01
+Destructive-button contrast
+Administrator sorting
+IR-B02
+Decision error localization
+Review task state preservation
+IR-B03
+Collaboration error localization
+Verification synchronization
+IR-N01
+PDF binary signature validation
+Report filter-chip overflow
+These are different findings and should remain independently traceable.
+Use round-qualified aliases, for example R1-IR-B01 and R2-IR-B01, while retaining the original historical references.
+This does not directly cause a runtime defect, so I have not classified it as an application blocker.
+N04 — Dependency security
+Issue #102 already documents the remaining advisory exposure and notes that the Dockerfiles include installed development dependencies.
+A production-only audit returning zero advisories does not establish that vulnerable development packages are absent from the deployed image.
+Keep the dependency remediation separate from Issue #17 unless evidence demonstrates an exploitable production runtime path that changes the merge-risk assessment.
+8. Previous review finding disposition
+I would avoid reopening previously fixed defects without new evidence.
+Previous finding
+Current evidence
+Disposition
+Destructive contrast
+Semantic foreground tokens and updated controls
+Fixed statically
+Administrator sorting in Thai
+Localized column keys mapped to canonical sort fields
+Fixed statically
+Locale switch resets reviewer workflow
+Locale-independent task-loading effect
+Fixed statically
+Long report search chips overflow
+min-w-0, max-w-full, wrap-anywhere
+Fixed statically
+PDF enabled before successful report load
+reportReady guards action and handler
+Fixed statically
+Invalid binary downloaded as PDF
+%PDF- validation before download
+Fixed statically
+Zod production vulnerability
+Shared Zod upgrade and compatibility schema
+Remediation recorded
+Previous B04–B07 and N04–N06
+Earlier issue remediation records
+Not exhaustively reverified
+The old contrast review should be re-reviewed rather than treated as a newly discovered code defect.
+9. Real-world edge cases
+Scenario
+Existing protection inspected
+Status
+Requester manipulates PDF department filter
+Shared backend reporting scope
+Covered by PG test
+Reviewer exports historic-only request data
+Reporting authorization
+Covered by PG test
+Administrator exports private request content
+Aggregate-only renderer interface
+Covered by PG test
+User repeatedly clicks PDF download
+Busy state and abort-reference guard
+Covered
+Logout during PDF generation
+Abort signal and session generation check
+Covered
+Malformed PDF response
+Binary content type and signature checks
+Covered within specified limits
+Language switch during pending approval
+Locale-independent task loading
+Covered
+OS theme changes while explicit dark/light is selected
+Preference resolution
+Automated coverage
+Report date range invalid
+Schema and native validation
+Automated coverage
+Server failure during request revision or type lookup
+Request ID discarded
+B01
+Keyboard navigation across critical screens
+Automated checks plus pending manual acceptance
+B02
+10. Security and authorization review
+The PDF export follows the appropriate authorization and application-service path.
+POST /api/v1/reports/requests/pdf
+Bearer authentication
+Shared reportSearchSchema validation
+ReportingService.ExportPdf()
+ReportingService.Search()
+Current actor verification and reportScope()
+Requester
+Own requests
+Reviewer
+Permitted actionable requests
+Administrator
+Safe aggregates
+Authorized aggregate rows only
+No private payloads, comments or attachments
+PDFKit → application/pdf → Browser download
+I found no confirmed authorization bypass in this inspected path.
+Relevant PostgreSQL tests verify requester scope, reviewer scope, administrator privacy, pagination, foreign filter manipulation, revoked identities and concurrent read consistency.
+No security architecture changes are necessary for B01.
+11. Test and CI review
+Recorded local verification
+Unit/API/component/contracts950
+107 test files
+PostgreSQL integration323
+31 test files
+Playwright Chromium84
+Reported passed
+Initialization and release15
+Reported passed
+Total reported local test cases1,372
+Hosted CI passed
+Local counts are taken from the PR's recorded verification results at fc0e74d. Hosted success was independently checked at f0f1c80. I did not independently rerun these test cases.
+The latest hosted pipeline also confirms successful typechecking, linting, workspace builds, PostgreSQL integration, database migration and seed, release harness, browser tests and all three Docker image builds.
+The remaining regression gap identified in this review is the preservation and display of support IDs across the affected error paths.
+12. Regression and scope review
+Issues [#11](https://github.com/oangsa/approval-system/issues/11?utm_source=chatgpt.com) and [#12](https://github.com/oangsa/approval-system/issues/12?utm_source=chatgpt.com), the integration prerequisites, are closed. Their reporting and collection-query infrastructure is present in the inspected code. Full dependency acceptance was not independently re-audited.
+Area
+Remediation scope
+Reporting backend
+Verify only
+Authorization and role permissions
+Verify only
+Database schema
+No change
+Request/approval state transitions
+No change
+Existing PDF generation
+Verify only
+Theme and localization architecture
+Preserve
+Request and login error rendering
+Modify
+Regression tests
+Add targeted cases
+Issue #17 documentation
+Synchronize
+Issue #102 dependencies
+Separate issue
+Sprint promotion
+After acceptance
+13. Documentation cross-check
+Document
+Required action
+AGENTS.md
+Follow existing rules; no modification
+docs/specs/specifications.md
+Preserve frozen requirements
+docs/specs/api-specs.md
+Preserve API contract
+docs/specs/ui-specs.md
+Preserve frozen UI requirements
+Feature acceptance-criteria.md
+Preserve I17-AC01–12
+Feature api-contract.md
+No change required
+Feature data-contract.md
+No change required
+Feature ui-contract.md
+Record corrected support-ID coverage
+Feature sts.md
+Add targeted regression mappings
+Feature verification.md
+Append actual CI, fix and manual evidence
+docs/specs/test.md
+Add regression references
+docs/specs/traceability.md
+Connect new tests to I17-AC10
+apps/web/I18N_INVENTORY.md
+Record corrected error surfaces
+README.md
+Verify only; no unnecessary rewrite
+ai_use.md
+Append actual prompt and work record
+Issue #17
+Synchronize after implementation
+PR #101
+Synchronize after verification
+14. Detailed implementation plan for the coding agent
+The following is the proposed remediation sequence. The coding agent should not independently change the architecture, acceptance criteria, permissions or scope.
+Phase 0 — Establish a safe baseline
+Work on the existing Issue #17 feature branch.
+git fetch origin git status --short git branch --show-current git rev-parse HEAD
+Reviewed baseline:
+f0f1c80d4332ba6c54063a852d8661e6e86b6013
+Required branch:
+feature/17-sprint-3-full-stack-pdf-reports-responsive-ui-dark-mode-i18n
+If the current revision differs, inspect the intervening changes before applying this plan. Do not overwrite existing work or reset the branch.
+Read AGENTS.md and the applicable feature contracts before editing.
+Phase 1 — Fix B01: preserve safe error IDs
+File-level implementation sequence
+Order
+File
+Exact change
+1
+apps/web/app/modules/requests/RequestTypeFilter.tsx
+Render the existing error.requestId alongside the localized message
+2
+apps/web/app/modules/requests/RequestEditPage.tsx
+Render the existing error.requestId in the draft-loading error alert
+3
+apps/web/app/modules/requests/RevisionHistory.tsx
+Replace Boolean error state with the original failure and derive localized feedback at render time for both list and snapshot failures
+4
+apps/web/app/modules/requests/useRequestTypeSelection.ts
+Retain request ID from the API failure while preserving resource ID, terminal classification and retry behavior
+5
+apps/web/app/modules/requests/RequestListPage.tsx
+Render the selected-type failure's request ID
+6
+apps/web/app/modules/auth/LoginForm.tsx
+Retain request ID alongside the existing classified login error
+7
+Shared i18n utilities
+Reuse existing functionality; modify only if a demonstrated shared defect requires it
+Frozen implementation behavior
+For B01, use these exact rules:
+Store semantic error information rather than pre-translated strings.
+Translate error messages and support-ID labels using the current locale at render time.
+Reuse presentLocalizedFailure or formatErrorWithRequestId where appropriate.
+Preserve existing retry and terminal-error behavior.
+Preserve form values, filters, selected resources, pending operations and session-generation checks.
+Display an available request ID unchanged.
+Do not invent a request ID when none exists.
+Do not render stack traces, SQL, raw transport bodies, tokens or private information.
+Switching languages must not refetch or replay a pending operation.
+Successful retries must clear the corresponding error and its request ID.
+Do not modify backend response schemas.
+The existing AuditTimeline.tsx and RequestDetailPage.tsx implementations provide examples of the expected error rendering pattern.
+Proposed commit
+fix(ui): preserve request IDs in localized error flows
+Commit only after the applicable regression tests pass and commit authorization is available.
+Phase 2 — Add targeted regression coverage
+Use the following proposed regression IDs for the new finding. These IDs are new planning labels, not existing executed tests.
+Test ID
+Scenario
+Required assertion
+I17-ERR-01
+Type lookup receives HTTP 503
+Localized safe message, exact request ID and retry
+I17-ERR-02
+Draft resume receives HTTP 500
+Safe message, exact request ID and existing navigation
+I17-ERR-03
+Revision list receives HTTP 503
+Request ID displayed; retry clears error
+I17-ERR-04
+Revision snapshot receives HTTP 500
+Request ID displayed without exposing stale snapshot data
+I17-ERR-05
+Selected request type lookup fails
+ID survives hook-to-component boundary
+I17-ERR-06
+Login receives HTTP 503
+Safe login feedback and exact request ID
+I17-ERR-07
+Language changes while an error is visible
+Message and label translate; ID stays unchanged; no extra request
+I17-ERR-08
+Network failure has no request ID
+Safe fallback shown; no fabricated or empty ID label
+I17-ERR-09
+Successful retry
+Previous error and support ID disappear
+I17-ERR-10
+Account changes while response is pending
+No previous-user failure or private state becomes visible
+Test files
+Action
+Path
+Modify
+apps/web/tests/components/requestList.test.tsx
+Modify
+apps/web/tests/components/requestLifecycle.test.tsx
+Modify
+apps/web/tests/components/requestDetail.test.tsx
+Create if no existing dedicated equivalent is present
+apps/web/tests/components/loginErrors.test.tsx
+Use existing mock API failure helpers, preference providers and session fixtures. Do not introduce a new test framework.
+First reproduce each defect with a failing assertion on the baseline, then apply its fix and verify the test passes.
+Run from the repository root:
+npm ci npm run test:web npm run typecheck npm run lint
+Expected outcome: all new regression tests pass, and no existing test is skipped, weakened or removed.
+15. Phase 3 — Complete B02 manual acceptance
+Automated tests are already in place. The next step is to fill the explicit manual evidence gap.
+Manual acceptance checklist
+0 of 12 verification groups completed
+0%
+OPS-05 — Localization and themes
+Public landing, login and account recovery
+English/Thai text, preferences, safe errors and legible controls
+Requester dashboard and request collection
+Theme, status labels, filters and empty/loading states
+Request wizard and detail
+Thai field labels, English fallback, preserved input, Bangkok timestamps
+Reviewer queue and decision dialog
+Theme contrast, language switching, decision reason preservation
+Reports and settings
+PDF feedback, filters, language and theme persistence
+Administrator screens
+Localized tables, lookups, configuration and sorting
+OPS-06 — Accessibility and responsiveness
+Desktop keyboard navigation
+Skip link, sidebar, visible focus and logical tab order
+Mobile navigation drawer
+390px layout, focus trap, Escape and trigger restoration
+Request wizard and validation
+Keyboard operation, field labels, error association and focus
+Request detail tabs
+Keyboard tab selection, visible focus and content access
+Review decision and filter dialogs
+Focus trap, Escape, confirmation and focus return
+Responsive cards and reduced motion
+390px, 820px and 1440px; no page overflow or blocking motion
+Copy checklist status
+Each manual check must record the actual reviewer, tested revision, viewport, actor role, locale, theme, expected behavior, observed result and evidence reference.
+Do not mark a group passed merely because the page loaded successfully.
+Environment combinations
+Dimension
+Required values
+Language
+English, Thai
+Theme
+Light, Dark, System
+System appearance
+Light, Dark, live OS change
+Viewport
+390px, 820px, 1440px
+Role
+Requester, Reviewer, Administrator; public where applicable
+Motion
+Normal, Reduced
+Error state
+Recoverable server error, applicable validation and forbidden states
+Use seeded, disposable test accounts and data. Production accounts are not required.
+16. Phase 4 — Synchronize documentation and evidence
+Update the feature documentation under:
+docs/features/pdf-report-design-localization/
+File
+Required update
+sts.md
+Map I17-ERR-01–10 to I17-AC10 and UI-20
+ui-contract.md
+Record support-ID rendering across affected surfaces
+verification.md
+Append remediation results, final CI evidence and manual OPS-05/06 results
+docs/specs/test.md
+Reference targeted regression cases
+docs/specs/traceability.md
+Connect implementation and test evidence
+apps/web/I18N_INVENTORY.md
+Record updated error handling
+ai_use.md
+Append actual assistance record
+Also resolve N01 and N02 in the same documentation update.
+Do not remove historical failed runs or previous review findings. Distinguish historical status from current status.
+Proposed commit
+docs(issue-17): synchronize acceptance and regression evidence
+17. Phase 5 — Migration and database verification
+New migration implementation: not applicable.
+Issue #17 explicitly prohibits introducing new schema migrations. B01 affects frontend error handling only.
+Existing migration compatibility must nevertheless remain verified.
+npm run db:test:migrate npm run test:initialization npm run db:test:seed npm run test:integration
+Expected results:
+Check
+Expected outcome
+Existing migrations
+Apply successfully
+Initialization
+Pass
+Seed
+Complete successfully
+Reporting queries
+Preserve existing behavior
+Authorization
+No regression
+Schema diff
+No new migration or schema changes
+Use the repository's guarded disposable database configuration. Never reset or reseed the production database.
+18. Phase 6 — Full verification
+Run the existing repository verification gates from the root.
+npm ci npm audit --omit=dev npm ls zod npm run check npm run test:initialization
+With the correctly configured disposable PostgreSQL database:
+RUN_BUILT_HTTP_SMOKE=1 npm run test:integration npm run test:release npm run test:e2e
+Use the existing platform-specific equivalent for the environment variable if running under PowerShell.
+Then check the final diff:
+git diff --check git status --short git diff --stat
+Record the actual number of tests, skipped tests, command exit codes, environment versions and verified commit SHA.
+The new regression suite should increase coverage. Do not require an exact predetermined total test count.
+19. Debugging and failure recovery
+Failure
+Investigate
+Required response
+Missing request ID
+API failure → state → presenter → JSX
+Locate the first layer discarding metadata
+Error remains English after locale switch
+Stored error state and translation context
+Retain semantic failure; translate at render time
+Locale switch triggers refetch
+useEffect dependencies
+Remove presentation-only dependencies where behavior permits
+Retry retains old error
+Success and retry state transitions
+Clear matching failure state
+Previous account data appears
+Session generation, abort guard and component ownership
+Preserve or restore existing isolation boundary
+Login error becomes overly detailed
+Error classification and formatting
+Retain safe classification; display only safe ID
+PostgreSQL tests fail
+Disposable DB configuration, migrations and fixtures
+Classify environment versus implementation failure
+Browser tests fail after locale switch
+Localized accessible names and locators
+Correct test locators without weakening behavior assertions
+Hosted CI fails
+Exact failing job and step logs
+Reproduce and fix; do not bypass the gate
+An unexpected business-rule change, API contract conflict or need for a database migration must stop the implementation packet. Those changes are outside the approved remediation scope.
+20. Commit and merge plan
+Current feature baseline
+f0f1c80 — hosted verification passed
+Commit 1 — B01
+Fix error-ID preservation and add regression tests
+Manual OPS-05 and OPS-06 — B02
+Complete evidence matrix and correct any reproduced mandatory failures
+Commit 2 — Documentation
+Synchronize tests, traceability, CI evidence and issue history
+Final-head CI and independent re-review — B03
+All required checks passed and @oangsa approval recorded
+Subsequent reviewed promotionfeature/17-...
+sprint-3-staging
+dev
+main
+Do not automatically merge or promote between branches. Each transition requires its own reviewed PR under the current repository rules.
+21. Verification performed and limitations
+I applied the available review-pr, planning-agent and plan-to-fix instructions. The following records the actual review coverage rather than claiming that every mandatory skill ran.
+Review pass
+Status
+Scrutinize
+Targeted flow and intent inspection; standalone skill unavailable
+Review-agent
+Targeted code-path and defect inspection; standalone skill unavailable
+Code-review — Standards
+Partial inspection against AGENTS.md
+Code-review — Spec
+Partial inspection against frozen and feature-level specifications
+Thermo-nuclear
+Targeted architecture inspection; standalone skill unavailable
+Review-pr
+Applied; complete clause-level coverage not achieved
+Planning-agent
+Applied to confirmed findings
+Plan-to-fix
+Ordered remediation prepared; execution not authorized
+GitHub Actions verification
+Independently checked
+Local application execution
+Not run
+Manual accessibility verification
+Not run
+Complete 206-file line-by-line audit
+Not completed
+The unavailable standalone skills and lack of exhaustive source/runtime inspection prevent me from declaring the full review or implementation handoff complete under your strict review process.
+22. Agent handoff summary
+PR #101 — Scoped remediation instructions
+Repository: oangsa/approval-system
+Issue: #17
+Reviewed baseline: f0f1c80d4332ba6c54063a852d8661e6e86b6013
+Authorization: Plan only until explicitly approved.
+Required work
+B01 — Error request-ID preservation
+Correct RequestTypeFilter, RequestEditPage, RevisionHistory, useRequestTypeSelection, RequestListPage and LoginForm so HTTP server failures retain and display their safe request IDs.
+Reuse the existing semantic error state, localization utilities and session guards. Preserve retry behavior, input values, operation state and API contracts.
+Add regression tests I17-ERR-01–10 as specified in the review plan. Demonstrate baseline failure and corrected passing behavior.
+B02 — Manual acceptance
+Complete OPS-05 and OPS-06 using the manual acceptance matrix. Record actual observed results, revision, reviewer and evidence. Do not fabricate sign-off or substitute screenshots for behavioral verification.
+B03 — Independent approval
+After remediation and final-head CI, request independent teammate re-review from @oangsa. Do not self-approve, merge or promote without authorization.
+Documentation
+Synchronize STS, UI contract, test specification, traceability, verification ledger, localization inventory and AI-use records.
+Record the completed hosted runs 47627880402 and 47627875310 as successful at the reviewed baseline. Disambiguate duplicate review-finding IDs by review round.
+Restrictions
+No database schema changes or new migrations.
+No backend authorization redesign.
+No changes to frozen decisions D17-01–04.
+No additional PDF or analytics features.
+No unrelated dependency upgrades; Issue #102 remains separate.
+No weakening or skipping tests.
+No commits, pushes or merges without applicable authorization.
+Verification
+Run the targeted regression suite, complete npm check, guarded database migration and initialization, PostgreSQL integration, release harness and Chromium E2E suite. Record actual outcomes.
+The final independent review must complete the unavailable review-skill passes and outstanding clause-level coverage before declaring the PR merge-ready.
+23. Final traceability audit
+Finding
+Owner
+Completion condition
+B01
+@kittipichcha
+Correct error handling and passing regression tests
+B02
+Feature owner and acceptance reviewer
+Completed manual OPS-05/06 evidence
+B03
+@oangsa
+Independent approval on the final reviewed revision
+N01
+Feature owner
+Current CI status recorded
+N02
+Feature owner
+Review-round identifiers disambiguated
+N03
+Feature owner
+Optional search clarification
+N04
+Issue #102 owner
+Separate security maintenance verification
+My recommendation: Fix the confirmed support-ID defect in one bounded implementation change, complete manual acceptance, synchronize the documentation and obtain independent re-review.
+Do not restart PDF, theme, localization or reporting architecture implementation. The inspected evidence does not justify that additional work.
+No repository files, issue comments, PR reviews, branches or commits were modified during this review.
+reflection/output: Verified baseline `f0f1c80d4332ba6c54063a852d8661e6e86b6013` on `feature/17-sprint-3-full-stack-pdf-reports-responsive-ui-dark-mode-i18n`, audited all `B01` error-rendering flows plus sibling surfaces across `apps/web/app`, and executed bounded remediation packets while preserving `D17-01`–`D17-04`, API/data contracts, and database migrations. Implemented `B01` (`RequestTypeFilter.tsx`, `RequestEditPage.tsx`, `RevisionHistory.tsx`, `useRequestTypeSelection.ts`, `RequestListPage.tsx`, `LoginForm.tsx`, plus sibling `RequestWizard.tsx`) with `RED`->`GREEN` regressions `I17-ERR-01`–`I17-ERR-10` across six component test suites (`107` files / `967` tests passed). During live Chromium `OPS-05`/`OPS-06` execution (`ops05-ops06.spec.ts`), `OPS-06.5` reproduced missing modal `Tab` focus-wrapping on `DecisionDialog.tsx` and five sibling `<dialog>` modals, hidden responsive branch inclusion and nested `<dialog>` synthetic `onCancel`/`Tab`/`onClick` bubbling in `CollectionDialog.tsx`, and non-stale cancel trigger unmounting in `EscalationsPage.tsx`/`ReassignDialog.tsx`; commissioned `revision: 2` and `revision: 3` fix packets exporting a single shared `trapDialogTab` + nested-dialog event isolation in `CollectionDialog.tsx` with `RED`->`GREEN` component regressions before pausing at a subagent quota limit.
+
+## Issue #17 assistance
+
+@kittipichcha
+prompt: continue
+reflection/output: Resumed after the quota reset, verified nested `CollectionDialog` `GREEN` tests (`decisionDialog.test.tsx` `11/11` and `policies.test.tsx` `9/9`), and completed the 7-stage `round4-verify.ps1` verification pipeline on the post-fix working tree against guarded disposable PostgreSQL 18 (`127.0.0.1:55439`, SQL `data_directory` verified): `npm ci`, `npm audit --omit=dev` (`0` production advisories, `zod@4.6.6`, `12` dev-only advisories tracked in Issue #102), `npm run check` (`typecheck`, `eslint`, `107` files / `975` passed tests, `@workflow/api` + `@workflow/web` + `@workflow/contracts` builds), `db:test:migrate` + `test:initialization` (`1/1`) + `db:test:seed` + `RUN_BUILT_HTTP_SMOKE=1 npm run test:integration` (`31` files / `323` passed tests), `npm run test:release` (`14/14`), fresh-DB `npm run test:e2e` (`84/84` Chromium tests), and fresh-DB live Chromium `ops05-ops06.spec.ts` (`12/12` groups `OPS-05.1`–`OPS-06.6` in `ops05-ops06-evidence.json` + 16 screenshots). Independently verified hosted CI runs `47627880402` and `47627875310` (`completed / success` on `f0f1c80`), synchronized `verification.md` (with `R1`–`R5` round-qualified finding IDs), `sts.md`, `ui-contract.md`, `plan.md`, `docs/specs/test.md`, `docs/specs/traceability.md`, `apps/web/I18N_INVENTORY.md`, and `ai_use.md`, and ran a read-only `review-pr` audit; left git commits, push, and GitHub PR/Issue updates uncommitted pending explicit owner authorization.
+
+## Issue #17 assistance
+
+@kittipichcha
+prompt: commit and push 
+reflection/output: With explicit owner authorization, staged and created three scoped atomic commits atop `f0f1c80d4332ba6c54063a852d8661e6e86b6013` on `feature/17-sprint-3-full-stack-pdf-reports-responsive-ui-dark-mode-i18n`: `7122472` (`fix(ui): preserve request IDs in localized error flows`), `7069db8` (`fix(ui): isolate modal dialog focus traps and cancel focus`), and `docs(issue-17): synchronize acceptance and regression evidence` (recording exact verified source revision `7069db8eff73acb6cc5f7567550edca957c5c5b5` and appending verbatim AI assistance records without modifying source or test files). Verified `git diff --cached --check` and zero remaining `apps/` code diff against the `round4-verify.ps1` verified tree, and pushed `feature/17-sprint-3-full-stack-pdf-reports-responsive-ui-dark-mode-i18n` to `origin`. No merge, self-approval, or unrequested GitHub PR/issue edit was performed.
