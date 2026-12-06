@@ -201,7 +201,7 @@ export function RequestTypesListPage()
             loadingMessage={t("admin.loadingTypes")}
             sort={{
                 orderBy,
-                fields: { Code: "code", Name: "name" },
+                fields: { [t("admin.code")]: "code", [t("admin.name")]: "name" },
                 onChange: (nextOrder) =>
                 {
                     setOrderBy(nextOrder as AdminRequestTypeSearch["orderBy"]);

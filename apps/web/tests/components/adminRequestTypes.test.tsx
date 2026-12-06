@@ -575,3 +575,128 @@ test("inline field validation follows language without clearing the configured f
     expect(within(fieldSection).getAllByText(/Field key must start with a lowercase letter/)).toHaveLength(2);
     expect(requestTypeApi.create).not.toHaveBeenCalled();
 });
+
+
+test("IR-07A Thai admin list renders accessible sort buttons for Code and Name with initial code asc", async () =>
+{
+    vi.mocked(requestTypeApi.searchAdmin).mockResolvedValue({
+        items: [summaryItem],
+        pagination: { currentPage: 1, pageSize: 20, totalPages: 1, totalCount: 1, hasPrevious: false, hasNext: false },
+    });
+
+    render(<PreferencesProvider initialLanguage="th"><RouterProvider router={createMemoryRouter([{ path: "/admin/request-types", Component: RequestTypesListPage }], { initialEntries: ["/admin/request-types"] })} /></PreferencesProvider>);
+
+    expect(await screen.findAllByText("จัดซื้อ")).not.toHaveLength(0);
+    const codeButton = screen.getByRole("button", { name: "รหัส" });
+    const nameButton = screen.getByRole("button", { name: "ชื่อ" });
+    expect(codeButton.closest("th")).toHaveAttribute("aria-sort", "ascending");
+    expect(nameButton.closest("th")).toHaveAttribute("aria-sort", "none");
+});
+
+
+test("IR-07B Thai admin list toggles Code sort order and resets pageNumber to 1 from page 2", async () =>
+{
+    vi.mocked(requestTypeApi.searchAdmin).mockImplementation(async (query) => ({
+        items: [summaryItem],
+        pagination: {
+            currentPage: query.pageNumber ?? 1,
+            pageSize: query.pageSize ?? 20,
+            totalPages: 2,
+            totalCount: 25,
+            hasPrevious: (query.pageNumber ?? 1) > 1,
+            hasNext: (query.pageNumber ?? 1) < 2,
+        },
+    }));
+
+    const user = userEvent.setup();
+    render(<PreferencesProvider initialLanguage="th"><RouterProvider router={createMemoryRouter([{ path: "/admin/request-types", Component: RequestTypesListPage }], { initialEntries: ["/admin/request-types"] })} /></PreferencesProvider>);
+
+    expect(await screen.findAllByText("จัดซื้อ")).not.toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "ถัดไป" }));
+    await waitFor(() => expect(requestTypeApi.searchAdmin).toHaveBeenLastCalledWith(
+        expect.objectContaining({ pageNumber: 2, orderBy: "code asc" }),
+        expect.any(AbortSignal),
+        1,
+    ));
+
+    await user.click(screen.getByRole("button", { name: "รหัส" }));
+    await waitFor(() => expect(requestTypeApi.searchAdmin).toHaveBeenLastCalledWith(
+        expect.objectContaining({ pageNumber: 1, orderBy: "code desc" }),
+        expect.any(AbortSignal),
+        1,
+    ));
+    expect(screen.getByRole("button", { name: "รหัส" }).closest("th")).toHaveAttribute("aria-sort", "descending");
+
+    await user.click(screen.getByRole("button", { name: "รหัส" }));
+    await waitFor(() => expect(requestTypeApi.searchAdmin).toHaveBeenLastCalledWith(
+        expect.objectContaining({ pageNumber: 1, orderBy: "code asc" }),
+        expect.any(AbortSignal),
+        1,
+    ));
+    expect(screen.getByRole("button", { name: "รหัส" }).closest("th")).toHaveAttribute("aria-sort", "ascending");
+});
+
+
+test("IR-07C Thai admin list sends canonical name sort fields instead of Thai labels", async () =>
+{
+    vi.mocked(requestTypeApi.searchAdmin).mockResolvedValue({
+        items: [summaryItem],
+        pagination: { currentPage: 1, pageSize: 20, totalPages: 1, totalCount: 1, hasPrevious: false, hasNext: false },
+    });
+
+    const user = userEvent.setup();
+    render(<PreferencesProvider initialLanguage="th"><RouterProvider router={createMemoryRouter([{ path: "/admin/request-types", Component: RequestTypesListPage }], { initialEntries: ["/admin/request-types"] })} /></PreferencesProvider>);
+
+    expect(await screen.findAllByText("จัดซื้อ")).not.toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "ชื่อ" }));
+    await waitFor(() => expect(requestTypeApi.searchAdmin).toHaveBeenLastCalledWith(
+        expect.objectContaining({ orderBy: "name asc" }),
+        expect.any(AbortSignal),
+        1,
+    ));
+    expect(screen.getByRole("button", { name: "ชื่อ" }).closest("th")).toHaveAttribute("aria-sort", "ascending");
+
+    await user.click(screen.getByRole("button", { name: "ชื่อ" }));
+    await waitFor(() => expect(requestTypeApi.searchAdmin).toHaveBeenLastCalledWith(
+        expect.objectContaining({ orderBy: "name desc" }),
+        expect.any(AbortSignal),
+        1,
+    ));
+    expect(screen.getByRole("button", { name: "ชื่อ" }).closest("th")).toHaveAttribute("aria-sort", "descending");
+});
+
+
+test("IR-07D switching English -> Thai -> English preserves active Name sort and button accessibility", async () =>
+{
+    vi.mocked(requestTypeApi.searchAdmin).mockResolvedValue({
+        items: [summaryItem],
+        pagination: { currentPage: 1, pageSize: 20, totalPages: 1, totalCount: 1, hasPrevious: false, hasNext: false },
+    });
+
+    const user = userEvent.setup();
+    render(<PreferencesProvider initialLanguage="en"><LanguageControl /><RouterProvider router={createMemoryRouter([{ path: "/admin/request-types", Component: RequestTypesListPage }], { initialEntries: ["/admin/request-types"] })} /></PreferencesProvider>);
+
+    expect(await screen.findAllByText("Procurement")).not.toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "Name" }));
+    await waitFor(() => expect(requestTypeApi.searchAdmin).toHaveBeenLastCalledWith(
+        expect.objectContaining({ orderBy: "name asc" }),
+        expect.any(AbortSignal),
+        1,
+    ));
+    expect(screen.getByRole("button", { name: "Name" }).closest("th")).toHaveAttribute("aria-sort", "ascending");
+
+    await user.click(screen.getByRole("button", { name: "ไทย" }));
+    const thaiNameButton = await screen.findByRole("button", { name: "ชื่อ" });
+    expect(thaiNameButton.closest("th")).toHaveAttribute("aria-sort", "ascending");
+    expect(screen.getByRole("button", { name: "รหัส" }).closest("th")).toHaveAttribute("aria-sort", "none");
+
+    await user.click(screen.getByRole("button", { name: "English" }));
+    const englishNameButton = await screen.findByRole("button", { name: "Name" });
+    expect(englishNameButton.closest("th")).toHaveAttribute("aria-sort", "ascending");
+    expect(screen.getByRole("button", { name: "Code" }).closest("th")).toHaveAttribute("aria-sort", "none");
+    expect(requestTypeApi.searchAdmin).toHaveBeenLastCalledWith(
+        expect.objectContaining({ orderBy: "name asc" }),
+        expect.any(AbortSignal),
+        1,
+    );
+});
