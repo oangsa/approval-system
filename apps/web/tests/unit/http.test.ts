@@ -2,6 +2,7 @@ import { http as mockHttp, HttpResponse, delay } from "msw";
 import { expect, test, vi } from "vitest";
 import { healthResponseSchema } from "@workflow/contracts";
 import { http, httpBinary, httpBinaryDownload, refreshAccessToken } from "../../app/api/http";
+import { exportPdf } from "../../app/api/reporting";
 import { requestApi } from "../../app/api/requests";
 import { isApiFailure } from "../../app/api/errors";
 import { beginSession, currentGeneration, endSession, readAccessToken, subscribeInvalidation } from "../../app/api/tokenStore";
@@ -822,5 +823,50 @@ test("BIN-09 attachment download regression uses shared binary transport cleanly
     expect(error.status).toBe(404);
     expect(error.code).toBe("NOT_FOUND");
     expect(error.requestId).toBe("44444444-4444-4444-8444-444444444444");
+    endSession();
+});
+
+
+test.each(["", "not a PDF"])("PDF export rejects invalid body %j and preserves support ID", async (body) =>
+{
+    stubBase();
+    server.use(mockHttp.post(binaryEndpoint, () => new HttpResponse(body, { headers: { "Content-Type": "application/pdf", "X-Request-Id": "pdf-support" } })));
+    const download = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    const failure = await exportPdf({ dimension: "STATUS", pageNumber: 1, pageSize: 20, orderBy: "key asc", search: [] }).catch((error: unknown) => error);
+    expect(failure).toMatchObject({ kind: "malformed", code: "INVALID_BINARY_RESPONSE", requestId: "pdf-support" });
+    expect(download).not.toHaveBeenCalled();
+    download.mockRestore();
+});
+
+
+test.each(["abort", "session"])("PDF validation prevents download after %s during signature reading", async (change) =>
+{
+    stubBase();
+    server.use(mockHttp.post(binaryEndpoint, () => new HttpResponse("%PDF-1.4", { headers: { "Content-Type": "application/pdf" } })));
+    let started!: () => void;
+    const reading = new Promise<void>((resolve) =>
+    {
+        started = resolve;
+    });
+    const read = vi.spyOn(FileReader.prototype, "readAsText").mockImplementation(() =>
+    {
+        started();
+    });
+    const download = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    const controller = new AbortController();
+    beginSession("pdf-validation-token");
+    const generation = currentGeneration();
+    const pending = exportPdf({ dimension: "STATUS", pageNumber: 1, pageSize: 20, orderBy: "key asc", search: [] }, { signal: controller.signal, expectedGeneration: generation }).catch((error: unknown) => error);
+    await reading;
+    const reader = read.mock.instances[0];
+    if (!(reader instanceof FileReader)) throw new Error("expected FileReader");
+    if (change === "abort") controller.abort(); else endSession();
+    Object.defineProperty(reader, "result", { value: "%PDF-", configurable: true });
+    reader.dispatchEvent(new ProgressEvent("load"));
+    const failure = await pending;
+    expect(failure).toMatchObject({ kind: "network", message: "Request cancelled" });
+    expect(download).not.toHaveBeenCalled();
+    read.mockRestore();
+    download.mockRestore();
     endSession();
 });

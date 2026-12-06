@@ -90,3 +90,4 @@ These are required regression targets for B04–B07 and N04. Execution results a
 | IR-02 | AC-052, BR-070 | Decision failures follow current language before and after async completion, retaining support ID and retry payload. |
 | IR-03 | AC-040, AC-052 | Collaboration errors and length validation follow the active locale without reloading or losing retry state. |
 | IR-04 | AC-050, D17-01 | Export is unavailable until the current scope and attempt has loaded successfully, including pagination recovery; valid empty results remain exportable. |
+| IR-05 | AC-050 | Reject a mislabeled or empty PDF body with its request ID; preserve abort and session guards. Signature validation is not complete PDF integrity validation. |
