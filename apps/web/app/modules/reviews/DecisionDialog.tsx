@@ -50,7 +50,7 @@ export function DecisionDialog({ decision, requestLabel, stageNumber, reason, pe
             <p id="decision-reason-help" className="text-sm text-muted-foreground">{reason.trim().length} / {decisionReasonMaximumLength} {t("reviews.CharactersHelp")} {reject ? t("reviews.Minimum10CharactersForRejection") : returning ? t("reviews.ACorrectionReasonIsRequired") : t("reviews.ReasonIsOptional")}</p>
             {showReasonError && <p id="decision-reason-error" role="alert">{reasonError}</p>}
             {error && <p role="alert" className="select-text wrap-anywhere">{error}</p>}
-            <div className="flex flex-wrap justify-end gap-3"><Button type="button" className="border px-4 py-2" disabled={pending} onClick={onCancel}>{t("reviews.Cancel")}</Button><Button type="submit" className={reject ? "bg-destructive px-4 py-2 text-white" : "bg-primary px-4 py-2 text-primary-foreground"} disabled={pending || !validation.success}>{pending ? t("reviews.Saving") : reject ? t("reviews.ConfirmRejection") : returning ? t("reviews.ConfirmReturn") : t("reviews.ConfirmApproval")}</Button></div>
+            <div className="flex flex-wrap justify-end gap-3"><Button type="button" className="border px-4 py-2" disabled={pending} onClick={onCancel}>{t("reviews.Cancel")}</Button><Button type="submit" className={reject ? "bg-destructive px-4 py-2 text-destructive-foreground" : "bg-primary px-4 py-2 text-primary-foreground"} disabled={pending || !validation.success}>{pending ? t("reviews.Saving") : reject ? t("reviews.ConfirmRejection") : returning ? t("reviews.ConfirmReturn") : t("reviews.ConfirmApproval")}</Button></div>
         </form>
     </dialog>;
 }

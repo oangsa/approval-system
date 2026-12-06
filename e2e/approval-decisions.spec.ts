@@ -295,3 +295,67 @@ test("lost accepted response retries with the same key and pending blocks repeat
     expect(keys[0]).toBe(keys[1]);
     await expect(page.getByText("Retry unchanged reason", { exact: true })).toBeVisible();
 });
+
+
+test("rejection controls retain accessible contrast across themes and system changes", async ({ page }) =>
+{
+    await submittedTask(page);
+    const reject = page.getByRole("button", { name: "Reject", exact: true });
+    async function contrast(button: ReturnType<Page["getByRole"]>)
+    {
+        return button.evaluate((element) =>
+        {
+            const style = getComputedStyle(element);
+            const canvas = document.createElement("canvas");
+            canvas.width = canvas.height = 1;
+            const context = canvas.getContext("2d")!;
+            function luminance(color: string)
+            {
+                context.clearRect(0, 0, 1, 1);
+                context.fillStyle = color;
+                context.fillRect(0, 0, 1, 1);
+                const rgb = context.getImageData(0, 0, 1, 1).data;
+                const channel = (value: number) =>
+{
+ const v = value / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+};
+                return 0.2126 * channel(rgb[0]!) + 0.7152 * channel(rgb[1]!) + 0.0722 * channel(rgb[2]!);
+            }
+            const values = [luminance(style.color), luminance(style.backgroundColor)].sort((a, b) => b - a);
+            return (values[0]! + 0.05) / (values[1]! + 0.05);
+        });
+    }
+    async function waitForColors(button: ReturnType<Page["getByRole"]>)
+    {
+        await button.evaluate(async (element) =>
+        {
+            await Promise.all(element.getAnimations().map((animation) => animation.finished));
+        });
+    }
+    for (const [theme, scheme] of [["Light", "light"], ["Light", "dark"], ["Dark", "dark"], ["Dark", "light"], ["System", "dark"], ["System", "light"], ["System", "dark"]] as const)
+    {
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.getByRole("group", { name: "Theme", exact: true }).getByRole("button", { name: theme, exact: true }).click();
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme.toLowerCase());
+        await expect(reject).toBeEnabled();
+        await waitForColors(reject);
+        expect(await contrast(reject)).toBeGreaterThanOrEqual(4.5);
+        await reject.focus();
+        await page.keyboard.press("Enter");
+        const dialog = page.getByRole("dialog");
+        await dialog.getByLabel(/Reason/).fill("A valid rejection reason");
+        const confirm = dialog.getByRole("button", { name: "Confirm rejection" });
+        await expect(confirm).toBeEnabled();
+        await waitForColors(confirm);
+        expect(await contrast(confirm)).toBeGreaterThanOrEqual(4.5);
+        await page.keyboard.press("Escape");
+        await expect(reject).toBeFocused();
+    }
+    await page.getByRole("button", { name: "ไทย" }).first().click();
+    const thaiReject = page.getByRole("button", { name: "ปฏิเสธ", exact: true });
+    expect(await contrast(thaiReject)).toBeGreaterThanOrEqual(4.5);
+    await thaiReject.click();
+    const thaiConfirm = page.getByRole("dialog").getByRole("button", { name: "ยืนยันการปฏิเสธ" });
+    await expect(thaiConfirm).toBeEnabled();
+    expect(await contrast(thaiConfirm)).toBeGreaterThanOrEqual(4.5);
+});

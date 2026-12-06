@@ -81,3 +81,9 @@ These are required regression targets for B04–B07 and N04. Execution results a
 | UI-21-RPT | B06 | FR-040 / AC-040 / I17-AC09 | Invalid date range marks both fields, references a visible localized error, focuses start date, retains draft/open dialog, and makes no query until corrected. Partial native date entry remains blocked by browser validity and cannot silently remove a filter. | reports |
 | UI-20-WIZ | B07 | BR-073 / I17-AC10 | Contract-valid discovery 500/503 errors show localized safe feedback and exact support IDs, then recover. | requestWizard |
 | UI-19-FILTER | N04 | FR-052 / AC-052 / I17-AC05 | Status chips distinguish localized EQUAL and NOTEQUAL without changing serialized operators. | reports |
+
+## PR #101 independent remediation regression targets
+
+| ID | Requirements | Regression target |
+| --- | --- | --- |
+| IR-01 | AC-040, AC-051, BR-071 | Compute rejection control contrast in light, dark, and system themes as OS preference changes; exercise keyboard rejection. |
