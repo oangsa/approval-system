@@ -72,3 +72,7 @@
 - **Account Isolation & Safe Errors (`UI §§13–14`):**
   - Distinct initial skeleton, refreshing status, empty dataset, filtered zero-match (`Reset filters`), and recoverable error (`Retry` + `Support ID`) states.
   - AbortController + session `generation` guard prevents stale responses from rendering after logout or user switch; private data never enters SSR HTML or preference cookies.
+
+## PR #101 remediation behavior
+
+The rejection controls use theme-aware destructive foreground colors (`--destructive-foreground`) with at least 4.5:1 text contrast across Light, Dark, and System themes. Persistent decision and collaboration errors (and maximum comment-length validation) are projected in the active language at render time with localized support/request ID labels without restarting network operations. PDF export and PDF retry are available only after the current report scope and load attempt succeed (including pagination recovery and valid zero-group results), and malformed or empty `application/pdf` responses lacking a `%PDF-` header are rejected safely with their `requestId` before triggering a file save.
