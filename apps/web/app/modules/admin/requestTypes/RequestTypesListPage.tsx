@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { Plus, Search } from "lucide-react";
 import { adminRequestTypeSearchSchema, resolveLocalizedText, type AdminRequestTypeSearch, type AdminRequestTypeSummary, type IAdminRequestTypeSearchResult } from "@workflow/contracts";
 import { ActionButton, actionStyles } from "~/components/actions/ActionButton";
+import { trapDialogTab } from "~/components/collections/CollectionDialog";
 import { RequestCollection } from "~/components/collections/RequestCollection";
 import { fieldClassName } from "~/components/forms/FieldRenderer";
 import { PageHeader } from "~/components/layout/PageHeader";
@@ -254,7 +255,7 @@ export function RequestTypesListPage()
             </div>}
         />
 
-        {toggleTarget && <dialog ref={toggleDialog} aria-labelledby="toggle-type-title" onCancel={(event) =>
+        {toggleTarget && <dialog ref={toggleDialog} aria-labelledby="toggle-type-title" onKeyDown={trapDialogTab} onCancel={(event) =>
         {
             event.preventDefault();
             if (!toggleBusy) setToggleTarget(null);

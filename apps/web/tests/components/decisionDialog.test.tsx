@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import type { DecisionRequest } from "@workflow/contracts";
+import { CollectionDialog } from "../../app/components/collections/CollectionDialog";
 import { DecisionDialog } from "../../app/modules/reviews/DecisionDialog";
 
 const showDescriptor = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "showModal");
@@ -144,4 +145,148 @@ test("Thai rejection dialog explains the reason requirement", () =>
     expect(screen.getByRole("dialog", { name: "ปฏิเสธคำขอหรือไม่" })).toBeVisible();
     expect(screen.getByRole("alert")).toHaveTextContent("เหตุผลในการปฏิเสธต้องมีอย่างน้อย 10 อักขระหลังตัดช่องว่างหัวท้าย");
     expect(screen.getByRole("button", { name: "ยืนยันการปฏิเสธ" })).toBeDisabled();
+});
+
+test("DecisionDialog traps Tab and Shift+Tab within enabled dialog controls", async () =>
+{
+    const user = userEvent.setup();
+    render(
+        <>
+            <button type="button">Outside before</button>
+            <Harness decision="REJECT" onConfirm={vi.fn()} />
+            <button type="button">Outside after</button>
+        </>,
+    );
+    const reason = screen.getByRole("textbox", { name: /Reason/ });
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    expect(screen.getByRole("button", { name: "Confirm rejection" })).toBeDisabled();
+    expect(reason).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(cancel).toHaveFocus();
+    await user.tab();
+    expect(reason).toHaveFocus();
+});
+
+test("CollectionDialog traps Tab ignoring display:none branch and fieldset disabled controls", async () =>
+{
+    const user = userEvent.setup();
+    render(
+        <>
+            <button type="button">Outside before</button>
+            <CollectionDialog title="Filter" description="Filter items" closeLabel="Close dialog" onClose={vi.fn()}>
+                <div>
+                    <fieldset disabled>
+                        <input aria-label="Disabled fieldset input" />
+                    </fieldset>
+                    <button type="button">Visible action</button>
+                    <div style={{ display: "none" }}>
+                        <button type="button">Hidden responsive</button>
+                    </div>
+                </div>
+            </CollectionDialog>
+            <button type="button">Outside after</button>
+        </>,
+    );
+    const close = screen.getByRole("button", { name: "Close dialog" });
+    const visibleAction = screen.getByRole("button", { name: "Visible action" });
+    visibleAction.focus();
+    await user.tab();
+    expect(close).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(visibleAction).toHaveFocus();
+});
+
+test("nested CollectionDialog isolates cancel and Tab focus trapping", async () =>
+{
+    const user = userEvent.setup();
+    const onOuterClose = vi.fn();
+    const onInnerClose = vi.fn();
+    function NestedHarness()
+    {
+        const [outerOpen, setOuterOpen] = useState(true);
+        const [innerOpen, setInnerOpen] = useState(false);
+        return (
+            <>
+                {outerOpen && (
+                    <CollectionDialog
+                        title="Outer dialog"
+                        description="Outer description"
+                        closeLabel="Close outer"
+                        onClose={() =>
+                        {
+                            onOuterClose();
+                            setOuterOpen(false);
+                        }}
+                    >
+                        <div>
+                            <button type="button" onClick={() => setInnerOpen(true)}>
+                                Open inner
+                            </button>
+                            <button type="button">Outer trailing</button>
+                            {innerOpen && (
+                                <CollectionDialog
+                                    title="Inner dialog"
+                                    description="Inner description"
+                                    closeLabel="Close inner"
+                                    onClose={() =>
+                                    {
+                                        onInnerClose();
+                                        setInnerOpen(false);
+                                    }}
+                                >
+                                    <div>
+                                        <button type="button">Inner action</button>
+                                    </div>
+                                </CollectionDialog>
+                            )}
+                        </div>
+                    </CollectionDialog>
+                )}
+            </>
+        );
+    }
+    render(<NestedHarness />);
+    const closeOuter = screen.getByRole("button", { name: "Close outer" });
+    const openInner = screen.getByRole("button", { name: "Open inner" });
+    const outerTrailing = screen.getByRole("button", { name: "Outer trailing" });
+    const outerDialog = closeOuter.closest("dialog")!;
+
+    await user.click(openInner);
+    const innerDialog = screen.getByRole("button", { name: "Close inner" }).closest("dialog")!;
+
+    // (1) Cancel on inner dialog closes only inner dialog and restores focus to inner trigger.
+    const cancelEvent = new Event("cancel", { bubbles: true, cancelable: true });
+    fireEvent(innerDialog, cancelEvent);
+    expect(cancelEvent.defaultPrevented).toBe(true);
+    expect(onInnerClose).toHaveBeenCalledTimes(1);
+    expect(onOuterClose).not.toHaveBeenCalled();
+    expect(outerDialog).toBeInTheDocument();
+    expect(outerDialog).toHaveAttribute("open");
+    expect(screen.queryByRole("button", { name: "Close inner" })).not.toBeInTheDocument();
+    expect(openInner).toHaveFocus();
+
+    // Re-open inner dialog to verify Tab isolation while both dialogs are open.
+    await user.click(openInner);
+    const closeInner = screen.getByRole("button", { name: "Close inner" });
+    const innerAction = screen.getByRole("button", { name: "Inner action" });
+
+    // (2) Tab and Shift+Tab inside inner dialog wrap strictly within inner controls.
+    innerAction.focus();
+    await user.tab();
+    expect(closeInner).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(innerAction).toHaveFocus();
+
+    // (3) Tab and Shift+Tab inside outer dialog skip child dialog controls.
+    outerTrailing.focus();
+    await user.tab();
+    expect(closeOuter).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(outerTrailing).toHaveFocus();
+
+    // Backdrop click on inner dialog closes only inner dialog.
+    fireEvent.click(closeInner.closest("dialog")!);
+    expect(onInnerClose).toHaveBeenCalledTimes(2);
+    expect(onOuterClose).not.toHaveBeenCalled();
+    expect(outerDialog).toHaveAttribute("open");
 });

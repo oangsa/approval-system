@@ -2,6 +2,7 @@ import { useI18n } from "~/lib/i18n";
 import { useEffect, useRef } from "react";
 import type { DecisionRequest } from "@workflow/contracts";
 import { decisionRequestSchema, decisionReasonMaximumLength } from "@workflow/contracts";
+import { trapDialogTab } from "~/components/collections/CollectionDialog";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 interface IDecisionDialogProps
@@ -34,7 +35,7 @@ export function DecisionDialog({ decision, requestLabel, stageNumber, reason, pe
             if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
         };
     }, []);
-    return <dialog ref={ref} aria-labelledby="decision-title" aria-describedby="decision-context" onCancel={(event) =>
+    return <dialog ref={ref} aria-labelledby="decision-title" aria-describedby="decision-context" onKeyDown={trapDialogTab} onCancel={(event) =>
     {
         event.preventDefault();
         if (!pending) onCancel();

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router";
 import { Bell, UserRoundCheck, ListChecks, BarChart3, ClipboardCheck, Files, ChevronDown, UserRound, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Settings, SlidersHorizontal, X } from "lucide-react";
 import { ActionButton } from "~/components/actions/ActionButton";
+import { trapDialogTab } from "~/components/collections/CollectionDialog";
 import { ProductIdentity } from "~/components/layout/ProductIdentity";
 import { LanguageControl } from "~/components/preferences/LanguageControl";
 import { ThemeControl } from "~/components/preferences/ThemeControl";
@@ -103,23 +104,6 @@ export function AppShell({ children }: IAppShellProps)
             document.removeEventListener("pointerdown", onPointerDown);
         };
     }, [accountOpen]);
-    function trapTab(event: KeyboardEvent<HTMLDialogElement>)
-    {
-        if (event.key !== "Tab") return;
-        const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("a[href], button:not([disabled])"));
-        const first = controls[0];
-        const last = controls[controls.length - 1];
-        if (event.shiftKey && document.activeElement === first)
-        {
-            event.preventDefault();
-            last?.focus();
-        }
-        else if (!event.shiftKey && document.activeElement === last)
-        {
-            event.preventDefault();
-            first?.focus();
-        }
-    }
     async function handleSignOut(): Promise<void>
     {
         setAccountOpen(false);
@@ -186,7 +170,7 @@ export function AppShell({ children }: IAppShellProps)
                 {
                     event.preventDefault();
                     setDrawerOpen(false);
-                }} onKeyDown={trapTab} onClick={(event) =>
+                }} onKeyDown={trapDialogTab} onClick={(event) =>
                 {
                     if (event.target === event.currentTarget) setDrawerOpen(false);
                 }} className="fixed inset-y-0 left-0 right-auto m-0 h-dvh max-h-none w-72 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain border-r bg-background p-4 text-foreground shadow-lg backdrop:bg-foreground/40 motion-safe:animate-in motion-safe:slide-in-from-left-4 motion-safe:duration-150 md:hidden">

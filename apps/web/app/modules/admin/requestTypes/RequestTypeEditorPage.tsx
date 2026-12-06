@@ -14,6 +14,7 @@ import {
 } from "@workflow/contracts";
 import { isApiFailure } from "~/api/errors";
 import { ActionButton } from "~/components/actions/ActionButton";
+import { trapDialogTab } from "~/components/collections/CollectionDialog";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { Input } from "~/components/ui/input";
 import { useSession } from "~/modules/auth/sessionContext";
@@ -596,7 +597,7 @@ export function RequestTypeEditorPage()
             <RequestTypePreview code={code} definition={draft} />
         </div>
 
-        {confirmPublish && <dialog ref={publishDialog} aria-labelledby="publish-type-title" onCancel={(event) =>
+        {confirmPublish && <dialog ref={publishDialog} aria-labelledby="publish-type-title" onKeyDown={trapDialogTab} onCancel={(event) =>
         {
             event.preventDefault();
             if (!busy) setConfirmPublish(false);
@@ -609,7 +610,7 @@ export function RequestTypeEditorPage()
             </div>
         </dialog>}
 
-        {confirmToggle && detail && <dialog ref={toggleDialog} aria-labelledby="toggle-detail-title" onCancel={(event) =>
+        {confirmToggle && detail && <dialog ref={toggleDialog} aria-labelledby="toggle-detail-title" onKeyDown={trapDialogTab} onCancel={(event) =>
         {
             event.preventDefault();
             if (!busy) setConfirmToggle(false);

@@ -6,6 +6,7 @@ import { applicableFields, createFieldRecord, createRequestSchema, formatMoney, 
 import { requestApi } from "~/api/requests";
 import { isApiFailure } from "~/api/errors";
 import { ActionButton } from "~/components/actions/ActionButton";
+import { trapDialogTab } from "~/components/collections/CollectionDialog";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { LineItemsEditor } from "~/components/forms/LineItemsEditor";
@@ -713,7 +714,7 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
                 </ManagedForm>
             </div>
         </div>
-        {confirming && <dialog ref={dialog} aria-labelledby="confirm-title" onCancel={(event) =>
+        {confirming && <dialog ref={dialog} aria-labelledby="confirm-title" onKeyDown={trapDialogTab} onCancel={(event) =>
         {
             event.preventDefault();
             if (!busy) setConfirming(false);

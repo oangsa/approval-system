@@ -765,3 +765,52 @@ test("toggle disable failure translates across en -> th -> en without extra API 
     expect(requestTypeApi.disable).toHaveBeenCalledTimes(1);
     expect(requestTypeApi.searchAdmin).toHaveBeenCalledTimes(1);
 });
+
+test("RequestTypesListPage toggleDialog traps Tab and Shift+Tab within dialog controls", async () =>
+{
+    vi.mocked(requestTypeApi.searchAdmin).mockResolvedValue({
+        items: [summaryItem],
+        pagination: { currentPage: 1, pageSize: 20, totalPages: 1, totalCount: 1, hasPrevious: false, hasNext: false },
+    });
+    const user = userEvent.setup();
+    render(<RouterProvider router={createMemoryRouter([{ path: "/admin/request-types", Component: RequestTypesListPage }], { initialEntries: ["/admin/request-types"] })} />);
+    expect(await screen.findAllByText("Procurement")).not.toHaveLength(0);
+    await user.click(screen.getAllByRole("button", { name: "Disable" })[0]!);
+    const dialog = screen.getByRole("dialog", { name: "Disable request type?" });
+    const cancel = within(dialog).getByRole("button", { name: "Cancel" });
+    const confirm = within(dialog).getByRole("button", { name: "Confirm disable" });
+    cancel.focus();
+    await user.tab({ shift: true });
+    expect(confirm).toHaveFocus();
+    await user.tab();
+    expect(cancel).toHaveFocus();
+});
+
+test("RequestTypeEditorPage publishDialog and toggleDialog trap Tab and Shift+Tab within dialog controls", async () =>
+{
+    vi.mocked(requestTypeApi.readAdmin).mockResolvedValue(detailItem);
+    const user = userEvent.setup();
+    render(<RouterProvider router={createMemoryRouter([{ path: "/admin/request-types/:id", Component: RequestTypeEditorPage }], { initialEntries: [`/admin/request-types/${typeId}`] })} />);
+    await screen.findByLabelText("English name (required)");
+
+    await user.click(screen.getByRole("button", { name: "Publish version" }));
+    const publishDialog = screen.getByRole("dialog", { name: "Publish immutable version 2?" });
+    const publishCancel = within(publishDialog).getByRole("button", { name: "Cancel" });
+    const publishConfirm = within(publishDialog).getByRole("button", { name: "Confirm publish" });
+    publishCancel.focus();
+    await user.tab({ shift: true });
+    expect(publishConfirm).toHaveFocus();
+    await user.tab();
+    expect(publishCancel).toHaveFocus();
+    await user.click(publishCancel);
+
+    await user.click(screen.getByRole("button", { name: "Disable" }));
+    const toggleDialog = screen.getByRole("dialog", { name: "Disable request type?" });
+    const toggleCancel = within(toggleDialog).getByRole("button", { name: "Cancel" });
+    const toggleConfirm = within(toggleDialog).getByRole("button", { name: "Confirm disable" });
+    toggleCancel.focus();
+    await user.tab({ shift: true });
+    expect(toggleConfirm).toHaveFocus();
+    await user.tab();
+    expect(toggleCancel).toHaveFocus();
+});

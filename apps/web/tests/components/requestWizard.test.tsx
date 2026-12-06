@@ -2,13 +2,41 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { http, HttpResponse } from "msw";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import type { PublishedRequestType } from "@workflow/contracts";
 import { LanguageControl } from "../../app/components/preferences/LanguageControl";
 import { PreferencesProvider } from "../../app/modules/preferences/preferencesContext";
 import { RequestWizard } from "../../app/modules/requests/RequestWizard";
 import { server } from "../helpers/server";
 
+const showDescriptor = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "showModal");
+const closeDescriptor = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "close");
+
+beforeAll(() =>
+{
+    Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
+        configurable: true,
+        value: function (this: HTMLDialogElement)
+        {
+            this.open = true;
+        },
+    });
+    Object.defineProperty(HTMLDialogElement.prototype, "close", {
+        configurable: true,
+        value: function (this: HTMLDialogElement)
+        {
+            this.open = false;
+        },
+    });
+});
+
+afterAll(() =>
+{
+    if (showDescriptor) Object.defineProperty(HTMLDialogElement.prototype, "showModal", showDescriptor);
+    else delete (HTMLDialogElement.prototype as Partial<HTMLDialogElement>).showModal;
+    if (closeDescriptor) Object.defineProperty(HTMLDialogElement.prototype, "close", closeDescriptor);
+    else delete (HTMLDialogElement.prototype as Partial<HTMLDialogElement>).close;
+});
 
 afterEach(() =>
 {
@@ -295,4 +323,48 @@ test("I17-ERR-07 sibling: reviewUpdatedForm 503 retains requestId and translates
     await user.click(screen.getByRole("button", { name: "English" }));
     expect(alert).toHaveTextContent(`Request ID: ${requestId}`);
     expect(typeReadCalls).toBe(1);
+});
+
+test("RequestWizard confirm dialog traps Tab and Shift+Tab within dialog controls", async () =>
+{
+    vi.stubEnv("VITE_API_BASE_URL", "http://localhost/api");
+    const simpleType: PublishedRequestType = { ...localizedType, fields: [] };
+    server.use(
+        http.post("http://localhost/api/v1/request-types/search", () =>
+            HttpResponse.json([simpleType], {
+                headers: {
+                    "X-Pagination": JSON.stringify({
+                        currentPage: 1,
+                        pageSize: 100,
+                        totalPages: 1,
+                        totalCount: 1,
+                        hasPrevious: false,
+                        hasNext: false,
+                    }),
+                },
+            }),
+        ),
+    );
+    const user = userEvent.setup();
+    const router = createMemoryRouter([{ path: "/", Component: RequestWizard }]);
+    render(
+        <PreferencesProvider initialTheme="light" initialLanguage="en" detectClientLanguage={false}>
+            <RouterProvider router={router} />
+        </PreferencesProvider>,
+    );
+    await user.selectOptions(await screen.findByRole("combobox", { name: "Request type (required)" }), simpleType.id);
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.type(screen.getByRole("textbox", { name: "Title (required)" }), "Laptop");
+    await user.type(screen.getByRole("textbox", { name: "Justification (required)" }), "Work");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "Submit request" }));
+    const keepEditing = screen.getByRole("button", { name: "Keep editing" });
+    const confirmSubmit = screen.getByRole("button", { name: "Confirm submission" });
+    keepEditing.focus();
+    await user.tab({ shift: true });
+    expect(confirmSubmit).toHaveFocus();
+    await user.tab();
+    expect(keepEditing).toHaveFocus();
 });

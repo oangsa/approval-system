@@ -574,3 +574,24 @@ test("I17-ERR-10: RequestEditPage session switch while requestApi.read pending a
     await act(async () => pending[1]!.resolve(draft));
     expect(await screen.findByLabelText("Title (required)")).toHaveValue("Saved incomplete");
 });
+
+test("RequestOwnerActions withdrawal dialog traps Tab and Shift+Tab within controls", async () =>
+{
+    const pending = { ...draft, status: "PENDING" as const, availableActions: ["WITHDRAW"], requestNumber: "REQ-00000001" };
+    const user = userEvent.setup();
+    render(
+        <MemoryRouter>
+            <button type="button">Outside before</button>
+            <RequestOwnerActions detail={pending} />
+            <button type="button">Outside after</button>
+        </MemoryRouter>,
+    );
+    await user.click(screen.getByRole("button", { name: "Withdraw" }));
+    const reason = screen.getByLabelText("Reason (optional)");
+    const confirm = screen.getByRole("button", { name: "Confirm withdrawal" });
+    expect(reason).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(confirm).toHaveFocus();
+    await user.tab();
+    expect(reason).toHaveFocus();
+});

@@ -1,5 +1,6 @@
 import { PreferencesProvider, usePreferences } from "../../app/modules/preferences/preferencesContext";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, Link, MemoryRouter, Outlet, Route, RouterProvider, Routes, useLocation, useNavigate } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { z } from "zod";
@@ -1404,4 +1405,79 @@ test("LOC-19 pending filter navigation cannot be replaced by an obsolete matchin
     expect(router.state.location.search).not.toContain("page=");
     expect(search).toHaveBeenCalledTimes(3);
     expect(search.mock.calls[2]![0].search).toContainEqual({ name: "status", condition: "EQUAL", value: "WAITING" });
+});
+
+test("ReassignDialog non-stale Cancel/Escape restores focus without refetching, while stale 409 Close-and-refresh and Escape still refetch", async () =>
+{
+    const actionableTask: AdminApprovalTaskSummary = {
+        id: "40000000-0000-4000-8000-000000000002",
+        requestId: "30000000-0000-4000-8000-000000000002",
+        requestNumber: "REQ-2026-002",
+        stageNumber: 1,
+        status: "ACTIONABLE",
+        assignedReviewer: { id: "50000000-0000-4000-8000-000000000001", displayName: "Primary Reviewer" },
+        dueAt: "2026-12-01T02:30:00.000Z",
+        overdue: true,
+        version: 3,
+        createdAt: "2026-11-30T02:30:00.000Z",
+        updatedAt: "2026-11-30T02:30:00.000Z",
+    };
+    const adminSearch = vi.spyOn(reviewerManagementApi, "adminSearch").mockResolvedValue({
+        items: [actionableTask],
+        pagination: makePagination(1, 1, 20),
+    });
+    vi.spyOn(configurationService, "lookupConfiguration").mockResolvedValue({
+        items: [{ id: "50000000-0000-4000-8000-000000000003", label: "Replacement Reviewer" }],
+        pagination: makePagination(1, 1, 10),
+    });
+    vi.spyOn(reviewerManagementApi, "reassign").mockRejectedValue({ status: 409 });
+
+    const user = userEvent.setup();
+    render(
+        <PreferencesProvider initialLanguage="en" detectClientLanguage={false}>
+            <MemoryRouter initialEntries={["/admin/escalations"]}>
+                <EscalationsPage navigationPending={false} />
+            </MemoryRouter>
+        </PreferencesProvider>,
+    );
+
+    expect(await screen.findAllByText("REQ-2026-002")).not.toHaveLength(0);
+    expect(adminSearch).toHaveBeenCalledTimes(1);
+
+    const reassignButton = screen.getAllByRole("button", { name: "Reassign reviewer" })[0]!;
+    await user.click(reassignButton);
+    let dialog = screen.getByRole("dialog", { name: "Reassign reviewer" });
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(reassignButton).toHaveFocus();
+    expect(adminSearch).toHaveBeenCalledTimes(1);
+
+    await user.click(reassignButton);
+    dialog = screen.getByRole("dialog", { name: "Reassign reviewer" });
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(reassignButton).toHaveFocus();
+    expect(adminSearch).toHaveBeenCalledTimes(1);
+
+    await user.click(reassignButton);
+    dialog = screen.getByRole("dialog", { name: "Reassign reviewer" });
+    await user.click(within(dialog).getByRole("button", { name: "Choose reviewer" }));
+    await user.click((await screen.findAllByRole("button", { name: "Select Replacement Reviewer" }))[0]!);
+    fireEvent.change(within(dialog).getByLabelText("Reason (required)"), { target: { value: "Workload" } });
+    await user.click(within(dialog).getByRole("button", { name: "Confirm reassignment" }));
+    expect(await within(dialog).findByRole("alert")).toBeVisible();
+
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
+    await waitFor(() => expect(adminSearch).toHaveBeenCalledTimes(2));
+
+    await user.click((await screen.findAllByRole("button", { name: "Reassign reviewer" }))[0]!);
+    dialog = screen.getByRole("dialog", { name: "Reassign reviewer" });
+    await user.click(within(dialog).getByRole("button", { name: "Choose reviewer" }));
+    await user.click((await screen.findAllByRole("button", { name: "Select Replacement Reviewer" }))[0]!);
+    fireEvent.change(within(dialog).getByLabelText("Reason (required)"), { target: { value: "Workload" } });
+    await user.click(within(dialog).getByRole("button", { name: "Confirm reassignment" }));
+    expect(await within(dialog).findByRole("alert")).toBeVisible();
+
+    await user.click(within(dialog).getByRole("button", { name: "Close and refresh" }));
+    await waitFor(() => expect(adminSearch).toHaveBeenCalledTimes(3));
 });

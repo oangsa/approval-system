@@ -5,6 +5,7 @@ import { Link } from "react-router";
 import type { RequestDetail, RequestSummary } from "@workflow/contracts";
 import { isApiFailure } from "~/api/errors";
 import { ActionButton, actionStyles } from "~/components/actions/ActionButton";
+import { trapDialogTab } from "~/components/collections/CollectionDialog";
 import { Input } from "~/components/ui/input";
 import { useSession } from "~/modules/auth/sessionContext";
 import { readRequestState, WithdrawalAttempt } from "~/services/requestService";
@@ -122,7 +123,7 @@ export function RequestOwnerActions({ detail, onChanged, onUnavailable, onFocusF
     return <div className="flex flex-wrap items-center gap-2">
         {canEdit && <Link className={actionStyles({ size: "small" })} to={`/requests/${detail.id}/edit`}>{current.status === "RETURNED" ? t("requests.wEditReturned") : t("requests.resumeDraft")}</Link>}
         {canWithdraw && <ActionButton ref={trigger} type="button" size="small" variant="danger" onClick={() => setOpen(true)}>{t("requests.withdraw")}</ActionButton>}
-        {open && <dialog ref={dialog} aria-labelledby={`withdraw-title-${detail.id}`} onCancel={(event) =>
+        {open && <dialog ref={dialog} aria-labelledby={`withdraw-title-${detail.id}`} onKeyDown={trapDialogTab} onCancel={(event) =>
         {
             event.preventDefault();
             close();
