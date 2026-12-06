@@ -1,11 +1,19 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { MemoryRouter } from "react-router";
 import { renderToString } from "react-dom/server";
 import { loginRequestSchema } from "@workflow/contracts";
+import { LanguageControl } from "../../app/components/preferences/LanguageControl";
+import { PreferencesProvider } from "../../app/modules/preferences/preferencesContext";
 import { LoginForm } from "../../app/modules/auth/LoginForm";
 import { ApiFailure } from "../../app/api/errors";
+
+afterEach(() =>
+{
+    document.cookie = "workflow_lang=; Path=/; Max-Age=0";
+    vi.restoreAllMocks();
+});
 
 const failure = (status: number, code: string, message: string) =>
     new ApiFailure({ kind: "http", status, code, message, requestId: "3f1a2b3c-4d5e-4f70-8192-a3b4c5d6e7f8" });
@@ -200,4 +208,128 @@ test("real ZodError is classified as validation", async () =>
     await user.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Enter a valid email address and password.");
     expect(screen.getByRole("alert")).not.toHaveTextContent("could not reach");
+});
+
+test("I17-ERR-06/07/09: login 503 shows safe message and requestId, translates without resubmit, preserves inputs, and clears on success", async () =>
+{
+    const user = userEvent.setup();
+    const requestId = "login-503-req-id";
+    const onSubmit = vi.fn()
+        .mockRejectedValueOnce(new ApiFailure({ kind: "http", status: 503, code: "SERVICE_UNAVAILABLE", message: "connect ECONNREFUSED postgres://user:pass@db:5432/app", requestId }))
+        .mockResolvedValueOnce(undefined);
+    render(
+        <PreferencesProvider initialLanguage="en" detectClientLanguage={false}>
+            <LanguageControl />
+            <MemoryRouter>
+                <LoginForm onSubmit={onSubmit} />
+            </MemoryRouter>
+        </PreferencesProvider>,
+    );
+
+    const email = screen.getByLabelText("Email");
+    const password = screen.getByLabelText("Password");
+    await user.type(email, "person@example.com");
+    await user.type(password, "correct-horse");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("The service is temporarily unavailable. Try again.");
+    expect(alert).toHaveTextContent(`Request ID: ${requestId}`);
+    expect(screen.getByText(requestId)).toHaveClass("select-all");
+    expect(alert).not.toHaveTextContent(/could not reach|ECONNREFUSED|postgres/i);
+    expect(email).toHaveValue("person@example.com");
+    expect(password).toHaveValue("correct-horse");
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
+
+    await user.click(screen.getByRole("button", { name: "ไทย" }));
+    expect(alert).toHaveTextContent("บริการไม่พร้อมใช้งานชั่วคราว กรุณาลองใหม่อีกครั้ง");
+    expect(alert).toHaveTextContent(`รหัสอ้างอิง: ${requestId}`);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect(alert).toHaveTextContent("The service is temporarily unavailable. Try again.");
+    expect(alert).toHaveTextContent(`Request ID: ${requestId}`);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText(requestId)).not.toBeInTheDocument();
+});
+
+test("I17-ERR-08: login network ApiFailure omits Request ID label", async () =>
+{
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockRejectedValueOnce(new ApiFailure({ kind: "network", message: "Network request failed" }));
+    render(
+        <PreferencesProvider initialLanguage="en" detectClientLanguage={false}>
+            <MemoryRouter>
+                <LoginForm onSubmit={onSubmit} />
+            </MemoryRouter>
+        </PreferencesProvider>,
+    );
+    await user.type(screen.getByLabelText("Email"), "person@example.com");
+    await user.type(screen.getByLabelText("Password"), "correct-horse");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("We could not reach the server. Check your connection and try again.");
+    expect(alert).not.toHaveTextContent(/Request ID:|รหัสอ้างอิง:/);
+});
+
+test("I17-ERR-10: unmount or AbortError ignores stale rejection without warnings and 401 omits requestId", async () =>
+{
+    const user = userEvent.setup();
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let rejectPending!: (reason: unknown) => void;
+    const pendingSubmit = vi.fn(() => new Promise<void>((_resolve, reject) =>
+    {
+        rejectPending = reject;
+    }));
+    const view = render(
+        <PreferencesProvider initialLanguage="en" detectClientLanguage={false}>
+            <MemoryRouter>
+                <LoginForm onSubmit={pendingSubmit} />
+            </MemoryRouter>
+        </PreferencesProvider>,
+    );
+    await user.type(screen.getByLabelText("Email"), "person@example.com");
+    await user.type(screen.getByLabelText("Password"), "correct-horse");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    view.unmount();
+    const abortError = new Error("Aborted");
+    abortError.name = "AbortError";
+    await act(async () => rejectPending(abortError));
+    expect(consoleError).not.toHaveBeenCalled();
+
+    const abortWhileMounted = vi.fn().mockRejectedValueOnce(abortError);
+    const abortView = render(
+        <PreferencesProvider initialLanguage="en" detectClientLanguage={false}>
+            <MemoryRouter>
+                <LoginForm onSubmit={abortWhileMounted} />
+            </MemoryRouter>
+        </PreferencesProvider>,
+    );
+    await user.type(screen.getByLabelText("Email"), "person@example.com");
+    await user.type(screen.getByLabelText("Password"), "correct-horse");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    abortView.unmount();
+
+    const onUnauthorized = vi.fn().mockRejectedValueOnce(failure(401, "UNAUTHENTICATED", "Authentication required"));
+    render(
+        <PreferencesProvider initialLanguage="en" detectClientLanguage={false}>
+            <MemoryRouter>
+                <LoginForm onSubmit={onUnauthorized} />
+            </MemoryRouter>
+        </PreferencesProvider>,
+    );
+    await user.type(screen.getByLabelText("Email"), "person@example.com");
+    await user.type(screen.getByLabelText("Password"), "wrong-password");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Email or password is incorrect.");
+    expect(alert).not.toHaveTextContent("person@example.com");
+    expect(alert).not.toHaveTextContent("3f1a2b3c-4d5e-4f70-8192-a3b4c5d6e7f8");
+    expect(alert).not.toHaveTextContent(/Request ID:|รหัสอ้างอิง:/);
 });

@@ -52,7 +52,7 @@ export function RequestTypeFilter({ value, generation, selectedType, onResolve, 
             if (!controller.signal.aborted) setState({ key, result });
         }).catch((error: unknown) =>
         {
-            if (!controller.signal.aborted) setState({ key, failure: error });
+            if (!controller.signal.aborted) setState({ key, failure: error ?? new Error("Request failed") });
         });
         return () => controller.abort();
     }, [open, key, term, page, generation]);
@@ -70,7 +70,7 @@ export function RequestTypeFilter({ value, generation, selectedType, onResolve, 
         {open && <div id={`${id}-options`} className="space-y-3 rounded-md border p-3">
             <label className="grid gap-1 text-sm">{t("requests.searchTypes")}<Input value={input} maxLength={100} onChange={(event) => setInput(event.target.value)} placeholder={t("requests.typePlaceholder")} /></label>
             {!current && <p role="status" className="text-sm text-muted-foreground">{t("requests.wLoadingTypes")}</p>}
-            {error && <div role="alert" className="text-sm"><p>{error.message}</p>{!error.terminal && <ActionButton className="mt-2 border px-3 py-2" type="button" onClick={() => setAttempt((value) => value + 1)}>{t("requests.retryTypes")}</ActionButton>}</div>}
+            {error && <div role="alert" className="space-y-1 text-sm"><p>{error.message}</p>{error.requestId && <p className="text-muted-foreground">{t("collection.requestId")} <span className="select-all">{error.requestId}</span></p>}{!error.terminal && <ActionButton className="mt-2 border px-3 py-2" type="button" onClick={() => setAttempt((value) => value + 1)}>{t("requests.retryTypes")}</ActionButton>}</div>}
             {current?.result && <>
                 <p className="text-xs text-muted-foreground">{t("requests.typeHint")}</p>
                 {!current.result.items.length && <p className="text-sm">{t("requests.noTypeMatches")}</p>}

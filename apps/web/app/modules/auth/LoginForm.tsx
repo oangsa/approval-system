@@ -5,7 +5,8 @@ import { ZodError } from "zod";
 import { isApiFailure } from "~/api/errors";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
-import { useI18n, type TranslationKey } from "~/lib/i18n";
+import { translate, useI18n, type Locale, type TranslationKey } from "~/lib/i18n";
+import { presentLocalizedFailure } from "~/lib/i18n/errors";
 import { cn } from "~/lib/utils";
 
 export interface ILoginFormProps
@@ -13,48 +14,104 @@ export interface ILoginFormProps
     onSubmit(credentials: { email: string; password: string }): Promise<void>;
 }
 
-type ErrorKind = "credentials" | "rate-limited" | "network" | "validation";
-type FieldErrors = Partial<Record<"email" | "password", TranslationKey>>;
-const errorMessageKeys: Record<ErrorKind, TranslationKey> = {
-    credentials: "auth.login.errorCredentials",
-    "rate-limited": "auth.login.errorRateLimited",
-    network: "auth.login.errorNetwork",
-    validation: "auth.login.errorValidation",
-};
-function classify(error: unknown): ErrorKind
+interface ILoginFeedback
 {
-    if (error instanceof ZodError) return "validation";
-    if (isApiFailure(error))
-    {
-        if (error.status === 401) return "credentials";
-        if (error.status === 429) return "rate-limited";
-        if (error.status === 422 || error.status === 400) return "validation";
-    }
-    return "network";
+    message: string;
+    requestId?: string;
+    muted?: boolean;
 }
+
+type FieldErrors = Partial<Record<"email" | "password", TranslationKey>>;
+
+function isAbortError(cause: unknown): boolean
+{
+    if (cause instanceof Error && cause.name === "AbortError")
+    {
+        return true;
+    }
+    if (isApiFailure(cause) && cause.cause instanceof Error && cause.cause.name === "AbortError")
+    {
+        return true;
+    }
+    return false;
+}
+
+function presentLoginFailure(cause: unknown, locale: Locale): ILoginFeedback
+{
+    if (cause instanceof ZodError)
+    {
+        return { message: translate(locale, "auth.login.errorValidation") };
+    }
+    if (isApiFailure(cause))
+    {
+        if (cause.status === 401)
+        {
+            return { message: translate(locale, "auth.login.errorCredentials") };
+        }
+        if (cause.status === 429)
+        {
+            return {
+                message: translate(locale, "auth.login.errorRateLimited"),
+                ...(cause.requestId ? { requestId: cause.requestId } : {}),
+            };
+        }
+        if (cause.status === 400 || cause.status === 422)
+        {
+            return {
+                message: translate(locale, "auth.login.errorValidation"),
+                ...(cause.requestId ? { requestId: cause.requestId } : {}),
+            };
+        }
+        if (cause.kind === "http")
+        {
+            return {
+                message: presentLocalizedFailure(cause, translate(locale, "errors.UNKNOWN"), locale).message,
+                ...(cause.requestId ? { requestId: cause.requestId } : {}),
+            };
+        }
+        return {
+            message: presentLocalizedFailure(cause, translate(locale, "auth.login.errorNetwork"), locale).message,
+            muted: true,
+            ...(cause.requestId ? { requestId: cause.requestId } : {}),
+        };
+    }
+    return {
+        message: presentLocalizedFailure(cause, translate(locale, "auth.login.errorNetwork"), locale).message,
+        muted: true,
+    };
+}
+
 export function LoginForm({ onSubmit }: ILoginFormProps)
 {
-    const { t } = useI18n();
+    const { locale, t } = useI18n();
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [revealed, setRevealed] = useState(false);
     const [busy, setBusy] = useState(false);
     const [hydrated, setHydrated] = useState(false);
-    const [error, setError] = useState<ErrorKind | null>(null);
+    const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
     const [fields, setFields] = useState<FieldErrors>({});
     const emailRef = useRef<HTMLInputElement>(null);
     const passwordRef = useRef<HTMLInputElement>(null);
+    const mountedRef = useRef(true);
+    const submitEpochRef = useRef(0);
 
     useEffect(() =>
     {
+        mountedRef.current = true;
         setHydrated(true);
+        return () =>
+        {
+            mountedRef.current = false;
+            submitEpochRef.current += 1;
+        };
     }, []);
 
     async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void>
     {
         event.preventDefault();
         if (busy) return;
-        setError(null);
+        setFailure(null);
         const result = loginRequestSchema.safeParse({ email, password });
         if (!result.success)
         {
@@ -70,19 +127,32 @@ export function LoginForm({ onSubmit }: ILoginFormProps)
         }
         setFields({});
         setBusy(true);
+        const epoch = submitEpochRef.current;
         try
         {
             await onSubmit(result.data);
         }
         catch (cause)
         {
-            setError(classify(cause));
+            if (!mountedRef.current || epoch !== submitEpochRef.current)
+            {
+                return;
+            }
+            if (isAbortError(cause))
+            {
+                return;
+            }
+            setFailure({ cause: cause ?? new Error("Request failed") });
         }
         finally
         {
-            setBusy(false);
+            if (mountedRef.current && epoch === submitEpochRef.current)
+            {
+                setBusy(false);
+            }
         }
     }
+    const feedback = failure ? presentLoginFailure(failure.cause, locale) : null;
     return (
         <form method="post" onSubmit={(event) => void handleSubmit(event)} noValidate className="space-y-4">
             <div className="space-y-1.5">
@@ -112,7 +182,7 @@ export function LoginForm({ onSubmit }: ILoginFormProps)
                 </div>
                 {fields.password && <p id="login-password-error" className="text-sm text-destructive">{t(fields.password)}</p>}
             </div>
-            {error && <p id="login-error" role="alert" className={cn("text-sm", error === "network" ? "text-muted-foreground" : "text-destructive")}>{t(errorMessageKeys[error])}</p>}
+            {feedback && <div id="login-error" role="alert" className={cn("space-y-1 text-sm", feedback.muted ? "text-muted-foreground" : "text-destructive")}><p>{feedback.message}</p>{feedback.requestId && <p className="text-muted-foreground">{t("collection.requestId")} <span className="select-all">{feedback.requestId}</span></p>}</div>}
             <Button type="submit" disabled={!hydrated || busy} aria-busy={busy} className="flex w-full items-center justify-center gap-2 bg-primary px-4 py-2 text-primary-foreground hover:opacity-90">
                 {busy && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}{busy ? t("auth.login.submitting") : t("auth.login.submit")}
             </Button>

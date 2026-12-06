@@ -389,9 +389,9 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
             setStep(2);
             setError({ key: "requests.wReviewValues" });
         }
-        catch
+        catch (failure: unknown)
         {
-            setError({ key: "requests.wLoadUpdated" });
+            setError({ key: "requests.wLoadUpdated", cause: failure });
         }
         finally
         {

@@ -160,7 +160,7 @@ function RequesterListContent({ generation, userId }: IRequesterListContentProps
                 for (const key of chip.remove) next[key] = emptyRequestFilters[key];
                 setParams(writeRequestFilters(params, next));
             }}><span className="truncate">{chip.label}</span><X aria-hidden="true" className="size-3 shrink-0" /></ActionButton>)}<ActionButton type="button" variant="ghost" size="small" className="underline underline-offset-4" onClick={clearFilters}>{t("requests.clearAll")}</ActionButton></div>}
-            {typeState.failure && <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"><p>{typeState.failure.message}</p>{!typeState.failure.terminal && <ActionButton size="small" type="button" onClick={typeState.retry}>{t("requests.retryType")}</ActionButton>}</div>}
+            {typeState.failure && <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"><p>{typeState.failure.message}</p>{typeState.failure.requestId && <p>{t("collection.requestId")} <span className="select-all">{typeState.failure.requestId}</span></p>}{!typeState.failure.terminal && <ActionButton size="small" type="button" onClick={typeState.retry}>{t("requests.retryType")}</ActionButton>}</div>}
         </section>
         {dialogOpen && <RequestFiltersDialog filters={filters} generation={generation} selectedType={typeState.selection} onResolveType={typeState.remember} onClose={() => setDialogOpen(false)} onApply={(draft) =>
         {

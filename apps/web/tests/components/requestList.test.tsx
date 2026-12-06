@@ -4,6 +4,9 @@ import { MemoryRouter } from "react-router";
 import { http, HttpResponse } from "msw";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import type { RequestSummary, UserRole } from "@workflow/contracts";
+import { ApiFailure } from "../../app/api/errors";
+import { LanguageControl } from "../../app/components/preferences/LanguageControl";
+import { PreferencesProvider } from "../../app/modules/preferences/preferencesContext";
 import { requestApi } from "../../app/api/requests";
 import { RequestListPage } from "../../app/modules/requests/RequestListPage";
 import { server } from "../helpers/server";
@@ -16,6 +19,7 @@ afterEach(() =>
     session.generation = 0;
     session.user.id = "owner";
     session.user.roles = ["REQUESTER"];
+    document.cookie = "workflow_lang=; Path=/; Max-Age=0";
 });
 const showDescriptor = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "showModal");
 const closeDescriptor = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "close");
@@ -361,4 +365,90 @@ test("B07 list withdrawal returns focus to Withdraw on cancel and focuses Search
     fireEvent.click(screen.getByRole("button", { name: "Confirm withdrawal" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Withdraw" })).not.toBeInTheDocument());
     expect(screen.getByLabelText("Search")).toHaveFocus();
+});
+
+test("I17-ERR-05/07/09: type selection 503 shows safe message and requestId, translates without refetch, and clears on retry", async () =>
+{
+    const requestId = "type-sel-503-id";
+    vi.spyOn(requestApi, "search").mockResolvedValue({ items: [], pagination });
+    const type = { id, code: "OPS", name: { en: "Operations", th: "ปฏิบัติการ" }, versionId: id, versionNumber: 1, isEnabled: true, supportsLineItems: false, monetary: false, fields: [], publishedAt: "2026-11-01T00:00:00Z" };
+    const read = vi.spyOn(requestApi, "type")
+        .mockRejectedValueOnce(new ApiFailure({ kind: "http", status: 503, code: "SERVICE_UNAVAILABLE", message: "SELECT * FROM request_types", requestId }))
+        .mockResolvedValueOnce(type);
+    render(
+        <PreferencesProvider initialLanguage="en" detectClientLanguage={false}>
+            <LanguageControl />
+            <MemoryRouter initialEntries={[`/requests?typeId=${id}`]}>
+                <RequestListPage />
+            </MemoryRouter>
+        </PreferencesProvider>,
+    );
+    const retry = await screen.findByRole("button", { name: "Retry request type" });
+    const status = retry.closest('[role="status"]') as HTMLElement;
+    expect(status).toBeInTheDocument();
+    expect(status).toHaveTextContent("The service is temporarily unavailable. Try again.");
+    expect(status).toHaveTextContent(`Request ID: ${requestId}`);
+    expect(screen.getByText(requestId)).toHaveClass("select-all");
+    expect(status).not.toHaveTextContent("SELECT * FROM");
+
+    fireEvent.click(screen.getByRole("button", { name: "ไทย" }));
+    expect(status).toHaveTextContent("บริการไม่พร้อมใช้งานชั่วคราว กรุณาลองใหม่อีกครั้ง");
+    expect(status).toHaveTextContent(`รหัสอ้างอิง: ${requestId}`);
+    expect(read).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "English" }));
+    expect(status).toHaveTextContent("The service is temporarily unavailable. Try again.");
+    expect(status).toHaveTextContent(`Request ID: ${requestId}`);
+    expect(read).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(retry);
+    expect(await screen.findByRole("button", { name: "Remove Request type: Operations (OPS)" })).toBeVisible();
+    expect(screen.queryByText(requestId)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry request type" })).not.toBeInTheDocument();
+    expect(read).toHaveBeenCalledTimes(2);
+});
+
+test("I17-ERR-08: type selection network error omits Request ID label", async () =>
+{
+    vi.spyOn(requestApi, "search").mockResolvedValue({ items: [], pagination });
+    vi.spyOn(requestApi, "type").mockRejectedValueOnce(new Error("ECONNREFUSED"));
+    render(
+        <PreferencesProvider initialLanguage="en" detectClientLanguage={false}>
+            <MemoryRouter initialEntries={[`/requests?typeId=${id}`]}>
+                <RequestListPage />
+            </MemoryRouter>
+        </PreferencesProvider>,
+    );
+    const retry = await screen.findByRole("button", { name: "Retry request type" });
+    const status = retry.closest('[role="status"]') as HTMLElement;
+    expect(status).toHaveTextContent("Could not load the selected request type.");
+    expect(status).not.toHaveTextContent("ECONNREFUSED");
+    expect(status).not.toHaveTextContent(/Request ID:|รหัสอ้างอิง:/);
+});
+
+test("I17-ERR-10: generation change while requestApi.type pending aborts signal and blocks late 503 failure", async () =>
+{
+    const pending: { signal: AbortSignal | undefined; reject: (reason: unknown) => void; resolve: (value: Awaited<ReturnType<typeof requestApi.type>>) => void }[] = [];
+    vi.spyOn(requestApi, "search").mockResolvedValue({ items: [], pagination });
+    vi.spyOn(requestApi, "type").mockImplementation((_id, signal) => new Promise((resolve, reject) => pending.push({ signal, resolve, reject })));
+    const renderTree = () => (
+        <PreferencesProvider initialLanguage="en" detectClientLanguage={false}>
+            <MemoryRouter initialEntries={[`/requests?typeId=${id}`]}>
+                <RequestListPage />
+            </MemoryRouter>
+        </PreferencesProvider>
+    );
+    const view = render(renderTree());
+    await waitFor(() => expect(pending).toHaveLength(1));
+    session.generation = 1;
+    session.user.id = "other";
+    view.rerender(renderTree());
+    await waitFor(() => expect(pending).toHaveLength(2));
+    expect(pending[0]!.signal?.aborted).toBe(true);
+    await act(async () => pending[0]!.reject(new ApiFailure({ kind: "http", status: 503, message: "late 503", requestId: "late-type-503" })));
+    expect(screen.queryByText("late-type-503")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry request type" })).not.toBeInTheDocument();
+    const type = { id, code: "NEW", name: { en: "Current account type" }, versionId: id, versionNumber: 1, isEnabled: true, supportsLineItems: false, monetary: false, fields: [], publishedAt: "2026-11-01T00:00:00Z" };
+    await act(async () => pending[1]!.resolve(type));
+    expect(await screen.findByRole("button", { name: "Remove Request type: Current account type (NEW)" })).toBeVisible();
 });

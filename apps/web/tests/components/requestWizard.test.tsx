@@ -2,12 +2,18 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { http, HttpResponse } from "msw";
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import type { PublishedRequestType } from "@workflow/contracts";
 import { LanguageControl } from "../../app/components/preferences/LanguageControl";
 import { PreferencesProvider } from "../../app/modules/preferences/preferencesContext";
 import { RequestWizard } from "../../app/modules/requests/RequestWizard";
 import { server } from "../helpers/server";
+
+
+afterEach(() =>
+{
+    document.cookie = "workflow_lang=; Path=/; Max-Age=0";
+});
 
 vi.mock("../../app/modules/auth/sessionContext", () => ({
     useSession: () => ({
@@ -212,4 +218,81 @@ test("configured validation and Boolean review follow the selected language", as
     await user.click(screen.getByRole("button", { name: "English" }));
     expect(screen.getByText("Yes")).toBeVisible();
     expect(screen.getByText("No")).toBeVisible();
+});
+
+test("I17-ERR-07 sibling: reviewUpdatedForm 503 retains requestId and translates without extra refetches", async () =>
+{
+    vi.stubEnv("VITE_API_BASE_URL", "http://localhost/api");
+    const requestId = "3c9c1f24-6d0e-4f6a-9d2b-5a7f0c8e4503";
+    let typeReadCalls = 0;
+    server.use(
+        http.post("http://localhost/api/v1/request-types/search", () =>
+            HttpResponse.json([localizedType], {
+                headers: {
+                    "X-Pagination": JSON.stringify({
+                        currentPage: 1,
+                        pageSize: 100,
+                        totalPages: 1,
+                        totalCount: 1,
+                        hasPrevious: false,
+                        hasNext: false,
+                    }),
+                },
+            }),
+        ),
+        http.post("http://localhost/api/v1/requests", () =>
+            HttpResponse.json(
+                {
+                    statusCode: 409,
+                    code: "FORM_DEFINITION_CHANGED",
+                    message: "Form definition changed",
+                    error: "Conflict",
+                    requestId: "3c9c1f24-6d0e-4f6a-9d2b-5a7f0c8e4409",
+                },
+                { status: 409 },
+            ),
+        ),
+        http.get(`http://localhost/api/v1/request-types/${localizedType.id}`, () =>
+        {
+            typeReadCalls += 1;
+            return HttpResponse.json(
+                {
+                    statusCode: 503,
+                    code: "SERVICE_UNAVAILABLE",
+                    message: "SELECT * FROM form_definitions",
+                    error: "Service Unavailable",
+                    requestId,
+                },
+                { status: 503 },
+            );
+        }),
+    );
+
+    const user = userEvent.setup();
+    const router = createMemoryRouter([{ path: "/", Component: RequestWizard }]);
+    render(
+        <PreferencesProvider initialTheme="light" initialLanguage="en" detectClientLanguage={false}>
+            <LanguageControl variant="full" />
+            <RouterProvider router={router} />
+        </PreferencesProvider>,
+    );
+
+    await user.selectOptions(await screen.findByRole("combobox", { name: "Request type (required)" }), localizedType.id);
+    await user.click(screen.getByRole("button", { name: "Save Draft" }));
+    await user.click(await screen.findByRole("button", { name: "Review updated form" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("The service is temporarily unavailable. Try again.");
+    expect(alert).toHaveTextContent(`Request ID: ${requestId}`);
+    expect(alert).not.toHaveTextContent("SELECT * FROM");
+    expect(typeReadCalls).toBe(1);
+
+    await user.click(screen.getByRole("button", { name: "ไทย" }));
+    expect(alert).toHaveTextContent("บริการไม่พร้อมใช้งานชั่วคราว กรุณาลองใหม่อีกครั้ง");
+    expect(alert).toHaveTextContent(`รหัสอ้างอิง: ${requestId}`);
+    expect(typeReadCalls).toBe(1);
+
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect(alert).toHaveTextContent(`Request ID: ${requestId}`);
+    expect(typeReadCalls).toBe(1);
 });
