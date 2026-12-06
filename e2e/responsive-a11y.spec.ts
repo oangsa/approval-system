@@ -41,5 +41,17 @@ for (const width of [390, 820, 1440])
         await expect(dialog).toHaveCount(0);
         await expect(filters).toBeFocused();
         await expectNoPageOverflow(page);
+        if (width === 390)
+        {
+            await page.goto(`/reports?search=${"A".repeat(200)}`);
+            await expect(page.getByLabel(/Applied filters|ตัวกรองที่ใช้/)).toBeVisible();
+            await expectNoPageOverflow(page);
+            await page.context().addCookies([{ name: "workflow_lang", value: "th", url: new URL(page.url()).origin }]);
+            await page.goto(`/reports?search=${encodeURIComponent("ก".repeat(200))}`);
+            await expect(page.getByLabel(/Applied filters|ตัวกรองที่ใช้/)).toBeVisible();
+            await expectNoPageOverflow(page);
+            await page.context().addCookies([{ name: "workflow_lang", value: "en", url: new URL(page.url()).origin }]);
+            await page.goto("/reports");
+        }
     });
 }

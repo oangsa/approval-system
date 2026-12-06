@@ -482,3 +482,66 @@ test("out-of-range recovery waits for the corrected page before exporting", asyn
     fireEvent.click(button);
     expect(exportPdf).toHaveBeenCalledWith(expect.objectContaining({ pageNumber: 3 }), expect.anything());
 });
+
+test("IR-N01 wraps 200-character unbroken English and Thai search chips without altering serialized report queries", async () =>
+{
+    const longEnglish = "A".repeat(200);
+    const longThai = "ก".repeat(200);
+    const search = vi.spyOn(reportingApi, "search").mockResolvedValue({ items: [], pagination });
+
+    render(
+        <PreferencesProvider initialLanguage="en" detectClientLanguage={false}>
+            <MemoryRouter initialEntries={["/reports"]}>
+                <LanguageControl />
+                <ReportsPage />
+            </MemoryRouter>
+        </PreferencesProvider>,
+    );
+
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(1));
+
+    fireEvent.change(screen.getByLabelText("Search labels"), { target: { value: longEnglish } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
+    expect(search).toHaveBeenLastCalledWith(
+        expect.objectContaining({ searchTerm: { name: "label", value: longEnglish } }),
+        expect.any(AbortSignal),
+        session.generation,
+    );
+    const englishQuery = search.mock.calls[1]?.[0];
+
+    const appliedFiltersEn = screen.getByLabelText("Applied filters");
+    expect(appliedFiltersEn).toHaveClass("max-w-full", "min-w-0");
+    const englishChip = screen.getByText(`Label: ${longEnglish}`);
+    expect(englishChip).toHaveClass("max-w-full", "min-w-0", "wrap-anywhere");
+
+    fireEvent.click(screen.getByRole("button", { name: "ไทย" }));
+
+    const appliedFiltersTh = screen.getByLabelText("ตัวกรองที่ใช้");
+    expect(appliedFiltersTh).toHaveClass("max-w-full", "min-w-0");
+    expect(screen.getByText(`ชื่อกลุ่ม: ${longEnglish}`)).toHaveClass("max-w-full", "min-w-0", "wrap-anywhere");
+    expect(search).toHaveBeenCalledTimes(2);
+    expect(search.mock.calls[1]?.[0]).toEqual(englishQuery);
+
+    fireEvent.change(screen.getByLabelText("ค้นหาชื่อกลุ่ม"), { target: { value: longThai } });
+    fireEvent.click(screen.getByRole("button", { name: "ค้นหา" }));
+
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(3));
+    expect(search).toHaveBeenLastCalledWith(
+        expect.objectContaining({ searchTerm: { name: "label", value: longThai } }),
+        expect.any(AbortSignal),
+        session.generation,
+    );
+    const thaiQuery = search.mock.calls[2]?.[0];
+
+    const thaiChip = screen.getByText(`ชื่อกลุ่ม: ${longThai}`);
+    expect(thaiChip).toHaveClass("max-w-full", "min-w-0", "wrap-anywhere");
+
+    fireEvent.click(screen.getByRole("button", { name: "English" }));
+
+    expect(screen.getByLabelText("Applied filters")).toHaveClass("max-w-full", "min-w-0");
+    expect(screen.getByText(`Label: ${longThai}`)).toHaveClass("max-w-full", "min-w-0", "wrap-anywhere");
+    expect(search).toHaveBeenCalledTimes(3);
+    expect(search.mock.calls[2]?.[0]).toEqual(thaiQuery);
+});
