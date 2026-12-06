@@ -221,7 +221,7 @@ test("UI-19 allows downloading after returning to an aborted filter scope", asyn
     expect(button).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Sort"), { target: { value: "count desc" } });
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
-    expect(button).toBeEnabled();
+    await waitFor(() => expect(button).toBeEnabled());
     fireEvent.click(button);
     expect(exportPdf).toHaveBeenCalledTimes(2);
     await act(async () =>
@@ -315,6 +315,7 @@ test("Thai report filters and safe PDF error retain the current view", async () 
     fireEvent.click(screen.getByRole("button", { name: "ตัวกรอง" }));
     expect(screen.getByRole("dialog", { name: "ตัวกรองรายงาน" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "ยกเลิก" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "ดาวน์โหลดหน้านี้เป็น PDF" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "ดาวน์โหลดหน้านี้เป็น PDF" }));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("safe-id");
@@ -398,4 +399,86 @@ test("UI-19-FILTER displays status operators without altering the query", async 
     view.unmount();
     render(<MemoryRouter initialEntries={["/reports?status=APPROVED"]}><ReportsPage /></MemoryRouter>);
     expect(screen.getByLabelText("Applied filters")).toHaveTextContent("Status: Is Approved");
+});
+
+
+test("export waits for the current report attempt", async () =>
+{
+    let resolveReport!: (value: Awaited<ReturnType<typeof reportingApi.search>>) => void;
+    vi.spyOn(reportingApi, "search").mockReturnValue(new Promise((resolve) =>
+{
+ resolveReport = resolve;
+}));
+    const exportPdf = vi.spyOn(reportingApi, "exportPdf").mockResolvedValue();
+    render(<MemoryRouter><ReportsPage /></MemoryRouter>);
+    const download = screen.getByRole("button", { name: "Download current page as PDF" });
+    expect(download).toBeDisabled();
+    fireEvent.click(download);
+    expect(exportPdf).not.toHaveBeenCalled();
+    await act(async () => resolveReport({ items: [], pagination: { ...pagination, totalCount: 0, totalPages: 0 } }));
+    expect(download).toBeEnabled();
+});
+
+
+test("export waits through report failure, retry, refresh and filter changes", async () =>
+{
+    let resolveReport!: (value: Awaited<ReturnType<typeof reportingApi.search>>) => void;
+    const pending = () => new Promise<Awaited<ReturnType<typeof reportingApi.search>>>((resolve) =>
+{
+ resolveReport = resolve;
+});
+    vi.spyOn(reportingApi, "search").mockRejectedValueOnce(new Error("failed")).mockImplementation(() => pending());
+    const exportPdf = vi.spyOn(reportingApi, "exportPdf").mockResolvedValue();
+    render(<MemoryRouter><ReportsPage /></MemoryRouter>);
+    const download = screen.getByRole("button", { name: "Download current page as PDF" });
+    await screen.findByRole("alert");
+    expect(download).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(download).toBeDisabled();
+    await act(async () => resolveReport({ items: [], pagination }));
+    expect(download).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh report" }));
+    expect(download).toBeDisabled();
+    await act(async () => resolveReport({ items: [], pagination }));
+    expect(download).toBeEnabled();
+    fireEvent.change(screen.getByLabelText("Group by"), { target: { value: "TYPE" } });
+    expect(download).toBeDisabled();
+    expect(exportPdf).not.toHaveBeenCalled();
+    await act(async () => resolveReport({ items: [], pagination }));
+    expect(download).toBeEnabled();
+});
+
+
+test("returning to a previously loaded scope waits for its new request", async () =>
+{
+    vi.spyOn(reportingApi, "search").mockResolvedValueOnce({ items: [], pagination }).mockImplementation(() => new Promise(() => undefined));
+    render(<MemoryRouter initialEntries={["/reports?dimension=STATUS"]}><ReportsPage /></MemoryRouter>);
+    const download = screen.getByRole("button", { name: "Download current page as PDF" });
+    await waitFor(() => expect(download).toBeEnabled());
+    fireEvent.change(screen.getByLabelText("Group by"), { target: { value: "TYPE" } });
+    expect(download).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Group by"), { target: { value: "STATUS" } });
+    expect(download).toBeDisabled();
+});
+
+
+test("out-of-range recovery waits for the corrected page before exporting", async () =>
+{
+    Object.assign(session.user, { roles: [] });
+    let resolveCorrected!: (value: Awaited<ReturnType<typeof reportingApi.search>>) => void;
+    const search = vi.spyOn(reportingApi, "search").mockResolvedValueOnce({ items: [], pagination: { ...pagination, currentPage: 8, totalPages: 3, totalCount: 41 } }).mockReturnValueOnce(new Promise((resolve) =>
+    {
+        resolveCorrected = resolve;
+    }));
+    const exportPdf = vi.spyOn(reportingApi, "exportPdf").mockResolvedValue();
+    render(<MemoryRouter initialEntries={["/reports?page=8"]}><ReportsPage /></MemoryRouter>);
+    const button = screen.getByRole("button", { name: "Download current page as PDF" });
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(exportPdf).not.toHaveBeenCalled();
+    await act(async () => resolveCorrected({ items: [], pagination: { ...pagination, currentPage: 3, totalPages: 3, totalCount: 41 } }));
+    expect(button).toBeEnabled();
+    fireEvent.click(button);
+    expect(exportPdf).toHaveBeenCalledWith(expect.objectContaining({ pageNumber: 3 }), expect.anything());
 });

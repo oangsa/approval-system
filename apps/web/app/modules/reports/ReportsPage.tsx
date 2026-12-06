@@ -46,6 +46,7 @@ export function ReportsPage()
     {
         if (!criteria.query || !user) return;
         const controller = new AbortController();
+        setState((previous) => previous?.scope === scope && previous.attempt === attempt ? null : previous);
         searchReports(criteria.query, controller.signal, generation).then((result) =>
         {
             if (controller.signal.aborted) return;
@@ -75,6 +76,7 @@ export function ReportsPage()
     const current = state?.scope === scope ? state : null;
     const error = current?.error ? presentLocalizedFailure(current.error, t("reports.CouldNotLoadReports"), locale) : null;
     const result = current?.result;
+    const reportReady = Boolean(criteria.query && user && result && current?.attempt === attempt && !current.error);
     const currentPdf = pdfState?.scope === scope ? pdfState : null;
     const isDownloadingPdf = currentPdf?.downloading ?? false;
     const presentedPdfError = currentPdf?.error ? presentLocalizedFailure(currentPdf.error, t("reports.CouldNotDownloadPdfReport"), locale) : null;
@@ -85,7 +87,7 @@ export function ReportsPage()
 
     async function handleDownloadPdf()
     {
-        if (!criteria.query || !user || pdfAbortRef.current !== null)
+        if (!reportReady || !criteria.query || !user || pdfAbortRef.current !== null)
         {
             return;
         }
@@ -120,7 +122,7 @@ export function ReportsPage()
         }
     }
 
-    return <div className="mx-auto max-w-7xl space-y-6"><PageHeader title={t("reports.Reports")} description={t("reports.ExploreRequestTotalsWithinYourAccess")} actions={<><ActionButton type="button" disabled={!criteria.query || !user || isDownloadingPdf} aria-busy={isDownloadingPdf ? "true" : undefined} onClick={() => void handleDownloadPdf()}>{isDownloadingPdf ? <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Download className="size-4" aria-hidden="true" />}<span>{t("reports.DownloadCurrentPageAsPdf")}</span></ActionButton><ActionButton type="button" onClick={() => setAttempt((value) => value + 1)}>{t("reports.RefreshReport")}</ActionButton></>} />
+    return <div className="mx-auto max-w-7xl space-y-6"><PageHeader title={t("reports.Reports")} description={t("reports.ExploreRequestTotalsWithinYourAccess")} actions={<><ActionButton type="button" disabled={!reportReady || isDownloadingPdf} aria-busy={isDownloadingPdf ? "true" : undefined} onClick={() => void handleDownloadPdf()}>{isDownloadingPdf ? <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Download className="size-4" aria-hidden="true" />}<span>{t("reports.DownloadCurrentPageAsPdf")}</span></ActionButton><ActionButton type="button" onClick={() => setAttempt((value) => value + 1)}>{t("reports.RefreshReport")}</ActionButton></>} />
         <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-card p-4">
             <label className="grid gap-1 text-sm">{t("reports.GroupBy")}<select className={fieldClassName} value={params.get("dimension") ?? "STATUS"} onChange={(event) => update("dimension", event.target.value)}>{reportDimensionSchema.options.map((dimension) => <option key={dimension} value={dimension}>{t(`reports.Dimension${dimension.charAt(0) + dimension.slice(1).toLowerCase()}` as "reports.DimensionStatus" | "reports.DimensionType" | "reports.DimensionDepartment" | "reports.DimensionOutcome")}</option>)}</select></label>
             <form className="flex items-end gap-2" onSubmit={(event) =>
@@ -143,7 +145,7 @@ export function ReportsPage()
  setTerm(""); update("search", "");
 }}>{t("reviews.Remove")}</button></span>}</div>}
         {isDownloadingPdf && <p role="status" aria-live="polite" className="text-sm text-muted-foreground">{t("reports.GeneratingPdf")}</p>}
-        {presentedPdfError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/50 bg-destructive/5 p-4 text-sm"><div className="min-w-0 space-y-1"><p>{presentedPdfError.message}</p>{pdfSupportId && <p className="text-muted-foreground">{t("reviews.SupportId")}: {pdfSupportId}</p>}</div>{!presentedPdfError.terminal && <ActionButton type="button" size="small" onClick={() => void handleDownloadPdf()}>{t("reports.RetryPdfDownload")}</ActionButton>}</div>}
+        {presentedPdfError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/50 bg-destructive/5 p-4 text-sm"><div className="min-w-0 space-y-1"><p>{presentedPdfError.message}</p>{pdfSupportId && <p className="text-muted-foreground">{t("reviews.SupportId")}: {pdfSupportId}</p>}</div>{!presentedPdfError.terminal && <ActionButton type="button" size="small" disabled={!reportReady || isDownloadingPdf} onClick={() => void handleDownloadPdf()}>{t("reports.RetryPdfDownload")}</ActionButton>}</div>}
         {criteria.error && <p role="alert" className="rounded-lg border p-4">{t(criteria.error)}</p>}
         {!criteria.error && !current && <p role="status">{t("reports.LoadingReport")}</p>}
         {error && <div role="alert" className="rounded-lg border p-4"><p>{error.message}</p>{error.requestId && <p className="text-sm">{t("reviews.SupportId")}: {error.requestId}</p>}{!error.terminal && <ActionButton type="button" onClick={() =>
