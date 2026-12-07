@@ -1,16 +1,40 @@
 import { DecisionAttempt } from "../../app/services/decisionService";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { ApiFailure } from "../../app/api/errors";
+import { LanguageControl } from "../../app/components/preferences/LanguageControl";
+import { PreferencesProvider } from "../../app/modules/preferences/preferencesContext";
 import { ReviewTaskPage } from "../../app/modules/reviews/ReviewTaskPage";
-import { readApprovalTaskResult } from "../../app/services/approvalTaskService";
-import type { ApprovalTask, PublishedRequestType, RequestDetail } from "@workflow/contracts";
+import { readApprovalTaskResult, refreshAfterDecision } from "../../app/services/approvalTaskService";
+import type { ApprovalTask, DecisionResult, PublishedRequestType, RequestDetail } from "@workflow/contracts";
+
+const sessionState = vi.hoisted(() => ({
+    value: { status: "authenticated", user: { id: "reviewer", roles: ["REVIEWER"] }, generation: 0 } as {
+        status: string;
+        user: { id: string; roles: string[] } | null;
+        generation: number;
+    },
+}));
 
 vi.mock("../../app/modules/requests/AuditTimeline", () => ({ AuditTimeline: () => <section>Persisted history</section> }));
-vi.mock("../../app/modules/reviews/DecisionDialog", () => ({ DecisionDialog: ({ onConfirm }: { onConfirm: () => void }) => <button onClick={onConfirm}>Confirm approval</button> }));
-vi.mock("../../app/services/approvalTaskService", () => ({ readApprovalTaskResult: vi.fn() }));
-vi.mock("../../app/modules/auth/sessionContext", () => ({ useSession: () => ({ status: "authenticated", user: { id: "reviewer", roles: ["REVIEWER"] }, generation: 0 }) }));
+vi.mock("../../app/modules/reviews/DecisionDialog", () => ({
+    DecisionDialog: ({ reason, onReason, onConfirm }: { reason: string; onReason: (value: string) => void; onConfirm: () => void }) => (
+        <div>
+            <input aria-label="Decision reason" value={reason} onChange={(event) => onReason(event.target.value)} />
+            <button onClick={onConfirm}>Confirm approval</button>
+        </div>
+    ),
+}));
+vi.mock("../../app/services/approvalTaskService", () => ({ readApprovalTaskResult: vi.fn(), refreshAfterDecision: vi.fn() }));
+vi.mock("../../app/modules/auth/sessionContext", () => ({ useSession: () => sessionState.value }));
+
+beforeEach(() =>
+{
+    sessionState.value = { status: "authenticated", user: { id: "reviewer", roles: ["REVIEWER"] }, generation: 0 };
+    vi.clearAllMocks();
+    vi.restoreAllMocks();
+});
 function taskFixture()
 {
     const id = "7bb91ef4-5982-405f-8bd5-61b5c3cf410b";
@@ -132,4 +156,217 @@ test("blocked stage completion reloads the unchanged actionable task and permits
     expect(readApprovalTaskResult).toHaveBeenCalledTimes(2);
     fireEvent.click(screen.getByRole("button", { name: "Reject" }));
     expect(screen.getByRole("button", { name: "Confirm approval" })).toBeVisible();
+});
+
+
+test("Thai review task falls back to English configured type name", async () =>
+{
+    vi.mocked(readApprovalTaskResult).mockResolvedValueOnce(taskFixture());
+    render(<PreferencesProvider initialLanguage="th" detectClientLanguage={false}><MemoryRouter initialEntries={["/reviews/task"]}><Routes><Route path="/reviews/:taskId" element={<ReviewTaskPage />} /></Routes></MemoryRouter></PreferencesProvider>);
+    expect(await screen.findByText("Operations")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "ตรวจสอบงาน" })).toBeVisible();
+});
+
+test("IR-08A: switching UI language does not refetch task or unmount DecisionActions and typed reason", async () =>
+{
+    vi.mocked(readApprovalTaskResult).mockResolvedValueOnce(taskFixture());
+    render(
+        <PreferencesProvider initialLanguage="en" detectClientLanguage={false}>
+            <LanguageControl />
+            <MemoryRouter initialEntries={["/reviews/task"]}>
+                <Routes>
+                    <Route path="/reviews/:taskId" element={<ReviewTaskPage />} />
+                </Routes>
+            </MemoryRouter>
+        </PreferencesProvider>,
+    );
+    await screen.findByText("Saved request");
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.change(screen.getByLabelText("Decision reason"), { target: { value: "Looks good" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "ไทย" }));
+    expect(screen.getByRole("heading", { name: "ตรวจสอบงาน" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "การตัดสินใจ" })).toBeVisible();
+    expect(screen.getByLabelText("Decision reason")).toHaveValue("Looks good");
+
+    fireEvent.click(screen.getByRole("button", { name: "English" }));
+    expect(screen.getByRole("heading", { name: "Review task" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Decision actions" })).toBeVisible();
+    expect(screen.getByLabelText("Decision reason")).toHaveValue("Looks good");
+    expect(readApprovalTaskResult).toHaveBeenCalledTimes(1);
+});
+
+test("IR-08B: 503 task-load failure translates error alert on language change without refetching", async () =>
+{
+    const requestId = "7bb91ef4-5982-405f-8bd5-61b5c3cf410b";
+    vi.mocked(readApprovalTaskResult).mockRejectedValueOnce(new ApiFailure({ kind: "http", status: 503, message: "service unavailable", requestId }));
+    render(
+        <PreferencesProvider initialLanguage="en" detectClientLanguage={false}>
+            <LanguageControl />
+            <MemoryRouter initialEntries={["/reviews/task"]}>
+                <Routes>
+                    <Route path="/reviews/:taskId" element={<ReviewTaskPage />} />
+                </Routes>
+            </MemoryRouter>
+        </PreferencesProvider>,
+    );
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Could not load this task. Please try again.");
+    expect(alert).toHaveTextContent(`Request ID: ${requestId}`);
+
+    fireEvent.click(screen.getByRole("button", { name: "ไทย" }));
+    expect(alert).toHaveTextContent("โหลดงานนี้ไม่ได้ โปรดลองอีกครั้ง");
+    expect(alert).toHaveTextContent(`รหัสคำขอ: ${requestId}`);
+    expect(readApprovalTaskResult).toHaveBeenCalledTimes(1);
+});
+
+test("IR-08C: recorded APPROVE confirmation stays visible and translates on language switch without refetching", async () =>
+{
+    const fixture = taskFixture();
+    const decisionResult: DecisionResult = {
+        taskId: fixture.task.id,
+        slotId: fixture.task.slotId,
+        decisionId: fixture.task.id,
+        decision: "APPROVE",
+        decidedBy: fixture.task.assignedReviewer.id,
+        decidedAt: "2026-11-06T01:00:00Z",
+        requestStatus: "APPROVED",
+        currentStageNumber: null,
+        requestVersion: 2,
+        taskVersion: 2,
+    };
+    vi.mocked(readApprovalTaskResult).mockResolvedValueOnce(fixture);
+    vi.spyOn(DecisionAttempt.prototype, "Submit").mockResolvedValueOnce(decisionResult);
+    vi.mocked(refreshAfterDecision).mockResolvedValueOnce({
+        decision: decisionResult,
+        detail: { ...fixture.detail, status: "APPROVED", currentStageNumber: null },
+        refreshFailed: false,
+    });
+    render(
+        <PreferencesProvider initialLanguage="en" detectClientLanguage={false}>
+            <LanguageControl />
+            <MemoryRouter initialEntries={["/reviews/task"]}>
+                <Routes>
+                    <Route path="/reviews/:taskId" element={<ReviewTaskPage />} />
+                </Routes>
+            </MemoryRouter>
+        </PreferencesProvider>,
+    );
+    await screen.findByText("Saved request");
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm approval" }));
+
+    const status = await screen.findByRole("status");
+    expect(status).toHaveTextContent("Decision recorded. Request status: Approved.");
+
+    fireEvent.click(screen.getByRole("button", { name: "ไทย" }));
+    expect(status).toHaveTextContent("บันทึกการตัดสินใจแล้ว สถานะคำขอ: อนุมัติแล้ว");
+    expect(status).toHaveTextContent("ไม่มีขั้นตอนที่กำลังดำเนินการ");
+    expect(screen.queryByRole("region", { name: "สรุปงาน" })).not.toBeInTheDocument();
+    expect(readApprovalTaskResult).toHaveBeenCalledTimes(1);
+});
+
+test("IR-08D: explicit reload after 409 stale task executes readApprovalTaskResult a second time", async () =>
+{
+    const fixture = taskFixture();
+    vi.mocked(readApprovalTaskResult).mockResolvedValueOnce(fixture).mockResolvedValueOnce(fixture);
+    vi.spyOn(DecisionAttempt.prototype, "Submit").mockRejectedValueOnce(new ApiFailure({ kind: "http", status: 409, code: "INVALID_REQUEST_TRANSITION", message: "Transition unavailable" }));
+    render(
+        <PreferencesProvider initialLanguage="en" detectClientLanguage={false}>
+            <LanguageControl />
+            <MemoryRouter initialEntries={["/reviews/task"]}>
+                <Routes>
+                    <Route path="/reviews/:taskId" element={<ReviewTaskPage />} />
+                </Routes>
+            </MemoryRouter>
+        </PreferencesProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm approval" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Reload before deciding again");
+
+    fireEvent.click(screen.getByRole("button", { name: "Reload task" }));
+    expect(await screen.findByRole("button", { name: "Approve" })).toBeEnabled();
+    expect(readApprovalTaskResult).toHaveBeenCalledTimes(2);
+});
+
+test("IR-08E: switching session identity clears old task data immediately before new fetch resolves", async () =>
+{
+    vi.mocked(readApprovalTaskResult)
+        .mockResolvedValueOnce(taskFixture())
+        .mockImplementationOnce(() => new Promise(() => undefined));
+    const tree = () => (
+        <PreferencesProvider initialLanguage="en" detectClientLanguage={false}>
+            <LanguageControl />
+            <MemoryRouter initialEntries={["/reviews/task"]}>
+                <Routes>
+                    <Route path="/reviews/:taskId" element={<ReviewTaskPage />} />
+                </Routes>
+            </MemoryRouter>
+        </PreferencesProvider>
+    );
+    const { rerender } = render(tree());
+    expect(await screen.findByText("Saved request")).toBeVisible();
+
+    sessionState.value = { status: "authenticated", user: { id: "reviewer-2", roles: ["REVIEWER"] }, generation: 1 };
+    rerender(tree());
+
+    expect(screen.queryByText("Saved request")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Loading task…");
+});
+
+test("IR-08F: locale change while decision submission is pending avoids duplicate mutation and renders Thai outcome", async () =>
+{
+    const fixture = taskFixture();
+    const decisionResult: DecisionResult = {
+        taskId: fixture.task.id,
+        slotId: fixture.task.slotId,
+        decisionId: fixture.task.id,
+        decision: "APPROVE",
+        decidedBy: fixture.task.assignedReviewer.id,
+        decidedAt: "2026-11-06T01:00:00Z",
+        requestStatus: "APPROVED",
+        currentStageNumber: null,
+        requestVersion: 2,
+        taskVersion: 2,
+    };
+    let resolveSubmit!: (value: DecisionResult) => void;
+    const submitSpy = vi.spyOn(DecisionAttempt.prototype, "Submit").mockImplementationOnce(
+        () => new Promise<DecisionResult>((resolve) =>
+        {
+            resolveSubmit = resolve;
+        }),
+    );
+    vi.mocked(readApprovalTaskResult).mockResolvedValueOnce(fixture);
+    vi.mocked(refreshAfterDecision).mockResolvedValueOnce({
+        decision: decisionResult,
+        detail: { ...fixture.detail, status: "APPROVED", currentStageNumber: null },
+        refreshFailed: false,
+    });
+    render(
+        <PreferencesProvider initialLanguage="en" detectClientLanguage={false}>
+            <LanguageControl />
+            <MemoryRouter initialEntries={["/reviews/task"]}>
+                <Routes>
+                    <Route path="/reviews/:taskId" element={<ReviewTaskPage />} />
+                </Routes>
+            </MemoryRouter>
+        </PreferencesProvider>,
+    );
+    await screen.findByText("Saved request");
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm approval" }));
+    expect(submitSpy).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "ไทย" }));
+    expect(submitSpy).toHaveBeenCalledTimes(1);
+
+    await act(async () =>
+    {
+        resolveSubmit(decisionResult);
+    });
+
+    expect(await screen.findByRole("status")).toHaveTextContent("บันทึกการตัดสินใจแล้ว");
+    expect(submitSpy).toHaveBeenCalledTimes(1);
+    expect(readApprovalTaskResult).toHaveBeenCalledTimes(1);
 });

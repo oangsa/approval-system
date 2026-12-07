@@ -1,19 +1,28 @@
+import { ToRequestAccessContext } from "../../../Domains/Requests/RequestAccessPolicy";
+import { readSlotDelegations } from "./ReviewerAuthority";
 import { randomUUID } from "node:crypto";
 import { and, asc, count, desc, eq, isNull, ilike, inArray, or, sql } from "drizzle-orm";
 import { itemTotal, requestDetailSchema, requestSummarySchema, type CreateRequest, type RequestRevision, type RequestTypeSearch, type RequestSearchQuery } from "@workflow/contracts";
 import { isCurrentIdentity, type IActor } from "../../../Domains/Identity/Identity";
 import type { IRequestRepository, IRequestUnitOfWork } from "../../../Domains/Requests/Ports";
 import { businessDueAt, RequestError, type IConfiguration, type IPlan } from "../../../Domains/Requests/RequestRules";
+import { buildRequestWithdrawnNotifications, buildTaskAssignedNotification, type INotificationIntent } from "../../../Domains/Notifications/NotificationRules";
 import type { Database } from "../Database";
 import { IdentityRepository } from "./IdentityRepository";
+import { insertWorkflowNotifications } from "./NotificationEventWriter";
 import { approvalCycles, approvalDecisions, approvalPolicyVersions, approvalSlots, approvalStages, budgetPolicies, departmentMemberships, departments, idempotencyRecords, requestAuditEvents, requestItems, requestOutboxEvents, requestRevisions, requests, requestTypes, requestTypeVersions, reviewerAssignmentRules, userRoles, users } from "../schema";
 
 type Connection = Database["connection"];
 type Transaction = Parameters<Parameters<Connection["transaction"]>[0]>[0];
 export class RequestRepository implements IRequestRepository
 {
-    constructor(private readonly db: Transaction)
+    constructor(private readonly db: Transaction, private readonly now: () => Date = () => new Date())
     {
+    }
+    public async AccessContext(detail: import("@workflow/contracts").RequestDetail, actorId: string)
+    {
+        const grants = await readSlotDelegations(this.db, actorId, detail.currentApprovers.map((slot) => ({ id: slot.slotId, reviewerId: slot.reviewer.id })));
+        return ToRequestAccessContext(detail, new Date(), grants);
     }
     public async CurrentActor(actor: IActor): Promise<IActor>
     {
@@ -146,7 +155,7 @@ export class RequestRepository implements IRequestRepository
         const version = (await this.db.select().from(requestTypeVersions).where(and(eq(requestTypeVersions.id, versionId), eq(requestTypeVersions.typeId, typeId))).for("share"))[0];
         if (!type || !version) throw new RequestError("NOT_FOUND");
         const membership = (await this.db.select().from(departmentMemberships).where(and(eq(departmentMemberships.userId, actorId), eq(departmentMemberships.isActive, true), historicalDepartment ? eq(departmentMemberships.departmentId, historicalDepartment.id) : eq(departmentMemberships.isPrimary, true))).for("share"))[0];
-        const department = membership ? (await this.db.select().from(departments).where(eq(departments.id, membership.departmentId)).for("share"))[0] ?? null : null;
+        const department = membership ? (await this.db.select({ id: departments.id, code: departments.code, name: departments.name, isActive: departments.isActive }).from(departments).where(eq(departments.id, membership.departmentId)).for("share"))[0] ?? null : null;
         const policies = await this.db.select().from(approvalPolicyVersions).where(and(eq(approvalPolicyVersions.typeId, typeId), eq(approvalPolicyVersions.isActive, true))).orderBy(asc(approvalPolicyVersions.id)).for("share");
         const rules = department ? await this.db.select().from(reviewerAssignmentRules).where(and(or(eq(reviewerAssignmentRules.departmentId, department.id), isNull(reviewerAssignmentRules.departmentId)))).orderBy(asc(reviewerAssignmentRules.id)).for("share") : [];
         const reviewerIds = [...new Set(rules.flatMap((rule) => rule.reviewerUserIds ?? [rule.reviewerId]))].sort();
@@ -181,19 +190,21 @@ export class RequestRepository implements IRequestRepository
             await this.db.delete(requestItems).where(eq(requestItems.revisionId, row.workingRevisionId!));
             await this.Items(row.workingRevisionId!, content);
         }
-        await this.db.update(requests).set({ title: content.title ?? "", justification: content.justification ?? "", priority: content.priority ?? "MEDIUM", version: row.version + 1, updatedAt: new Date() }).where(eq(requests.id, id));
+        await this.db.update(requests).set({ title: content.title ?? "", justification: content.justification ?? "", priority: content.priority ?? "MEDIUM", version: row.version + 1, updatedAt: this.now() }).where(eq(requests.id, id));
         await this.db.insert(requestAuditEvents).values({ id: randomUUID(), requestId: id, actorId, eventType: "DRAFT_UPDATED", revisionId: row.workingRevisionId });
     }
     public async Withdraw(detail: import("@workflow/contracts").RequestDetail, actorId: string, reason?: string): Promise<void>
     {
-        const now = new Date();
+        const now = this.now();
         const cycleId = detail.currentCycleId!;
         await this.db.select().from(approvalCycles).where(eq(approvalCycles.id, cycleId)).for("update");
         const stages = await this.db.select().from(approvalStages).where(eq(approvalStages.cycleId, cycleId)).orderBy(asc(approvalStages.stageNumber)).for("update");
         const stageIds = stages.map((stage) => stage.id);
+        let affectedReviewerIds: string[] = [];
         if (stageIds.length)
         {
-            await this.db.select().from(approvalSlots).where(inArray(approvalSlots.stageId, stageIds)).orderBy(asc(approvalSlots.id)).for("update");
+            const lockedSlots = await this.db.select().from(approvalSlots).where(inArray(approvalSlots.stageId, stageIds)).orderBy(asc(approvalSlots.id)).for("update");
+            affectedReviewerIds = [...new Set(lockedSlots.filter((slot) => (slot.status === "ACTIONABLE" || slot.status === "WAITING") && slot.reviewerId !== detail.requester.id).map((slot) => slot.reviewerId))];
             await this.db.update(approvalSlots).set({ status: "CANCELLED", version: sql`${approvalSlots.version} + 1` }).where(and(inArray(approvalSlots.stageId, stageIds), inArray(approvalSlots.status, ["ACTIONABLE", "WAITING"])));
         }
         await this.db.update(approvalStages).set({ status: "CANCELLED" }).where(and(eq(approvalStages.cycleId, cycleId), inArray(approvalStages.status, ["ACTIVE", "WAITING"])));
@@ -201,13 +212,27 @@ export class RequestRepository implements IRequestRepository
         await this.db.update(requests).set({ status: "WITHDRAWN", version: detail.version + 1, updatedAt: now }).where(eq(requests.id, detail.id));
         await this.db.insert(requestAuditEvents).values({ id: randomUUID(), requestId: detail.id, actorId, eventType: "REQUEST_WITHDRAWN", revisionId: detail.submittedRevision!.id, cycleId, occurredAt: now, note: reason ?? null });
         await this.db.insert(requestOutboxEvents).values({ id: randomUUID(), eventKey: `REQUEST_WITHDRAWN:${cycleId}`, eventType: "REQUEST_WITHDRAWN", payload: { requestId: detail.id, cycleId } });
+        if (affectedReviewerIds.length)
+        {
+            await insertWorkflowNotifications(
+                this.db,
+                buildRequestWithdrawnNotifications({
+                    recipientIds: affectedReviewerIds,
+                    requestId: detail.id,
+                    requestNumber: detail.requestNumber,
+                    cycleId,
+                    requesterId: detail.requester.id,
+                }),
+                now,
+            );
+        }
     }
     public async Submit(id: string, actorId: string, plan: IPlan): Promise<void>
     {
         const row = (await this.db.select().from(requests).where(eq(requests.id, id)))[0]!;
         const revisionId = row.workingRevisionId!;
         const cycleId = randomUUID();
-        const now = new Date();
+        const now = this.now();
         const resubmit = row.status === "RETURNED";
         let number = row.requestNumber;
         if (!resubmit)
@@ -217,6 +242,7 @@ export class RequestRepository implements IRequestRepository
         }
         await this.db.update(requestRevisions).set({ submittedAt: now, submittedBy: actorId }).where(eq(requestRevisions.id, revisionId));
         await this.db.insert(approvalCycles).values({ id: cycleId, requestId: id, revisionId, policyVersionId: plan.policy.id, snapshot: { policy: plan.policy, assignments: plan.assignments, department: plan.department, title: row.title, justification: row.justification, priority: row.priority } });
+        const stageOneIntents: INotificationIntent[] = [];
         for (const stage of plan.policy.stages)
         {
             const stageId = randomUUID();
@@ -226,13 +252,26 @@ export class RequestRepository implements IRequestRepository
             {
                 for (const assignment of plan.assignments.filter((item, index, all) => item.assignmentKey === key && all.findIndex((other) => other.id === item.id && other.reviewerId === item.reviewerId) === index))
                 {
-                    await this.db.insert(approvalSlots).values({ id: randomUUID(), stageId, assignmentKey: key, reviewerId: assignment.reviewerId, status: active ? "ACTIONABLE" : "WAITING", dueAt: active ? businessDueAt(now, stage.slaBusinessMinutes) : null });
+                    const slotId = randomUUID();
+                    await this.db.insert(approvalSlots).values({ id: slotId, stageId, assignmentKey: key, reviewerId: assignment.reviewerId, status: active ? "ACTIONABLE" : "WAITING", dueAt: active ? businessDueAt(now, stage.slaBusinessMinutes) : null });
+                    if (active && assignment.reviewerId !== row.requesterId)
+                    {
+                        stageOneIntents.push(buildTaskAssignedNotification({
+                            recipientId: assignment.reviewerId,
+                            requestId: id,
+                            requestNumber: number,
+                            taskId: slotId,
+                            stageNumber: 1,
+                            cycleId,
+                        }));
+                    }
                 }
             }
         }
         await this.db.update(requests).set({ status: "PENDING", requestNumber: number, departmentId: resubmit ? row.departmentId : plan.department.id, departmentSnapshot: resubmit ? row.departmentSnapshot : plan.department, submittedAt: resubmit ? row.submittedAt : now, updatedAt: now, version: row.version + 1, workingRevisionId: null, submittedRevisionId: revisionId, currentCycleId: cycleId }).where(eq(requests.id, id));
         await this.db.insert(requestAuditEvents).values({ id: randomUUID(), requestId: id, actorId, eventType: resubmit ? "REQUEST_RESUBMITTED" : "REQUEST_SUBMITTED", revisionId, cycleId });
         await this.db.insert(requestOutboxEvents).values({ id: randomUUID(), eventKey: `${resubmit ? "REQUEST_RESUBMITTED" : "REQUEST_SUBMITTED"}:${cycleId}`, eventType: resubmit ? "REQUEST_RESUBMITTED" : "REQUEST_SUBMITTED", payload: { requestId: id, cycleId } });
+        await insertWorkflowNotifications(this.db, stageOneIntents, now);
     }
     public async TypeVersion(id: string, versionId: string)
     {
@@ -267,7 +306,7 @@ export class RequestRepository implements IRequestRepository
 }
 export class RequestUnitOfWork implements IRequestUnitOfWork
 {
-    constructor(private readonly db: Connection)
+    constructor(private readonly db: Connection, private readonly now: () => Date = () => new Date())
     {
     }
     public Run<T>(operation: (repository: IRequestRepository) => Promise<T>): Promise<T>
@@ -275,7 +314,7 @@ export class RequestUnitOfWork implements IRequestUnitOfWork
         return this.db.transaction(async (tx) =>
         {
             await tx.execute(sql`select pg_advisory_xact_lock_shared(941309)`);
-            return operation(new RequestRepository(tx));
+            return operation(new RequestRepository(tx, this.now));
         });
     }
 }

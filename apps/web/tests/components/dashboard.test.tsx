@@ -11,14 +11,14 @@ afterEach(() =>
 {
  vi.restoreAllMocks(); session.generation = 0; session.user.id = "owner"; session.user.roles = ["ADMINISTRATOR"];
 });
-const admin: DashboardDTO = { roleContext: ["ADMINISTRATOR"], generatedAt: "2026-11-01T00:00:00Z", administration: { statusCounts: [{ dimension: "STATUS", key: "PENDING", label: "Pending", count: 3 }], configuration: { enabledPublishedTypes: 1, activePolicyVersions: 2, activeAssignmentRules: 3 }, escalation: { actionableTasks: 4, overdueTasks: 1 } } };
+const admin: DashboardDTO = { roleContext: ["ADMINISTRATOR"], generatedAt: "2026-11-01T00:00:00Z", unreadNotifications: 0, administration: { statusCounts: [{ dimension: "STATUS", key: "PENDING", label: "Pending", count: 3 }], configuration: { enabledPublishedTypes: 1, activePolicyVersions: 2, activeAssignmentRules: 3 }, escalation: { actionableTasks: 4, overdueTasks: 1 } } };
 
 test("administrator receives counts without private request links", async () =>
 {
     vi.spyOn(dashboardApi, "read").mockResolvedValue(admin);
     render(<MemoryRouter><DashboardPage /></MemoryRouter>);
     expect(await screen.findByText("Enabled published types")).toBeVisible();
-    expect(screen.getByText("Pending")).toBeVisible();
+    expect(screen.getByText("Pending approval")).toBeVisible();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
 });
 test("stale session responses cannot display after an account switch", async () =>

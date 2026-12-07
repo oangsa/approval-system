@@ -97,7 +97,7 @@ npm run test:e2e:install
 npm run test:e2e
 ```
 
-Playwright builds and starts the SSR web server and the Node API automatically, refuses to reuse manually started servers, and stops them afterward. Dedicated defaults are web `127.0.0.1:14173` and API `127.0.0.1:14174`. Override `E2E_WEB_PORT`/`E2E_API_PORT` or `E2E_WEB_URL`/`E2E_API_URL` with distinct loopback HTTP origins. The suite needs the disposable `workflow_test` database migrated and seeded first (`TEST_DATABASE_URL`, default `postgresql://127.0.0.1:55432/workflow_test`). The Playwright web servers build both applications before starting them, baking the API origin into the client bundle automatically.
+Playwright builds and starts the SSR web server and the Node API automatically, refuses to reuse manually started servers, and stops them afterward. Dedicated defaults are web `127.0.0.1:14173` and API `127.0.0.1:14174`. Override `E2E_WEB_PORT`/`E2E_API_PORT` or `E2E_WEB_URL`/`E2E_API_URL` with distinct loopback HTTP origins. The suite needs a **clean** disposable `workflow_test` database freshly migrated and seeded (`TEST_DATABASE_URL`, default `postgresql://127.0.0.1:55432/workflow_test`); do not reuse a database left dirty by `npm run test:integration` (recreate with `npm run db:test:down && npm run db:test:up && npm run db:test:migrate && npm run db:test:seed` before `npm run test:e2e`). The Playwright web servers build both applications before starting them, baking the API origin into the client bundle automatically.
 
 The suite checks server-rendered HTML, accessible content/title, real React hydration commits without browser errors, desktop/mobile overflow, and API health through its real listener. Authentication journeys cover real login, wrong credentials, refresh-cookie bootstrap, logout and re-authentication, account switching without stale identity, drawer focus management, and public SSR privacy. It observes React's DevTools commit hook instead of adding testing markers or artificial controls to the application.
 
@@ -171,3 +171,19 @@ Feature design, numbered acceptance criteria and test mapping: [request submissi
 ### Request list and detail (Issue #3)
 
 `/requests` provides an owner-scoped request list. `/requests/:id` provides four detail tabs; future-feature tabs remain shells. See [verification evidence](docs/features/request-list-detail/verification.md) for executed coverage and remaining limits.
+
+### Comments and private attachments (Issue #13)
+
+The request detail **Discussion / Files** tab posts discussion comments and manages private attachments; wizard Step 4 **Items & Attachments** uploads files for every request type. Binaries live in a private Google Cloud Storage bucket accessed only through the API with Application Default Credentials (no JSON keys, public URLs or signed URLs). Configure `ATTACHMENT_STORAGE_DRIVER` (`memory` for local/tests, `gcs` for deployment), `GCS_PROJECT_ID` and `GCS_BUCKET_NAME`. Run `npm run attachments:cleanup` on a schedule to reconcile stale uploads and delete orphaned objects. `npm run test:storage` runs the opt-in live GCS suite and needs `GCS_TEST_BUCKET` (an isolated bucket, never production) plus ADC. See [verification](docs/features/comments-private-attachments/verification.md) and [ADR-13](docs/adr/ADR-13-gcs-private-attachment-storage.md).
+
+### PDF reports and display preferences (Issue #17)
+
+On Reports, **Download current page as PDF** exports the active filtered, sorted page under the same server authorization as the displayed aggregates. It does not export every matching page or include private request payloads. The API uses PDFKit with bundled Noto Sans Thai regular/bold fonts and their OFL license under `apps/api/assets/fonts`; production images include these assets without runtime font downloads.
+
+Theme and language controls are available before sign-in, in the authenticated header/account disclosure, and in Settings. System follows OS theme changes; Light/Dark and English/ไทย overrides persist in non-sensitive `workflow_theme` and `workflow_lang` cookies. Preferences survive logout and do not change API enum values. Instants use Bangkok time with the Gregorian calendar; date-only form values remain `YYYY-MM-DD`.
+
+The typed translation catalogs live under `apps/web/app/lib/i18n`. Add both English and Thai keys and preserve interpolation parameters. Configured metadata uses `resolveLocalizedText` with English fallback. See the [per-file localization inventory](apps/web/I18N_INVENTORY.md) and [actual verification ledger](docs/features/pdf-report-design-localization/verification.md) for coverage and remaining integration/review gates.
+
+### Notifications and SLA scheduler (Issue #15)
+
+In-app notifications (`NotificationBell` and `/notifications`) and `Asia/Bangkok` Monday–Friday 09:00–17:00 approval deadlines are persisted transactionally and processed idempotently. In production, Cloud Scheduler triggers `POST /internal/jobs/sla-process` (forwarded to the API via `deploy/proxy.ts`) using Google OIDC authentication validated against `SLA_JOB_OIDC_AUDIENCE` and `SLA_JOB_SERVICE_ACCOUNT_EMAIL`. For local development or manual runs against a migrated database, invoke `npm run sla:process` (or `npm run sla:process --workspace @workflow/api -- --batch-size=100`). See [SDS](docs/features/notifications-sla-escalation/sds.md) and [Scheduler Runbook](docs/features/notifications-sla-escalation/scheduler-runbook.md).

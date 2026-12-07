@@ -5,8 +5,9 @@ import { ApprovalTaskError, AssertReviewerCanDecide, type IReviewerDecisionConte
 export interface IDecisionState
 {
     requestId: string; cycleId: string; revisionId: string; requestVersion: number;
+    delegationId?: string;
     context: IReviewerDecisionContext;
-    stages: { id: string; stageNumber: 1 | 2; status: string; requiredKeys: string[] }[];
+    stages: { id: string; stageNumber: 1 | 2; status: string; slaBusinessMinutes: number; requiredKeys: string[] }[];
     slots: { id: string; stageId: string; assignmentKey: string; status: string; version: number }[];
 }
 export interface IDecisionTransition

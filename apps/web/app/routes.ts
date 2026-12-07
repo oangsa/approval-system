@@ -2,9 +2,18 @@ import { index, layout, route, type RouteConfig } from "@react-router/dev/routes
 
 export default [
     index("routes/home.tsx"),
+    route("auth/register", "routes/auth/register.tsx"),
+    route("auth/recover", "routes/auth/recover.tsx"),
+    route("auth/assisted-reset", "routes/auth/assisted-reset.tsx"),
     route("auth/login", "routes/auth/login.tsx"),
     route("unauthorized", "routes/unauthorized/index.tsx"),
     layout("routes/protected.tsx", [
+        route("admin/users", "routes/admin/users/index.tsx"),
+        route("admin/users/:id", "routes/admin/users/detail.tsx"),
+        route("admin/departments", "routes/admin/departments/index.tsx"),
+        route("delegations", "routes/delegations/index.tsx"),
+        route("notifications", "routes/notifications/index.tsx"),
+        route("admin/escalations", "routes/admin/escalations/index.tsx"),
         route("reviews", "routes/reviews/index.tsx"),
         route("reviews/:taskId", "routes/reviews/task.tsx"),
         route("requests", "routes/requests/index.tsx"),

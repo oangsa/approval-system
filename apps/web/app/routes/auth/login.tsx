@@ -1,10 +1,17 @@
-import { Navigate, useNavigate, useSearchParams } from "react-router";
+import { useEffect } from "react";
+import type { MetaArgs } from "react-router";
+import { routeLocale } from "~/lib/i18n/routeLocale";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
+import { ProductIdentity } from "~/components/layout/ProductIdentity";
+import { LanguageControl } from "~/components/preferences/LanguageControl";
+import { ThemeControl } from "~/components/preferences/ThemeControl";
+import { translate, useI18n } from "~/lib/i18n";
 import { LoginForm } from "~/modules/auth/LoginForm";
 import { useSession } from "~/modules/auth/sessionContext";
 
-export function meta()
+export function meta({ matches }: Pick<MetaArgs, "matches"> = { matches: [] })
 {
-    return [{ title: "Sign in · Workflow and Approval System" }];
+    return [{ title: translate(routeLocale(matches), "auth.login.documentTitle") }];
 }
 
 function safeReturnPath(value: string | null): string
@@ -15,6 +22,11 @@ function safeReturnPath(value: string | null): string
 export default function LoginRoute()
 {
     const { status, signIn, logoutWarning, retryPending, retrySignOut } = useSession();
+    const { t } = useI18n();
+    useEffect(() =>
+    {
+        document.title = t("auth.login.documentTitle");
+    }, [t]);
     const [searchParams] = useSearchParams();
     const navigate = useNavigate();
     const from = safeReturnPath(searchParams.get("from"));
@@ -22,21 +34,35 @@ export default function LoginRoute()
     if (status === "authenticated") return <Navigate to={from} replace />;
 
     return (
-        <main className="flex min-h-screen items-center justify-center p-6">
-            <div className="w-full max-w-sm space-y-6">
-                <div className="space-y-1 text-center">
-                    <h1 className="text-xl font-semibold">Sign in</h1>
-                    <p className="text-sm text-muted-foreground">Use your work email and password.</p>
+        <div className="flex min-h-svh flex-col bg-background text-foreground">
+            <header className="border-b">
+                <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-8">
+                    <Link to="/" aria-label={t("landing.homeAria")} className="flex min-w-0 items-center gap-3 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                        <ProductIdentity />
+                    </Link>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <LanguageControl variant="compact" />
+                        <ThemeControl variant="compact" />
+                    </div>
                 </div>
-                {logoutWarning && <div role="alert">Signed out on this device. Server sign-out could not be confirmed. <button type="button" disabled={retryPending} onClick={() => void retrySignOut()}>Retry sign out</button></div>}
-                <LoginForm
-                    onSubmit={async (credentials) =>
-                    {
-                        await signIn(credentials);
-                        navigate(from, { replace: true });
-                    }}
-                />
-            </div>
-        </main>
+            </header>
+            <main className="flex flex-1 items-center justify-center p-6">
+                <div className="w-full max-w-sm space-y-6">
+                    <div className="space-y-1 text-center">
+                        <h1 className="text-xl font-semibold">{t("auth.login.title")}</h1>
+                        <p className="text-sm text-muted-foreground">{t("auth.login.subtitle")}</p>
+                    </div>
+                    {logoutWarning && <div role="alert">{t("auth.login.logoutWarning")} <button type="button" disabled={retryPending} onClick={() => void retrySignOut()}>{t("auth.login.retrySignOut")}</button></div>}
+                    <LoginForm
+                        onSubmit={async (credentials) =>
+                        {
+                            await signIn(credentials);
+                            navigate(from, { replace: true });
+                        }}
+                    />
+                    <nav className="flex flex-wrap justify-center gap-4 text-sm underline"><Link to="/auth/register">{t("auth.login.register")}</Link><Link to="/auth/recover">{t("auth.login.recover")}</Link></nav>
+                </div>
+            </main>
+        </div>
     );
 }

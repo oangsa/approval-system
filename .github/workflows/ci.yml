@@ -66,6 +66,30 @@ jobs:
           TEST_DATABASE_URL: postgresql://workflow_test:ci_test_only@127.0.0.1:5432/workflow_test
           DATABASE_URL: postgresql://127.0.0.1:5432/workflow_dev
           RUN_BUILT_HTTP_SMOKE: "1"
+      - name: Recreate disposable database for browser tests
+        env:
+          TEST_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          test -n "$TEST_POSTGRES_CONTAINER"
+          docker exec "$TEST_POSTGRES_CONTAINER" \
+            psql -U workflow_test -d postgres \
+            -v ON_ERROR_STOP=1 \
+            -c 'DROP DATABASE IF EXISTS workflow_test WITH (FORCE);'
+          docker exec "$TEST_POSTGRES_CONTAINER" \
+            psql -U workflow_test -d postgres \
+            -v ON_ERROR_STOP=1 \
+            -c 'CREATE DATABASE workflow_test OWNER workflow_test;'
+      - run: npm run db:test:migrate
+        env:
+          NODE_ENV: test
+          TEST_DATABASE_URL: postgresql://workflow_test:ci_test_only@127.0.0.1:5432/workflow_test
+          DATABASE_URL: postgresql://127.0.0.1:5432/workflow_dev
+      - run: npm run db:test:seed
+        env:
+          NODE_ENV: test
+          TEST_DATABASE_URL: postgresql://workflow_test:ci_test_only@127.0.0.1:5432/workflow_test
+          DATABASE_URL: postgresql://127.0.0.1:5432/workflow_dev
       - name: Build browser test environment
         run: docker build -f .github/ci/playwright.Dockerfile -t approval-playwright:ci .github/ci
       - name: Run browser tests

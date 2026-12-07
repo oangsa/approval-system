@@ -1,11 +1,26 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { ApiFailure } from "../../app/api/errors";
+import { LanguageControl } from "../../app/components/preferences/LanguageControl";
+import { PreferencesProvider } from "../../app/modules/preferences/preferencesContext";
 import { RevisionHistory } from "../../app/modules/requests/RevisionHistory";
 import { readRevision, readRevisions } from "../../app/services/requestService";
 import { draft } from "../helpers/requestLifecycle";
 const session = vi.hoisted(() => ({ generation: 0, user: { id: "owner" } as { id: string } | null }));
 vi.mock("../../app/modules/auth/sessionContext", () => ({ useSession: () => session }));
 vi.mock("../../app/services/requestService", () => ({ readRevision: vi.fn(), readRevisions: vi.fn() }));
+beforeEach(() =>
+{
+    session.generation = 0;
+    session.user = { id: "owner" };
+    vi.resetAllMocks();
+});
+afterEach(() =>
+{
+    session.generation = 0;
+    session.user = { id: "owner" };
+    document.cookie = "workflow_lang=; Path=/; Max-Age=0";
+});
 test("RR-AC-10 pages revisions and does not fall back to current values on failure", async () =>
 {
     const first = { id: "first", revisionNumber: 1, cycleId: "cycle" };
@@ -109,4 +124,137 @@ test("logout removes an already visible revision without starting reads", async 
     expect(readRevisions).toHaveBeenCalledTimes(listReads);
     expect(readRevision).toHaveBeenCalledTimes(snapshotReads);
     session.generation = 0; session.user = { id: "owner" };
+});
+
+test("I17-ERR-03/07/09: revision list 503 shows safe message and requestId, translates without refetch, and clears on retry", async () =>
+{
+    const requestId = "rev-list-503-id";
+    vi.mocked(readRevisions)
+        .mockRejectedValueOnce(new ApiFailure({ kind: "http", status: 503, code: "SERVICE_UNAVAILABLE", message: "ECONNREFUSED postgres://internal", requestId }))
+        .mockResolvedValueOnce(page([{ id: "a", revisionNumber: 1, cycleId: "cycle-a" }]) as never);
+    render(
+        <PreferencesProvider initialLanguage="en" detectClientLanguage={false}>
+            <LanguageControl />
+            <RevisionHistory detail={draft} definition={null} />
+        </PreferencesProvider>,
+    );
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("The service is temporarily unavailable. Try again.");
+    expect(alert).toHaveTextContent(`Request ID: ${requestId}`);
+    expect(screen.getByText(requestId)).toHaveClass("select-all");
+    expect(alert).not.toHaveTextContent("ECONNREFUSED");
+
+    fireEvent.click(screen.getByRole("button", { name: "ไทย" }));
+    expect(alert).toHaveTextContent("บริการไม่พร้อมใช้งานชั่วคราว กรุณาลองใหม่อีกครั้ง");
+    expect(alert).toHaveTextContent(`รหัสอ้างอิง: ${requestId}`);
+    expect(readRevisions).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "English" }));
+    expect(alert).toHaveTextContent("The service is temporarily unavailable. Try again.");
+    expect(alert).toHaveTextContent(`Request ID: ${requestId}`);
+    expect(readRevisions).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry revisions" }));
+    expect(await screen.findByLabelText("Select revision")).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText(requestId)).not.toBeInTheDocument();
+    expect(readRevisions).toHaveBeenCalledTimes(2);
+});
+
+test("I17-ERR-04/07/09: revision snapshot 500 removes stale snapshot, shows requestId, translates without refetch, and clears on retry", async () =>
+{
+    const requestId = "rev-snap-500-id";
+    vi.mocked(readRevisions).mockResolvedValueOnce(page([
+        { id: "a", revisionNumber: 1, cycleId: "cycle-a" },
+        { id: "b", revisionNumber: 2, cycleId: "cycle-b" },
+    ]) as never);
+    vi.mocked(readRevision)
+        .mockResolvedValueOnce(snapshot("Alpha", 1))
+        .mockRejectedValueOnce(new ApiFailure({ kind: "http", status: 500, code: "INTERNAL_ERROR", message: "TypeError at loadSnapshot (/app/rev.ts:99)", requestId }))
+        .mockResolvedValueOnce(snapshot("Beta", 2));
+    render(
+        <PreferencesProvider initialLanguage="en" detectClientLanguage={false}>
+            <LanguageControl />
+            <RevisionHistory detail={draft} definition={null} />
+        </PreferencesProvider>,
+    );
+    const select = await screen.findByLabelText("Select revision");
+    fireEvent.change(select, { target: { value: "a" } });
+    expect(await screen.findByRole("region", { name: "Revision snapshot" })).toHaveTextContent("Alpha item");
+
+    fireEvent.change(select, { target: { value: "b" } });
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("The service encountered an unexpected error. Try again.");
+    expect(alert).toHaveTextContent(`Request ID: ${requestId}`);
+    expect(screen.getByText(requestId)).toHaveClass("select-all");
+    expect(alert).not.toHaveTextContent("TypeError at");
+    expect(screen.queryByRole("region", { name: "Revision snapshot" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "ไทย" }));
+    expect(alert).toHaveTextContent("เกิดข้อผิดพลาดที่ไม่คาดคิด กรุณาลองใหม่อีกครั้ง");
+    expect(alert).toHaveTextContent(`รหัสอ้างอิง: ${requestId}`);
+    expect(readRevision).toHaveBeenCalledTimes(2);
+
+    fireEvent.click(screen.getByRole("button", { name: "English" }));
+    expect(alert).toHaveTextContent("The service encountered an unexpected error. Try again.");
+    expect(alert).toHaveTextContent(`Request ID: ${requestId}`);
+    expect(readRevision).toHaveBeenCalledTimes(2);
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry revision" }));
+    expect(await screen.findByRole("region", { name: "Revision snapshot" })).toHaveTextContent("Beta item");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText(requestId)).not.toBeInTheDocument();
+    expect(readRevision).toHaveBeenCalledTimes(3);
+});
+
+test("I17-ERR-08: revision network failure omits Request ID label", async () =>
+{
+    vi.mocked(readRevisions).mockRejectedValueOnce(new Error("socket hang up"));
+    render(
+        <PreferencesProvider initialLanguage="en" detectClientLanguage={false}>
+            <RevisionHistory detail={draft} definition={null} />
+        </PreferencesProvider>,
+    );
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Could not load revisions.");
+    expect(alert).not.toHaveTextContent("socket hang up");
+    expect(alert).not.toHaveTextContent(/Request ID:|รหัสอ้างอิง:/);
+});
+
+test("I17-ERR-10: account change discards pending 503/500 errors and logout clears visible errors", async () =>
+{
+    const listPending: { signal: AbortSignal | undefined; reject: (reason: unknown) => void }[] = [];
+    vi.mocked(readRevisions).mockImplementation((_id, _page, signal) => new Promise((_resolve, reject) => listPending.push({ signal, reject })));
+    const view = render(
+        <PreferencesProvider initialLanguage="en" detectClientLanguage={false}>
+            <RevisionHistory detail={draft} definition={null} />
+        </PreferencesProvider>,
+    );
+    await waitFor(() => expect(listPending).toHaveLength(1));
+    session.generation = 1;
+    session.user = { id: "other" };
+    view.rerender(
+        <PreferencesProvider initialLanguage="en" detectClientLanguage={false}>
+            <RevisionHistory detail={draft} definition={null} />
+        </PreferencesProvider>,
+    );
+    await waitFor(() => expect(listPending).toHaveLength(2));
+    expect(listPending[0]!.signal?.aborted).toBe(true);
+    await act(async () => listPending[0]!.reject(new ApiFailure({ kind: "http", status: 503, message: "late", requestId: "late-list-503" })));
+    expect(screen.queryByText("late-list-503")).not.toBeInTheDocument();
+
+    await act(async () => listPending[1]!.reject(new ApiFailure({ kind: "http", status: 503, message: "fail", requestId: "visible-list-503" })));
+    expect(await screen.findByRole("alert")).toHaveTextContent("visible-list-503");
+
+    const calls = vi.mocked(readRevisions).mock.calls.length;
+    session.generation = 2;
+    session.user = null;
+    view.rerender(
+        <PreferencesProvider initialLanguage="en" detectClientLanguage={false}>
+            <RevisionHistory detail={draft} definition={null} />
+        </PreferencesProvider>,
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText("visible-list-503")).not.toBeInTheDocument();
+    expect(readRevisions).toHaveBeenCalledTimes(calls);
 });

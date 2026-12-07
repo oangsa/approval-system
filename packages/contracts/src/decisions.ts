@@ -1,3 +1,4 @@
+import { utcDateTimeSchema } from "./utcDateTime";
 import { z } from "zod";
 import { requestStatusSchema } from "./requests";
 
@@ -20,13 +21,13 @@ export const decisionRequestSchema = decisionReplayRequestSchema.superRefine((bo
 });
 export const decisionResultSchema = z.strictObject({
     taskId: z.uuid(), slotId: z.uuid(), decisionId: z.uuid(), decision: decisionTypeSchema,
-    decidedBy: z.uuid(), decidedAt: z.iso.datetime(), requestStatus: requestStatusSchema,
+    decidedBy: z.uuid(), decidedAt: utcDateTimeSchema, requestStatus: requestStatusSchema,
     currentStageNumber: z.union([z.literal(1), z.literal(2)]).nullable(),
     requestVersion: z.number().int().nonnegative(), taskVersion: z.number().int().nonnegative(),
 });
 export const auditTimelineItemSchema = z.strictObject({
     id: z.uuid(), requestId: z.uuid(), cycleId: z.uuid().nullable(), revisionId: z.uuid().nullable(), eventType: z.string(),
-    actor: z.strictObject({ id: z.uuid(), displayName: z.string() }).nullable(), occurredAt: z.iso.datetime(), note: z.string().nullable(),
+    actor: z.strictObject({ id: z.uuid(), displayName: z.string() }).nullable(), occurredAt: utcDateTimeSchema, note: z.string().nullable(),
     metadata: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])),
 });
 export const timelineQuerySchema = z.strictObject({

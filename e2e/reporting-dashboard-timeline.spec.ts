@@ -1,3 +1,8 @@
+import { en } from "../apps/web/app/lib/i18n/en";
+import { requestStatusSchema } from "@workflow/contracts";
+import { readFile } from "node:fs/promises";
+import { reportAggregateRowSchema } from "@workflow/contracts";
+import { extractPdfText } from "../apps/api/tests/helpers/pdfText";
 import { expect, test, type Page } from "@playwright/test";
 import { dashboardSchema } from "@workflow/contracts";
 import { apiUrl } from "./helpers/environment";
@@ -26,6 +31,7 @@ async function submitRequest(page: Page, title: string)
     await page.getByLabel("Justification", { exact: false }).fill("Reporting lifecycle evidence");
     await page.getByRole("button", { name: "Next", exact: true }).click();
     await page.getByLabel("Category", { exact: false }).selectOption("OPERATIONS");
+    await page.getByRole("button", { name: "Next", exact: true }).click();
     await page.getByRole("button", { name: "Next", exact: true }).click();
     await page.getByRole("button", { name: "Submit request", exact: true }).click();
     const submittedResponse = page.waitForResponse((item) => item.url().endsWith("/submit") && item.request().method() === "POST");
@@ -209,27 +215,29 @@ test("persisted decision updates dashboard and owner history without historic de
     await page.goto("/reports?pageSize=1&sort=key+asc");
     const firstResponse = await firstReport;
     expect(JSON.parse(firstResponse.headers()["x-pagination"]!).totalCount).toBeGreaterThanOrEqual(2);
-    const firstRows = await firstResponse.json();
+    const firstRows = reportAggregateRowSchema.array().parse(await firstResponse.json());
+    const firstLabel = en[`status.${requestStatusSchema.parse(firstRows[0]!.key)}`];
     expect(firstRows).toHaveLength(1);
-    await expect(page.locator("tbody tr")).toContainText(firstRows[0].label);
+    await expect(page.locator("tbody tr")).toContainText(firstLabel);
     const firstUrl = page.url();
     const nextReport = page.waitForResponse((item) => item.url().endsWith("/reports/requests/search"));
     await page.getByRole("button", { name: "Next", exact: true }).click();
-    const secondRows = await (await nextReport).json();
+    const secondRows = reportAggregateRowSchema.array().parse(await (await nextReport).json());
+    const secondLabel = en[`status.${requestStatusSchema.parse(secondRows[0]!.key)}`];
     expect(secondRows).toHaveLength(1);
-    expect(secondRows[0].key).not.toBe(firstRows[0].key);
-    await expect(page.locator("tbody tr")).toContainText(secondRows[0].label);
+    expect(secondRows[0]!.key).not.toBe(firstRows[0]!.key);
+    await expect(page.locator("tbody tr")).toContainText(secondLabel);
     await expect(page).toHaveURL(/page=2/);
     const secondUrl = page.url();
     await page.getByRole("button", { name: "Previous", exact: true }).click();
-    await expect(page.locator("tbody tr")).toContainText(firstRows[0].label);
+    await expect(page.locator("tbody tr")).toContainText(firstLabel);
     await expect(page).toHaveURL(/page=1/);
     await page.goBack();
     await expect(page).toHaveURL(secondUrl);
-    await expect(page.locator("tbody tr")).toContainText(secondRows[0].label);
+    await expect(page.locator("tbody tr")).toContainText(secondLabel);
     await page.goBack();
     await expect(page).toHaveURL(firstUrl);
-    await expect(page.locator("tbody tr")).toContainText(firstRows[0].label);
+    await expect(page.locator("tbody tr")).toContainText(firstLabel);
 
     await logout(page, "Requester A");
     await login(page, "requester-b@example.test");
@@ -263,3 +271,39 @@ test("report error can be retried against the live API", async ({ page }) =>
     await expect(page.getByRole("alert")).toHaveCount(0);
     await expect(page.getByText(/groups · Page/)).toBeVisible();
 });
+
+for (const email of ["requester-a@example.test", "reviewer@example.test", "admin@example.test"])
+{
+    test(`E2E-12: ${email} exports exact authorized current report page`, async ({ page }) =>
+    {
+        await login(page, email);
+        const queryUrl = "/reports?dimension=STATUS&page=1&pageSize=2&sort=count%20desc&statusCondition=NOTEQUAL&status=WITHDRAWN";
+        const search = page.waitForResponse((response) => response.url().endsWith("/reports/requests/search") && response.request().method() === "POST");
+        await page.goto(queryUrl);
+        const searchResponse = await search;
+        expect(searchResponse.ok()).toBe(true);
+        const activeQuery = searchResponse.request().postDataJSON();
+        const rows = reportAggregateRowSchema.array().parse(await searchResponse.json());
+        const location = page.url();
+        const exported = page.waitForRequest((request) => request.url().endsWith("/reports/requests/pdf") && request.method() === "POST");
+        const downloaded = page.waitForEvent("download");
+        await page.getByRole("button", { name: "Download current page as PDF" }).click();
+        expect((await exported).postDataJSON()).toEqual(activeQuery);
+        const download = await downloaded;
+        expect(await download.failure()).toBeNull();
+        const file = await download.path();
+        expect(file).not.toBeNull();
+        const bytes = await readFile(file!);
+        expect(bytes.subarray(0, 5).toString()).toBe("%PDF-");
+        const pdf = await extractPdfText(new Uint8Array(bytes));
+        expect(pdf.fullText).toContain("Dimension: STATUS");
+        expect(pdf.fullText).toContain(`Groups on page: ${rows.length}`);
+        expect(pdf.fullText).toContain(`Total on page: ${rows.reduce((total, row) => total + row.count, 0)}`);
+        for (const row of rows)
+        {
+            expect(pdf.fullText).toContain(row.label);
+        }
+        expect(pdf.fullText).not.toContain("requester-a@example.test");
+        expect(page.url()).toBe(location);
+    });
+}

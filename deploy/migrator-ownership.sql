@@ -22,6 +22,10 @@ ALTER TABLE public.configuration_audit_events OWNER TO approval_migrator;
 ALTER TABLE public.policy_idempotency_records OWNER TO approval_migrator;
 ALTER TABLE public.approval_cycles OWNER TO approval_migrator;
 ALTER TABLE public.approval_policy_versions OWNER TO approval_migrator;
+ALTER TABLE public.reviewer_delegations OWNER TO approval_migrator;
+ALTER TABLE public.assignment_events OWNER TO approval_migrator;
+ALTER TABLE public.assignment_idempotency_records OWNER TO approval_migrator;
+ALTER TABLE public.bulk_decision_batches OWNER TO approval_migrator;
 ALTER TABLE public.approval_slots OWNER TO approval_migrator;
 ALTER TABLE public.approval_stages OWNER TO approval_migrator;
 ALTER TABLE public.budget_policies OWNER TO approval_migrator;
@@ -37,6 +41,12 @@ ALTER TABLE public.reviewer_assignment_rules OWNER TO approval_migrator;
 ALTER TABLE public.approval_decisions OWNER TO approval_migrator;
 ALTER TABLE public.decision_idempotency_records OWNER TO approval_migrator;
 ALTER TABLE public.request_type_idempotency_records OWNER TO approval_migrator;
+ALTER TABLE public.request_comments OWNER TO approval_migrator;
+ALTER TABLE public.attachments OWNER TO approval_migrator;
+ALTER TABLE public.attachment_upload_reservations OWNER TO approval_migrator;
+ALTER TABLE public.attachment_cleanup_jobs OWNER TO approval_migrator;
+ALTER TABLE public.notifications OWNER TO approval_migrator;
+ALTER TABLE public.scheduled_job_events OWNER TO approval_migrator;
 -- PostgreSQL also transfers sequences owned by this table's serial columns.
 ALTER TABLE drizzle.__drizzle_migrations OWNER TO approval_migrator;
 ALTER TYPE public.role_code OWNER TO approval_migrator;
@@ -44,10 +54,19 @@ ALTER SEQUENCE public.request_number_sequence OWNER TO approval_migrator;
 ALTER FUNCTION public.protect_published_form() OWNER TO approval_migrator;
 ALTER FUNCTION public.protect_submitted_revision() OWNER TO approval_migrator;
 ALTER FUNCTION public.protect_submitted_item() OWNER TO approval_migrator;
+ALTER FUNCTION public.protect_submitted_attachment() OWNER TO approval_migrator;
 ALTER FUNCTION public.protect_request_identity() OWNER TO approval_migrator;
 ALTER FUNCTION public.protect_policy_version() OWNER TO approval_migrator;
 ALTER FUNCTION public.protect_cycle_snapshot() OWNER TO approval_migrator;
 ALTER FUNCTION public.protect_accepted_history() OWNER TO approval_migrator;
 ALTER FUNCTION public.protect_outbox_intent() OWNER TO approval_migrator;
+ALTER FUNCTION public.protect_notification_immutability() OWNER TO approval_migrator;
+ALTER FUNCTION public.protect_scheduled_job_event_immutability() OWNER TO approval_migrator;
+ALTER FUNCTION public.bangkok_business_due_at(timestamptz, integer) OWNER TO approval_migrator;
+
+ALTER FUNCTION public.protect_delegation_grant() OWNER TO approval_migrator;
+ALTER FUNCTION public.protect_bulk_outcomes() OWNER TO approval_migrator;
+
+ALTER TABLE public.account_recovery_proofs OWNER TO approval_migrator;
 
 COMMIT;
