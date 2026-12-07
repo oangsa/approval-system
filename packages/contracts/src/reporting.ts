@@ -1,3 +1,4 @@
+import { utcDateTimeSchema } from "./utcDateTime";
 import { z } from "zod";
 import { requestStatusSchema } from "./requests";
 
@@ -6,7 +7,7 @@ const filterSchema = z.union([
     z.strictObject({ name: z.literal("status"), condition: z.enum(["EQUAL", "NOTEQUAL"]), value: requestStatusSchema }),
     z.strictObject({ name: z.enum(["typeId", "departmentId"]), condition: z.literal("EQUAL"), value: z.uuid() }),
     z.strictObject({ name: z.literal("departmentId"), condition: z.enum(["ISNULL", "ISNOTNULL"]) }),
-    z.strictObject({ name: z.literal("createdAt"), condition: z.enum(["GREATEROREQUAL", "LESSER"]), value: z.iso.datetime() }),
+    z.strictObject({ name: z.literal("createdAt"), condition: z.enum(["GREATEROREQUAL", "LESSER"]), value: utcDateTimeSchema }),
 ]);
 export const reportSearchSchema = z.strictObject({
     dimension: reportDimensionSchema.default("STATUS"),

@@ -6,18 +6,22 @@ import { PageHeader } from "~/components/layout/PageHeader";
 import { RequestCollection } from "~/components/collections/RequestCollection";
 import { useSession } from "~/modules/auth/sessionContext";
 import { ConfigurationLookup } from "~/modules/admin/policies/ConfigurationLookup";
-import { accountFailure } from "~/services/accountService";
+import { useI18n } from "~/lib/i18n";
+import { formatAccountProblem, useAccountDocumentTitle, type AccountProblem } from "./accountPresentation";
+import { userRoleSchema } from "@workflow/contracts";
 import { searchManagedUsers } from "~/services/adminAccountService";
 import { CreateUserDialog } from "./AdminUserForms";
 export function AdminUsersPage()
 {
     const { generation, user } = useSession();
+    const { t, locale } = useI18n();
+    useAccountDocumentTitle("account.users.title");
     const admin = !!user?.roles.includes("ADMINISTRATOR");
     const [params, setParams] = useSearchParams();
     const serialized = params.toString(), navigate = useNavigate();
     const [refresh, setRefresh] = useState(0);
     const key = `${generation}:${serialized}:${refresh}`;
-    const [state, setState] = useState<{ key: string; result?: Awaited<ReturnType<typeof searchManagedUsers>>; error?: string } | null>(null);
+    const [state, setState] = useState<{ key: string; result?: Awaited<ReturnType<typeof searchManagedUsers>>; problem?: AccountProblem } | null>(null);
     const [search, setSearch] = useState(params.get("search") ?? "");
     const [create, setCreate] = useState(false);
     useEffect(() =>
@@ -38,7 +42,7 @@ export function AdminUsersPage()
             if (!controller.signal.aborted) setState({ key, result });
         }).catch((failure) =>
         {
-            if (!controller.signal.aborted) setState({ key, error: accountFailure(failure) });
+            if (!controller.signal.aborted) setState({ key, problem: { failure } });
         });
         return () => controller.abort();
     }, [admin, key, serialized, generation]);
@@ -50,16 +54,16 @@ export function AdminUsersPage()
             const next = new URLSearchParams(previous); if (value) next.set(name, value); else next.delete(name); if (name !== "page") next.delete("page"); return next;
         });
     }
-    return <div className="space-y-6"><PageHeader title="User management" description="Account metadata and trusted membership. Request content permissions remain resource-specific." actions={admin && <ActionButton variant="primary" onClick={() => setCreate(true)}>New user</ActionButton>} />
-        {!admin ? <p role="alert">Administrator access required.</p> : <><form className="flex flex-wrap items-end gap-3" onSubmit={(event) =>
+    return <div className="space-y-6"><PageHeader title={t("account.users.title")} description={t("account.users.description")} actions={admin && <ActionButton variant="primary" onClick={() => setCreate(true)}>{t("account.users.new")}</ActionButton>} />
+        {!admin ? <p role="alert">{t("account.adminRequired")}</p> : <><form className="flex flex-wrap items-end gap-3" onSubmit={(event) =>
         {
             event.preventDefault(); update("search", search.trim());
-        }}><label className="grid gap-1 text-sm">Search users<Input value={search} onChange={(event) => setSearch(event.target.value)} /></label><label className="grid gap-1 text-sm">Search field<select className="min-h-11 rounded-md border bg-background p-2" value={params.get("field") ?? "displayName"} onChange={(event) => update("field", event.target.value)}><option value="displayName">Display name</option><option value="email">Email</option><option value="email,displayName">Email or display name</option></select></label><ActionButton type="submit">Search</ActionButton><ActionButton type="button" onClick={() =>
+        }}><label className="grid gap-1 text-sm">{t("account.users.search")}<Input value={search} onChange={(event) => setSearch(event.target.value)} /></label><label className="grid gap-1 text-sm">{t("account.users.searchField")}<select className="min-h-11 rounded-md border bg-background p-2" value={params.get("field") ?? "displayName"} onChange={(event) => update("field", event.target.value)}><option value="displayName">{t("account.displayName")}</option><option value="email">{t("auth.login.emailLabel")}</option><option value="email,displayName">{t("account.users.searchEmailName")}</option></select></label><ActionButton type="submit">{t("admin.search")}</ActionButton><ActionButton type="button" onClick={() =>
         {
             setSearch(""); setParams({});
-        }}>Reset filters</ActionButton><ActionButton type="button" onClick={() => setRefresh((value) => value + 1)}>Refresh</ActionButton></form>
-            <div className="flex flex-wrap items-end gap-4"><label className="grid gap-1 text-sm">Account status<select className="min-h-11 rounded-md border bg-background p-2" value={params.get("active") ?? ""} onChange={(event) => update("active", event.target.value)}><option value="">All statuses</option><option value="true">Active</option><option value="false">Disabled</option></select></label><label className="grid gap-1 text-sm">Role filter<select className="min-h-11 rounded-md border bg-background p-2" value={params.get("role") ?? ""} onChange={(event) => update("role", event.target.value)}><option value="">All roles</option>{["REQUESTER", "REVIEWER", "ADMINISTRATOR"].map((role) => <option key={role}>{role}</option>)}</select></label><ConfigurationLookup kind="departments" label="Department filter" optional values={params.get("department") ? [params.get("department")!] : []} onChange={(ids) => update("department", ids[0] ?? "")} /></div>
-            <RequestCollection items={current?.result?.items ?? []} pagination={current?.result?.pagination ?? null} loading={!current} error={current?.error ?? ""} onRetry={() => setRefresh((value) => value + 1)} columns={["User", "Roles", "Department", "Status"]} emptyMessage="No users match this search." onPageChange={(page) => update("page", String(page))} sort={{ orderBy: params.get("sort") ?? "displayName asc", fields: { User: "displayName" }, onChange: (value) => update("sort", value) }} paginationOptions={<label className="flex items-center gap-2 text-sm">Rows per page<select className="min-h-11 rounded-md border bg-background p-2" value={params.get("size") ?? "20"} onChange={(event) => update("size", event.target.value)}>{[10, 20, 50, 100].map((size) => <option key={size}>{size}</option>)}</select></label>} renderDesktopRow={(item) => <><td className="p-3"><Link className="underline" to={`/admin/users/${item.id}`}>{item.displayName}</Link><p className="text-sm">{item.email}</p></td><td className="p-3">{item.roles.join(", ")}</td><td className="p-3">{item.department?.name ?? "Unassigned"}</td><td className="p-3">{item.isActive ? "Active" : "Disabled"}</td></>} renderMobileCard={(item) => <div className="space-y-2"><Link className="font-medium underline" to={`/admin/users/${item.id}`}>{item.displayName}</Link><p>{item.email}</p><p>{item.roles.join(", ")} · {item.isActive ? "Active" : "Disabled"}</p><p>{item.department?.name ?? "No trusted department"}</p></div>} />
+        }}>{t("admin.resetFilters")}</ActionButton><ActionButton type="button" onClick={() => setRefresh((value) => value + 1)}>{t("account.refresh")}</ActionButton></form>
+            <div className="flex flex-wrap items-end gap-4"><label className="grid gap-1 text-sm">{t("account.users.status")}<select className="min-h-11 rounded-md border bg-background p-2" value={params.get("active") ?? ""} onChange={(event) => update("active", event.target.value)}><option value="">{t("admin.allStatuses")}</option><option value="true">{t("settings.statusActive")}</option><option value="false">{t("settings.statusDisabled")}</option></select></label><label className="grid gap-1 text-sm">{t("account.users.roleFilter")}<select className="min-h-11 rounded-md border bg-background p-2" value={params.get("role") ?? ""} onChange={(event) => update("role", event.target.value)}><option value="">{t("account.users.allRoles")}</option>{userRoleSchema.options.map((role) => <option key={role} value={role}>{t(`roles.${role}`)}</option>)}</select></label><ConfigurationLookup kind="departments" label={t("admin.departmentFilter")} optional values={params.get("department") ? [params.get("department")!] : []} onChange={(ids) => update("department", ids[0] ?? "")} /></div>
+            <RequestCollection items={current?.result?.items ?? []} pagination={current?.result?.pagination ?? null} loading={!current} error={formatAccountProblem(current?.problem, locale)} loadingMessage={t("account.users.loading")} onRetry={() => setRefresh((value) => value + 1)} columns={[t("account.users.column"), t("settings.roles"), t("admin.department"), t("admin.status")]} emptyMessage={t("account.users.empty")} onPageChange={(page) => update("page", String(page))} sort={{ orderBy: params.get("sort") ?? "displayName asc", fields: { [t("account.users.column")]: "displayName" }, onChange: (value) => update("sort", value) }} paginationOptions={<label className="flex items-center gap-2 text-sm">{t("admin.rowsPerPage")}<select className="min-h-11 rounded-md border bg-background p-2" value={params.get("size") ?? "20"} onChange={(event) => update("size", event.target.value)}>{[10, 20, 50, 100].map((size) => <option key={size}>{size}</option>)}</select></label>} renderDesktopRow={(item) => <><td className="p-3"><Link className="underline" to={`/admin/users/${item.id}`}>{item.displayName}</Link><p className="text-sm">{item.email}</p></td><td className="p-3">{item.roles.map((role) => t(`roles.${role}`)).join(", ")}</td><td className="p-3">{item.department?.name ?? t("account.users.unassigned")}</td><td className="p-3">{item.isActive ? t("settings.statusActive") : t("settings.statusDisabled")}</td></>} renderMobileCard={(item) => <div className="space-y-2"><Link className="font-medium underline" to={`/admin/users/${item.id}`}>{item.displayName}</Link><p>{item.email}</p><p>{item.roles.map((role) => t(`roles.${role}`)).join(", ")} · {item.isActive ? t("settings.statusActive") : t("settings.statusDisabled")}</p><p>{item.department?.name ?? t("account.user.noDepartment")}</p></div>} />
         </>}{admin && create && <CreateUserDialog key={generation} onClose={() => setCreate(false)} onCreated={(id) => void navigate(`/admin/users/${id}`)} />}
     </div>;
 }

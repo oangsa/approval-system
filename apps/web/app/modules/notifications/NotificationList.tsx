@@ -1,5 +1,4 @@
-import { useLanguagePreference } from "~/modules/preferences/languagePreference";
-import { notificationCopy } from "./notificationCopy";
+import { useI18n } from "~/lib/i18n";
 import { Inbox } from "lucide-react";
 import type { Notification } from "@workflow/contracts";
 import { ActionButton } from "~/components/actions/ActionButton";
@@ -31,16 +30,15 @@ export function NotificationList({
     onMarkRead,
 }: INotificationListProps)
 {
-    const locale = useLanguagePreference();
-    const t = (text: string) => notificationCopy(text, locale);
+    const { t } = useI18n();
     if (error && items.length === 0)
     {
         return (
             <div role="alert" className="space-y-3 rounded-lg border bg-card p-6">
-                <p className="text-sm text-destructive">{t(error)}</p>
+                <p className="text-sm text-destructive">{error}</p>
                 {onRetry && (
                     <ActionButton type="button" variant="outline" onClick={onRetry}>
-                        {t("Retry")}
+                        {t("notification.retry")}
                     </ActionButton>
                 )}
             </div>
@@ -52,7 +50,7 @@ export function NotificationList({
         return (
             <div aria-busy="true" className="space-y-3">
                 <p role="status" className="text-sm text-muted-foreground">
-                    {t("Loading notifications…")}
+                    {t("notification.loading")}
                 </p>
                 <div aria-hidden="true" className="space-y-3 motion-safe:animate-pulse">
                     {[1, 2, 3].map((row) => (
@@ -79,17 +77,17 @@ export function NotificationList({
         <div className="space-y-3" aria-busy={refreshing}>
             {error && (
                 <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4">
-                    <p className="text-sm text-destructive">{t(error)}</p>
+                    <p className="text-sm text-destructive">{error}</p>
                     {onRetry && (
                         <ActionButton type="button" variant="outline" size="small" onClick={onRetry}>
-                            {t("Retry")}
+                            {t("notification.retry")}
                         </ActionButton>
                     )}
                 </div>
             )}
             {refreshing && (
                 <p role="status" className="text-sm text-muted-foreground">
-                    {t("Refreshing notifications…")}
+                    {t("notification.refreshing")}
                 </p>
             )}
             <ul className="divide-y overflow-hidden rounded-lg border bg-card">

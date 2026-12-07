@@ -1,3 +1,4 @@
+import { utcDateTimeSchema } from "./utcDateTime";
 import { z } from "zod";
 import { departmentSummarySchema, userSummarySchema } from "./auth";
 import {
@@ -54,20 +55,20 @@ export const revisionQuerySchema = z.strictObject({
     pageNumber: z.coerce.number().int().min(1).max(10000).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });
 export const revisionMetadataSchema = z.strictObject({
-    id: z.uuid(), revisionNumber: z.number().int().positive(), formDefinitionVersionId: z.uuid(), submittedAt: z.iso.datetime(), submittedBy: z.uuid(), cycleId: z.uuid(),
+    id: z.uuid(), revisionNumber: z.number().int().positive(), formDefinitionVersionId: z.uuid(), submittedAt: utcDateTimeSchema, submittedBy: z.uuid(), cycleId: z.uuid(),
 });
 export type RevisionQuery = z.infer<typeof revisionQuerySchema>;
 export type RevisionMetadata = z.infer<typeof revisionMetadataSchema>;
 export const requestRevisionSchema = z.strictObject({
     id: z.uuid(), revisionNumber: z.number().int().positive(), formDefinitionVersionId: z.uuid(), fields: z.record(z.string(), z.unknown()),
-    lineItems: z.array(editableLineItemSchema.extend({ id: z.uuid(), totalAmount: moneySchema })), amount: moneySchema.nullable(), currency: z.string().nullable(), submittedAt: z.iso.datetime().nullable(), submittedBy: z.uuid().nullable(),
+    lineItems: z.array(editableLineItemSchema.extend({ id: z.uuid(), totalAmount: moneySchema })), amount: moneySchema.nullable(), currency: z.string().nullable(), submittedAt: utcDateTimeSchema.nullable(), submittedBy: z.uuid().nullable(),
 });
 export const approverSummarySchema = z.strictObject({ slotId: z.uuid(), stageNumber: z.union([z.literal(1), z.literal(2)]), reviewer: userSummarySchema.pick({ id: true, displayName: true }), status: z.enum(["WAITING", "ACTIONABLE", "APPROVED", "REJECTED", "RETURNED", "CANCELLED"]) });
 export type ApproverSummary = z.infer<typeof approverSummarySchema>;
 export const requestDetailSchema = z.strictObject({
     id: z.uuid(), requestNumber: z.string().nullable(), typeId: z.uuid(), typeCode: z.string(), title: z.string(), priority: prioritySchema, status: requestStatusSchema,
     requester: userSummarySchema, department: departmentSummarySchema.nullable(), revisionNumber: z.number().int().positive().nullable(), currentCycleId: z.uuid().nullable(),
-    createdAt: z.iso.datetime(), updatedAt: z.iso.datetime(), submittedAt: z.iso.datetime().nullable(), version: z.number().int().nonnegative(), justification: z.string(),
+    createdAt: utcDateTimeSchema, updatedAt: utcDateTimeSchema, submittedAt: utcDateTimeSchema.nullable(), version: z.number().int().nonnegative(), justification: z.string(),
     workingRevision: requestRevisionSchema.nullable(), submittedRevision: requestRevisionSchema.nullable(), currentStageNumber: z.union([z.literal(1), z.literal(2)]).nullable(),
     currentApprovers: z.array(approverSummarySchema), availableActions: z.array(z.string()),
 });

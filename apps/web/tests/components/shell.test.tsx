@@ -3,6 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { MemoryRouter } from "react-router";
 import type { UserSummary } from "@workflow/contracts";
+import { LANGUAGE_COOKIE_NAME, parseCookieHeader } from "../../app/modules/preferences/preferences";
+import { PreferencesProvider } from "../../app/modules/preferences/preferencesContext";
 import { AppShell } from "../../app/modules/shell/AppShell";
 import { navigationItems, visibleNavigation } from "../../app/modules/shell/navigation";
 
@@ -65,7 +67,12 @@ test("navigation items are filtered by the current role union", () =>
     expect(visibleNavigation(navigationItems, ["REQUESTER"]).map((item) => item.to)).toEqual(["/dashboard", "/requests", "/notifications", "/reports", "/settings"]);
     expect(visibleNavigation(navigationItems, ["REQUESTER", "REVIEWER"]).map((item) => item.to)).toEqual(["/dashboard", "/requests", "/reviews", "/delegations", "/notifications", "/reports", "/settings"]);
     expect(visibleNavigation(navigationItems, ["REVIEWER"]).map((item) => item.to)).toEqual(["/dashboard", "/reviews", "/delegations", "/notifications", "/reports", "/settings"]);
-    expect(visibleNavigation(navigationItems, ["ADMINISTRATOR"]).map((item) => item.to)).toEqual(["/dashboard", "/notifications", "/reports", "/admin/users", "/admin/departments", "/admin/request-types", "/admin/approval-policies", "/admin/reviewer-assignments", "/admin/budget-policies", "/admin/escalations", "/settings"]);
+    expect(visibleNavigation(navigationItems, ["ADMINISTRATOR"]).map((item) => item.to)).toEqual(["/dashboard", "/notifications", "/reports", "/admin/users", "/admin/departments", "/admin/escalations", "/admin/request-types", "/admin/approval-policies", "/admin/reviewer-assignments", "/admin/budget-policies", "/settings"]);
+    expect(visibleNavigation(navigationItems, ["REQUESTER", "REVIEWER", "ADMINISTRATOR"]).map((item) => item.to)).toEqual([
+        "/dashboard", "/requests", "/reviews", "/delegations", "/notifications", "/reports", "/admin/users",
+        "/admin/departments", "/admin/escalations", "/admin/request-types", "/admin/approval-policies",
+        "/admin/reviewer-assignments", "/admin/budget-policies", "/settings",
+    ]);
     expect(visibleNavigation([], ["ADMINISTRATOR"])).toEqual([]);
 });
 
@@ -87,6 +94,10 @@ test("the shell renders the current account and only routes that ship in this fe
     expect(screen.getByRole("link", { name: /Settings/ })).toHaveAttribute("href", "/settings");
     expect(screen.getByRole("link", { name: "My Requests" })).toHaveAttribute("href", "/requests");
     expect(screen.queryByRole("link", { name: /Approvals/ })).not.toBeInTheDocument();
+    for (const label of ["My Reviews", "Delegations", "Users", "Departments", "Escalations"])
+    {
+        expect(screen.queryByRole("link", { name: label })).not.toBeInTheDocument();
+    }
     expect(screen.queryByRole("link", { name: "New request" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Skip to content" })).toHaveAttribute("href", "#main-content");
     expect(screen.getByRole("button", { name: "Ada Lovelace" })).toBeInTheDocument();
@@ -101,7 +112,7 @@ test("the account menu exposes identity details and signs out", async () =>
     await user.click(screen.getByRole("button", { name: "Ada Lovelace" }));
     const menu = screen.getByRole("region", { name: "Account details" });
     expect(menu).toHaveTextContent("ada@example.com");
-    expect(menu).toHaveTextContent("REQUESTER, REVIEWER");
+    expect(menu).toHaveTextContent("Requester, Reviewer");
 
     await user.click(screen.getByRole("button", { name: /Sign out/ }));
     await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
@@ -141,12 +152,20 @@ test.each<[UserSummary["roles"]]>([
     expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
 });
 
-test("desktop sidebar exposes labeled links without a collapse control", () =>
+test("UI-23: desktop collapse preserves labeled links independently of mobile drawer", async () =>
 {
     currentUser = identity();
     renderShell();
     const nav = screen.getByRole("navigation", { name: "Primary" });
-    expect(screen.queryByRole("button", { name: /collapse navigation|expand navigation/i })).not.toBeInTheDocument();
+    const user = userEvent.setup();
+    const collapse = screen.getByRole("button", { name: "Collapse navigation" });
+    expect(collapse).toHaveAttribute("aria-expanded", "true");
+    await user.click(collapse);
+    const expand = screen.getByRole("button", { name: "Expand navigation" });
+    expect(expand).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await user.click(expand);
+    expect(screen.getByRole("button", { name: "Collapse navigation" })).toHaveAttribute("aria-expanded", "true");
     expect(within(nav).getByRole("link", { name: "Dashboard" })).toHaveAttribute("aria-current", "page");
     expect(within(nav).getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
 });
@@ -264,14 +283,30 @@ test("drawer closes at desktop breakpoint and unmounts safely", async () =>
 
 test("language selector persists the explicit choice", () =>
 {
-    localStorage.clear();
     currentUser = identity();
-    renderShell();
-    const selector = screen.getByRole("combobox", { name: "Language" });
-    fireEvent.change(selector, { target: { value: "th" } });
-    expect(screen.getByRole("combobox", { name: "ภาษา" })).toHaveValue("th");
-    expect(localStorage.getItem("languagePreference")).toBe("th");
-    fireEvent.change(selector, { target: { value: "en" } });
-    expect(localStorage.getItem("languagePreference")).toBe("en");
-    localStorage.clear();
+    render(
+        <PreferencesProvider initialLanguage="en" detectClientLanguage={false}>
+            <MemoryRouter initialEntries={["/dashboard"]}>
+                <AppShell><p>Page content</p></AppShell>
+            </MemoryRouter>
+        </PreferencesProvider>,
+    );
+    try
+    {
+        const thai = within(screen.getByRole("group", { name: "Language" })).getByRole("button", { name: "ไทย" });
+        fireEvent.click(thai);
+        expect(thai).toHaveAttribute("aria-pressed", "true");
+        expect(parseCookieHeader(document.cookie)[LANGUAGE_COOKIE_NAME]).toBe("th");
+        expect(document.documentElement).toHaveAttribute("lang", "th");
+        const english = within(screen.getByRole("group", { name: "ภาษา" })).getByRole("button", { name: "English" });
+        fireEvent.click(english);
+        expect(english).toHaveAttribute("aria-pressed", "true");
+        expect(parseCookieHeader(document.cookie)[LANGUAGE_COOKIE_NAME]).toBe("en");
+        expect(document.documentElement).toHaveAttribute("lang", "en");
+    }
+    finally
+    {
+        document.cookie = `${LANGUAGE_COOKIE_NAME}=; Path=/; Max-Age=0; SameSite=Lax`;
+        document.documentElement.lang = "en";
+    }
 });

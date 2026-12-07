@@ -1,19 +1,16 @@
-import { getEffectiveLocale } from "~/modules/preferences/languagePreference";
 import type { RequestDetail, RequestSummary } from "@workflow/contracts";
 import { isApiFailure } from "~/api/errors";
+import { translate, type Locale } from "~/lib/i18n";
 
-export const requestStatusLabels: Record<RequestDetail["status"], string> = { DRAFT: "Draft", PENDING: "Pending approval", RETURNED: "Returned for revision", APPROVED: "Approved", REJECTED: "Rejected", WITHDRAWN: "Withdrawn" };
-export const requestPriorityLabels: Record<RequestSummary["priority"], string> = { LOW: "Low", MEDIUM: "Medium", HIGH: "High", URGENT: "Urgent" };
 
-export const approverSlotLabels: Record<string, string> = { WAITING: "Waiting", ACTIONABLE: "Action required", APPROVED: "Approved", REJECTED: "Rejected", RETURNED: "Returned", CANCELLED: "Cancelled" };
 
-export function requestStatusLabel(status: RequestDetail["status"]): string
+export function requestStatusLabel(status: RequestDetail["status"], locale: Locale = "en"): string
 {
-    return requestStatusLabels[status];
+    return translate(locale, `status.${status}`);
 }
-export function requestPriorityLabel(priority: RequestSummary["priority"]): string
+export function requestPriorityLabel(priority: RequestSummary["priority"], locale: Locale = "en"): string
 {
-    return requestPriorityLabels[priority];
+    return translate(locale, `priority.${priority}`);
 }
 /** Short codes such as OPS stay intact; separator-delimited codes become readable words. */
 export function requestTypeLabel(code: string): string
@@ -21,13 +18,13 @@ export function requestTypeLabel(code: string): string
     if (!/[_\s-]/.test(code)) return code;
     return code.split(/[_\s-]+/).filter(Boolean).map((token) => token.charAt(0).toUpperCase() + token.slice(1).toLowerCase()).join(" ");
 }
-export function approverSlotLabel(status: string): string
+export function approverSlotLabel(status: string, locale: Locale = "en"): string
 {
-    return approverSlotLabels[status] ?? status;
-}
-export function preferredBrowserLocale(): "en" | "th"
-{
-    return getEffectiveLocale();
+    if (status === "WAITING" || status === "ACTIONABLE" || status === "APPROVED" || status === "REJECTED" || status === "RETURNED" || status === "CANCELLED")
+    {
+        return translate(locale, `status.${status}`);
+    }
+    return status;
 }
 
 export interface IViewError

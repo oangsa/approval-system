@@ -1,3 +1,4 @@
+import { utcDateTimeSchema } from "./utcDateTime";
 import { z } from "zod";
 
 export const decimalSchema = z.string().max(24).regex(/^-?(?:0|[1-9]\d*)(?:\.\d{1,6})?$/);
@@ -147,7 +148,7 @@ export const publishedRequestTypeSchema = z.strictObject({
     supportsLineItems: z.boolean(),
     monetary: z.boolean(),
     fields: z.array(requestFieldSchema).max(50),
-    publishedAt: z.iso.datetime(),
+    publishedAt: utcDateTimeSchema,
 });
 export type PublishedRequestType = z.infer<typeof publishedRequestTypeSchema>;
 
@@ -194,7 +195,7 @@ export const requestTypeDraftDtoSchema = z.strictObject({
     version: z.number().int().nonnegative(),
     publishedVersionId: z.uuid().nullable(),
     publishedVersionNumber: z.number().int().positive().nullable(),
-    updatedAt: z.iso.datetime(),
+    updatedAt: utcDateTimeSchema,
 });
 export type RequestTypeDraftDto = z.infer<typeof requestTypeDraftDtoSchema>;
 
@@ -209,16 +210,16 @@ export const adminRequestTypeSummarySchema = z.strictObject({
     version: z.number().int().nonnegative(),
     publishedVersionId: z.uuid().nullable(),
     publishedVersionNumber: z.number().int().positive().nullable(),
-    publishedAt: z.iso.datetime().nullable(),
+    publishedAt: utcDateTimeSchema.nullable(),
     hasDraft: z.boolean(),
-    updatedAt: z.iso.datetime(),
+    updatedAt: utcDateTimeSchema,
 });
 export type AdminRequestTypeSummary = z.infer<typeof adminRequestTypeSummarySchema>;
 
 export const adminRequestTypeVersionSummarySchema = z.strictObject({
     versionId: z.uuid(),
     versionNumber: z.number().int().positive(),
-    publishedAt: z.iso.datetime(),
+    publishedAt: utcDateTimeSchema,
 });
 export type AdminRequestTypeVersionSummary = z.infer<typeof adminRequestTypeVersionSummarySchema>;
 
@@ -230,8 +231,8 @@ export const adminRequestTypeDetailSchema = z.strictObject({
     publishedVersion: publishedRequestTypeSchema.nullable(),
     draft: requestTypeDraftContentSchema.nullable(),
     versions: z.array(adminRequestTypeVersionSummarySchema),
-    createdAt: z.iso.datetime(),
-    updatedAt: z.iso.datetime(),
+    createdAt: utcDateTimeSchema,
+    updatedAt: utcDateTimeSchema,
 });
 export type AdminRequestTypeDetail = z.infer<typeof adminRequestTypeDetailSchema>;
 

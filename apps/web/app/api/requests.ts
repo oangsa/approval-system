@@ -22,8 +22,9 @@ import {
     type RequestTypeSearch,
     type WithdrawRequest,
 } from "@workflow/contracts";
-import { ApiFailure, parseErrorEnvelope, parseErrorEnvelopeFromValues } from "./errors";
-import { abortFailure, apiBaseUrl, http, httpFor, httpPageFor, refreshAccessToken } from "./http";
+import { parseContentDispositionFileName as extractContentDispositionFileName } from "~/lib/download";
+import { ApiFailure, parseErrorEnvelopeFromValues } from "./errors";
+import { abortFailure, apiBaseUrl, http, httpBinaryDownload, httpFor, httpPageFor, refreshAccessToken } from "./http";
 import { currentGeneration, endSession, readAccessToken } from "./tokenStore";
 
 export type UploadPhase = "Uploading" | "Finalizing";
@@ -55,57 +56,9 @@ function parseJsonSafely(text: string): unknown
     }
 }
 
-function sanitizeDownloadFileName(name: string): string
-{
-    const baseName = name.replace(/^.*[/\\]/, "");
-    let clean = "";
-    for (const ch of baseName)
-    {
-        const code = ch.charCodeAt(0);
-        if (code >= 0x20 && code !== 0x7f)
-        {
-            clean += ch;
-        }
-    }
-    return clean.trim();
-}
-
 export function parseContentDispositionFileName(header: string | null, fallbackFileName: string): string
 {
-    if (header)
-    {
-        const extMatch = /filename\*\s*=\s*(?:"([^"]+)"|([^;\s]+))/i.exec(header);
-        const extRaw = extMatch?.[1] ?? extMatch?.[2];
-        if (extRaw)
-        {
-            const parts = /^[^']*'[^']*'(.*)$/.exec(extRaw);
-            const encoded = parts ? parts[1]! : extRaw;
-            try
-            {
-                const decoded = sanitizeDownloadFileName(decodeURIComponent(encoded));
-                if (decoded)
-                {
-                    return decoded;
-                }
-            }
-            catch
-            {
-                // Fall back to quoted filename or fallbackFileName if percent-encoding is malformed.
-            }
-        }
-
-        const basicMatch = /filename\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;\s]+))/i.exec(header);
-        const basicRaw = basicMatch?.[1] ?? basicMatch?.[2];
-        if (basicRaw)
-        {
-            const unescaped = sanitizeDownloadFileName(basicRaw.replace(/\\(.)/g, "$1"));
-            if (unescaped)
-            {
-                return unescaped;
-            }
-        }
-    }
-    return sanitizeDownloadFileName(fallbackFileName) || "attachment";
+    return extractContentDispositionFileName(header, fallbackFileName, "attachment");
 }
 
 export function listComments(id: string, query?: Partial<CommentQuery>, signal?: AbortSignal, generation?: number)
@@ -341,103 +294,13 @@ export async function deleteAttachment(requestId: string, attachmentId: string, 
 
 export async function downloadAttachment(attachmentId: string, fallbackFileName: string, signal?: AbortSignal, generation?: number): Promise<void>
 {
-    const targetGeneration = generation ?? currentGeneration();
-    if (signal?.aborted || targetGeneration !== currentGeneration())
-    {
-        throw abortFailure();
-    }
-
-    const fetchDownload = async (allowRefresh: boolean): Promise<Response> =>
-    {
-        if (signal?.aborted || targetGeneration !== currentGeneration())
-        {
-            throw abortFailure();
-        }
-        const headers = new Headers();
-        const token = readAccessToken();
-        const hasAuthHeader = token !== null && token.generation === targetGeneration;
-        if (hasAuthHeader)
-        {
-            headers.set("Authorization", `Bearer ${token.token}`);
-        }
-
-        let response: Response;
-        try
-        {
-            response = await fetch(`${apiBaseUrl()}/v1/attachments/${attachmentId}/download`, {
-                method: "GET",
-                headers,
-                credentials: "include",
-                signal,
-            });
-        }
-        catch (cause)
-        {
-            if (signal?.aborted || targetGeneration !== currentGeneration())
-            {
-                throw abortFailure();
-            }
-            throw new ApiFailure({ kind: "network", message: "Network request failed", cause });
-        }
-
-        if (signal?.aborted || targetGeneration !== currentGeneration())
-        {
-            throw abortFailure();
-        }
-
-        if (response.ok)
-        {
-            return response;
-        }
-
-        const text = await response.text().catch(() => "");
-        const body = parseJsonSafely(text);
-        if (response.status === 401 && allowRefresh && hasAuthHeader)
-        {
-            if (await refreshAccessToken(targetGeneration))
-            {
-                return fetchDownload(false);
-            }
-        }
-        else if (response.status === 401 && !allowRefresh && hasAuthHeader)
-        {
-            endSession(targetGeneration);
-        }
-
-        const envelope = parseErrorEnvelope(response, body);
-        throw new ApiFailure({
-            kind: "http",
-            status: response.status,
-            code: envelope.code,
-            message: envelope.message,
-            requestId: envelope.requestId,
-            details: envelope.details,
-        });
-    };
-
-    const response = await fetchDownload(true);
-    const fileName = parseContentDispositionFileName(response.headers.get("Content-Disposition"), fallbackFileName);
-    const blob = await response.blob();
-    if (signal?.aborted || targetGeneration !== currentGeneration())
-    {
-        throw abortFailure();
-    }
-
-    const objectUrl = URL.createObjectURL(blob);
-    try
-    {
-        const anchor = document.createElement("a");
-        anchor.href = objectUrl;
-        anchor.download = fileName;
-        anchor.style.display = "none";
-        document.body.appendChild(anchor);
-        anchor.click();
-        anchor.remove();
-    }
-    finally
-    {
-        URL.revokeObjectURL(objectUrl);
-    }
+    await httpBinaryDownload(`/v1/attachments/${attachmentId}/download`, {
+        method: "GET",
+        signal,
+        generation,
+        fallbackFileName,
+        defaultFileName: "attachment",
+    });
 }
 
 export const requestApi = {

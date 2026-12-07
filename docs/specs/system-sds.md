@@ -578,3 +578,7 @@ Approval evidence: [record](../labs/lab-07/approval-record.md). Original section
 ### Issue #7 implementation design reference
 
 The bounded [return/revision/resubmission SDS](../features/return-revision-resubmission/sds.md) and related feature contracts define the planned implementation under the frozen specifications. Implementation and verification are NOT RUN.
+
+## Issue #17 implemented presentation and export architecture — 2026-12-03
+
+[Issue #17 SDS](../features/pdf-report-design-localization/sds.md) documents the aggregate-only `IReportPdfRenderer` port, PDFKit infrastructure adapter, and export orchestration through the existing authorized reporting search. Shared authenticated binary transport serves both PDF and attachment downloads. A single SSR-initialized preference context backs typed English/Thai catalogs, semantic light/dark status tokens, shared display formatters, and shell controls; no preference persistence or reporting schema was added. [Verification](../features/pdf-report-design-localization/verification.md) distinguishes observed working-tree checks from outstanding independent review, cross-issue integration, and release approval.

@@ -1391,6 +1391,1675 @@ reflection/output: Organized the verified PR #97 B06, B07, and N01-N03 remediati
 @kittipichcha
 prompt: Could you fix according to this PR #97 — Merge Readiness Review (Reviewed commit: 7815e90; B01 persisted delegation deferral, B08 ambiguous upload classification, D02 conservative reconciliation identity, N01-N03 PR/filename/issue sync, ATT-UI-LC-10..14). You are an orchestrator agent so please spawn implement agent and review it at the end
 reflection/output: Orchestrated PR #97 B08, D02, and N02 remediation on `feature/13-sprint-3-full-stack-comments-private-attachments` by delegating implementation to an `implement` subagent (`flash`) and running an independent read-only `review-pr` subagent (`pro`) pass (verdict: PASS, 0 blocking findings). Updated `apps/web/app/api/requests.ts` (`uploadAttachment` classifies malformed `2xx` and `5xx`/`408` responses as `ambiguousCommit: true` while keeping definite `4xx` rejections retryable), `apps/web/app/modules/requests/WorkingAttachmentsUploader.tsx` (conservative `UNKNOWN` reconciliation that always refreshes the authoritative server list, never auto-confirms solely by filename+size, retains `Verify status`/`Dismiss` without `Retry`, and normalizes filenames matching backend `SanitizeAttachmentFileName`), `apps/web/tests/components/requestWizardAttachments.test.tsx` (updated `ATT-UI-06`, `ATT-UI-15`, `ATT-UI-LC-03`/`04` and added `ATT-UI-LC-10..14`), and synchronized `docs/features/comments-private-attachments/{sds.md,acceptance-criteria.md,sts.md,verification.md}` and `docs/specs/{test.md,traceability.md}` while keeping `B01`/`D01`/`DEL-PG-01` explicitly deferred to Issue #14 pending reviewer approval. Verified locally: `npm run typecheck` (pass), `npm run lint` (pass), `npm run build` (pass), `npm run test:contracts` (64/64), `npm run test:api` (279/279), targeted web suites `requestWizardAttachments.test.tsx` + `discussionFiles.test.tsx` (49/49), and full `npm run test:web -- --maxWorkers=2 --testTimeout=15000` (328/328; default 5000ms timed out in unrelated `adminRequestTypes.test.tsx`). No git commit, push, PR/issue edit, or merge was performed.
+
+## Issue #17 assistance
+
+@kittipichcha
+prompt: Could you continue from this Ran check git status and commits\
+Analyzed ReportPdfRenderer.ts:L1-303\
+Analyzed reportPdfRenderer.test.ts:L1-194\
+Analyzed I18N_INVENTORY.md:L1-80\
+Analyzed package.json:L1-38\
+Analyzed index.ts:L1-81\
+Analyzed createApplication.ts:L1-157\
+Analyzed reporting.test.ts:L1-52\
+Analyzed root.tsx:L1-75\
+Analyzed preferencesContext.tsx:L1-152\
+Analyzed adminRequestTypes.test.tsx:L1-180\
+Ran check font assets and Dockerfiles\
+Analyzed Dockerfile:L1-20\
+Analyzed cors.ts:L1-58\
+Analyzed Dockerfile:L1-24\
+Ran check Docker daemon status · Exited with code 1\
+Analyzed package.json:L1-59\
+Analyzing reporting.test.ts\
+Ran list existing test files\
+Analyzed preferences.ts:L1-197\
+Analyzed index.ts:L1-65\
+Analyzed errors.ts:L1-159\
+Analyzed formatters.ts:L1-56\
+Analyzed data-contract.md:L1-66\
+Analyzed ui-contract.md:L1-74\
+Analyzed ui-specs.md:L80-160\
+Analyzed app.css:L1-127\
+Used tool: invoke_subagent\
+Used tool: invoke_subagent\
+Used tool: invoke_subagent\
+\
+I have inspected the existing branch state (\`7f8633a\` on \`feature/17-sprint-3-full-stack-pdf-reports-responsive-ui-dark-mode-i18n\`), diagnosed the earlier test failures, and launched \*\*Wave 1\*\* with three parallel subagents across strictly isolated file boundaries:\
+\
+1\. \*\*[T2 Backend PDF Engineer]\(conversation://b200a43b-9c58-4419-ac0a-3acc24a47676)\*\* (\`apps/api\`, \`packages/contracts/tests/reporting.test.ts\`): Fixing the PDFKit footer margin pagination overflow and Noto Sans Thai \`SARA AM\` glyph normalization in the PDF text extractor, adding \`CT-01\`, \`EP-075\`, \`API-07\`, \`API-10\`, and creating \`apps/api/tests/postgres/reportingPdf.test.ts\` (\`FT-050\`, \`SEC-10\`).\
+2\. \*\*[T3 Frontend PDF Engineer]\(conversation://c2c25eba-51ea-4fa8-8014-1a0bb27bad98)\*\* (\`apps/web/app/api/\*\`, \`lib/download.ts\`, \`ReportsPage.tsx\`): Building shared authenticated binary response transport, refactoring attachment downloads onto it, adding \`Download current page as PDF\` with filter/session-generation safety, and writing \`BIN-01..09\` and \`UI-19\` tests.\
+3\. \*\*[T4/T5 Preferences and i18n Engineer]\(conversation://087ae38d-5d0e-465f-9e1f-8dc26dfeb6cb)\*\* (\`apps/web/app/modules/preferences/\*\`, \`lib/i18n/\*\`, \`app.css\`, \`root.tsx\`, public/shell views): Hardening Gregorian Bangkok/calendar date formatting, SSR-safe theme/language cookies, public-route preference controls, and \`PREF-01\`, \`FT-051\`, \`FT-052\`, \`UI-04\`, and \`I18N-01..05\` tests.\
+\
+\*(Note: Docker Desktop is currently stopped on this host, so unit/API/contract/component/build checks will be executed live while PostgreSQL/Docker-dependent suites will be typechecked and accurately recorded as \`Not Run\` unless Docker is started.)\*\
+\
+Waiting for the Wave 1 subagents to finish.\
+\
+Ran stage T2 backend PDF files\
+Ran commit C02 backend PDF export\
+Found 5 subagents\
+Ran push C02 commit to remote
+reflection/output: Recovered HEAD 6ba0c1e and preserved the unfinished frontend changes. Verified the binary PDF/attachment transport, integrated preferences and localization, and continued the remaining Issue #17 implementation. Actual check results and unresolved gates are recorded in docs/features/pdf-report-design-localization/verification.md; no new commit or push was performed.
+
+
+## Issue #17 assistance
+
+@kittipichcha
+prompt: This one is the original plan&#x20;
+
+Yes. The entire implementation plan for Issue #15 is based on the `sprint-3-staging`**&#x20;branch**, not `main` or `dev`.
+
+|   |
+| - |
+
+Property
+
+|   |
+| - |
+
+Reference
+
+|   |
+| - |
+
+Base branch
+
+|   |
+| - |
+
+[`sprint-3-staging`](https://github.com/oangsa/approval-system/tree/sprint-3-staging?utm_source=chatgpt.com)
+
+|   |
+| - |
+
+Reviewed commit
+
+|   |
+| - |
+
+[`44d7c39`](https://github.com/oangsa/approval-system/commit/44d7c39f30554ad9f6dd0fac9e9d98e1df229ff4?utm_source=chatgpt.com)
+
+|   |
+| - |
+
+Latest merged PR at review
+
+|   |
+| - |
+
+\#97 — Comments & Private Attachments
+
+|   |
+| - |
+
+Development branch
+
+|   |
+| - |
+
+`feature/15-notifications-sla-escalation`
+
+|   |
+| - |
+
+PR target
+
+|   |
+| - |
+
+`sprint-3-staging`
+
+I also separately inspected **PR #98 (Issue #14)** at commit `52f6c5f` to anticipate conflicts involving shared components, database migrations, reassignment, delegation and admin escalation search.
+
+
+
+However, I did **not** treat PR #98 as already merged.
+
+
+
+The plan therefore distinguishes between:
+
+- **Existing implementation:** Code already present in `sprint-3-staging`.
+- **Incoming implementation:** Code currently in PR #98 that Issue #15 should reuse after integration.
+- **New implementation:** Code that Issue #15 is responsible for delivering.
+
+Before implementation begins, the coding agent should fetch the latest `sprint-3-staging` HEAD and reconcile any changes since the reviewed commit, particularly if PR #98 has subsequently merged.
+
+
+
+I approve all recommendation & you are orchestrator agent, don't need to review yet I will hand it to my another agent 
+reflection/output: Identified the Issue #15 versus Issue #17 scope mismatch and paused new implementation until clarified. Honored the orchestration instruction and did not run an independent review. The user confirmed continuing Issue #17, so no Issue #15 features were implemented.
+
+
+## Issue #17 assistance
+
+@kittipichcha
+prompt: Continue Issue #17; use the orchestration and no-review instructions
+reflection/output: Continued Issue #17 with bounded implementation agents and retained independent review as the user's separate handoff. Implemented and verified existing delivered screens only; Issues #14–#16 business capabilities remain outside scope.
+
+
+## Issue #17 assistance
+
+@kittipichcha
+prompt: This is the plan
+reflection/output: Read the supplied Issue #17 implementation plan in the attached ข้อความที่วาง.txt and reconciled it with frozen repository contracts. Continued current-page PDF export, PDFKit with Thai fonts, SSR-readable preference cookies, typed dictionaries, delivered-screen localization, semantic statuses, desktop collapse, responsive and keyboard verification. No independent reviewer approval, merge or deployment was claimed.
+
+
+## Issue #17 assistance
+
+@kittipichcha
+prompt: continue
+reflection/output: Resumed verification after implementation agents reached a service usage limit. Collected 349 passing API/contract tests and 256 passing real-PostgreSQL tests, restored accidentally replaced decision-dialog tests, completed remaining upload/localization work, and continued full regression and packaging checks. Final observed results and limitations are recorded in the feature verification ledger.
+
+
+## Issue #17 assistance
+
+@kittipichcha
+prompt: Could you read the current progress of issue17 and then continue with this plan then commit feature by feature and push what you have done, if there's any remaining work that you can't achieve please inform me and push the rest 
+reflection/output: Read the current issue, feature contracts, supplied plan and existing working tree. Coordinated bounded planning and implementation agents, preserved prior work, repaired the system-theme startup flash and localized browser assertions, and continued actual regression verification. The user authorized feature-scoped commits and pushing the existing feature branch. Actual test outcomes and remaining teammate-review and integration gates are recorded in docs/features/pdf-report-design-localization/verification.md.
+
+
+## Issue #17 assistance
+
+@kittipichcha
+prompt: # **Implementation plan — Issue #17**
+
+[GitHub Issue #17 — PDF Reports, Responsive UI, Dark Mode & i18n](https://github.com/oangsa/approval-system/issues/17?utm_source=chatgpt.com)
+
+Planning status
+
+Needs final confirmation
+
+Sprint
+
+**Sprint 3**
+
+Estimated effort
+
+**6 story points**
+
+Primary owner
+
+@kittipichcha
+
+Independent reviewer
+
+@oangsa
+
+Features
+
+4
+
+Implementation started
+
+No
+
+Implementation branch
+
+`feature/17-pdf-report-design-localization`
+
+Target branch
+
+`sprint-3-staging`
+
+## **1. Executive Summary**
+
+Issue #17 is not simply a PDF export or frontend styling issue. It is the final cross-cutting user-experience integration slice covering four features.
+
+| Feature | Description              | Implementation impact                               |
+| ------- | ------------------------ | --------------------------------------------------- |
+| O21     | PDF Report Export        | Backend, API, frontend, security                    |
+| O24     | Dark Mode                | Shared frontend foundation and SSR                  |
+| O25     | Thai / English UI        | Localization, error handling, configurable metadata |
+| R17     | Responsive & Polished UX | Shared components and all delivered screens         |
+
+The existing repository already contains several foundations that should be reused:
+
+- Authorized reporting service and PostgreSQL aggregation queries.
+- Report search contracts and reusable URL-based filter state.
+- Binary attachment download implementation.
+- Light and dark Tailwind CSS variables.
+- Desktop sidebar, sticky header and mobile navigation drawer.
+- Reusable desktop table and mobile card collections.
+- Localized request-type and field schemas with English fallback.
+- Session-generation tracking to prevent stale private data exposure.
+
+**The implementation should extend these foundations, not create a second reporting engine, UI component system, authentication mechanism or localization contract.**
+
+My recommended implementation order is:
+
+1. Version feature SDS, contracts, acceptance criteria and STS.
+2. Implement authorized PDF generation and binary API.
+3. Implement PDF download and error handling.
+4. Implement persistent SSR-compatible theme preferences.
+5. Implement centralized Thai/English localization.
+6. Complete responsive, accessibility and semantic-status hardening.
+7. Integrate remaining Sprint 3 features and execute regression tests.
+8. Perform independent review and prepare release evidence.
+
+## **2. Research Summary**
+
+### **Repository baseline**
+
+| Item                    | Verified state                                                                                  |
+| ----------------------- | ----------------------------------------------------------------------------------------------- |
+| Repository              | `oangsa/approval-system`                                                                        |
+| Planning base           | `sprint-3-staging`                                                                              |
+| Baseline HEAD           | `44d7c39f30554ad9f6dd0fac9e9d98e1df229ff4`                                                      |
+| Issue #17               | Open                                                                                            |
+| Issue comments          | None                                                                                            |
+| Required feature branch | Not present in retrieved branch inventory                                                       |
+| Relationship to `dev`   | Sprint 3 staging is 43 commits ahead; dev has no additional divergent commits in the comparison |
+| Local working tree      | Not available for inspection                                                                    |
+| Runtime verification    | Not performed during planning                                                                   |
+
+[View pinned repository baseline](https://github.com/oangsa/approval-system/tree/44d7c39f30554ad9f6dd0fac9e9d98e1df229ff4?utm_source=chatgpt.com)
+
+### **Documents consulted**
+
+| Document                                                                                                                                                                      | Purpose                                                            |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| [AGENTS.md](https://github.com/oangsa/approval-system/blob/44d7c39f30554ad9f6dd0fac9e9d98e1df229ff4/AGENTS.md?utm_source=chatgpt.com)                                         | Architecture, coding standards, Git workflow                       |
+| [specifications.md](https://github.com/oangsa/approval-system/blob/44d7c39f30554ad9f6dd0fac9e9d98e1df229ff4/docs/specs/specifications.md?utm_source=chatgpt.com)              | Frozen functional and business requirements                        |
+| [api-specs.md](https://github.com/oangsa/approval-system/blob/44d7c39f30554ad9f6dd0fac9e9d98e1df229ff4/docs/specs/api-specs.md?utm_source=chatgpt.com)                        | PDF, authorization, response and error contracts                   |
+| [ui-specs.md](https://github.com/oangsa/approval-system/blob/44d7c39f30554ad9f6dd0fac9e9d98e1df229ff4/docs/specs/ui-specs.md?utm_source=chatgpt.com)                          | Frozen responsive, theme and localization behavior                 |
+| [styling-contract.md](https://github.com/oangsa/approval-system/blob/44d7c39f30554ad9f6dd0fac9e9d98e1df229ff4/docs/specs/generics/styling-contract.md?utm_source=chatgpt.com) | Tailwind, typography, motion and reusable components               |
+| [test.md](https://github.com/oangsa/approval-system/blob/44d7c39f30554ad9f6dd0fac9e9d98e1df229ff4/docs/specs/test.md?utm_source=chatgpt.com)                                  | Master verification requirements                                   |
+| `srs.md`, `system-sds.md`                                                                                                                                                     | Requirement and architecture mapping                               |
+| `traceability.md`                                                                                                                                                             | Feature-to-requirement-to-test mapping                             |
+| `sprint-3.md`                                                                                                                                                                 | Sprint scope and release obligations                               |
+| Issue #11 feature contracts                                                                                                                                                   | Existing reporting query and authorization behavior                |
+| Issue #11 and #12 verification records                                                                                                                                        | Historical regression evidence and known test-environment problems |
+
+Relevant sections of these documents were retrieved from the pinned branch. I also inspected the reporting backend, transport layer, frontend reporting page, shell, localization helpers, metadata schemas, CSS tokens and repository file inventory.
+
+The supplied `planning-agent`, `review-pr` and `plan-2-fix` instructions govern this plan.&#x20;
+
+planning-agent.md
+
+skill.md
+
+SKILL.md
+
+
+
+## **3. Issue and Dependency Gate**
+
+### **Explicit dependencies**
+
+| Dependency                                                                                                                | GitHub state | Repository evidence                                                                                        | Planning impact     |
+| ------------------------------------------------------------------------------------------------------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------- | ------------------- |
+| [#11 — Reporting, Dashboards & Timeline](https://github.com/oangsa/approval-system/issues/11?utm_source=chatgpt.com)      | Closed       | Reporting service, schemas, repository, UI and tests exist on target branch; feature branch is an ancestor | Available for reuse |
+| [#12 — Search, Filters, Sorting & Pagination](https://github.com/oangsa/approval-system/issues/12?utm_source=chatgpt.com) | Closed       | Search implementation and reusable mobile collection components exist; feature branch is an ancestor       | Available for reuse |
+| [#1 — Authentication & Role Access](https://github.com/oangsa/approval-system/issues/1?utm_source=chatgpt.com)            | Closed       | Shared authentication, refresh and identity-generation mechanisms exist                                    | Preserve and reuse  |
+
+Historical verification records contain successful test runs for #11 and #12. However, those results do not establish that the current staging HEAD passes every check. Run a fresh baseline verification.
+
+### **Additional integration dependencies**
+
+These are not new formal dependencies for starting #17, but they affect its final acceptance.
+
+| Issue                                                                                                                        | Current state           | Integration required                                                        |
+| ---------------------------------------------------------------------------------------------------------------------------- | ----------------------- | --------------------------------------------------------------------------- |
+| #13 — Comments and Private Attachments                                                                                       | Code present in staging | Localized attachment errors and discussion UI; binary download regression   |
+| [#14 — Reassignment, Delegation & Bulk Approval](https://github.com/oangsa/approval-system/issues/14?utm_source=chatgpt.com) | Open                    | Delegated report visibility, dialogs, queue actions and localization        |
+| [#15 — Notifications, SLA & Escalation](https://github.com/oangsa/approval-system/issues/15?utm_source=chatgpt.com)          | Open                    | Notification text, bell, deadline presentation and escalation UI            |
+| [#16 — User Management, Registration & Recovery](https://github.com/oangsa/approval-system/issues/16?utm_source=chatgpt.com) | Open                    | Public SSR pages, administrator forms, recovery and validation localization |
+
+**Important:** You can implement the independent #17 foundations now. Do not mark its full-product integration criteria passed until the relevant remaining Sprint 3 screens and workflows are available and verified.
+
+## **4. Ground-Truth Requirements**
+
+### **Functional requirements**
+
+| Requirement | Feature | Required behavior                                                                            |
+| ----------- | ------- | -------------------------------------------------------------------------------------------- |
+| FR-040      | R17     | Responsive, keyboard-accessible UI with complete loading, empty, validation and error states |
+| FR-050      | O21     | PDF export uses the same filters and authorized visibility as reports                        |
+| FR-051      | O24     | Consistent light and dark theme support                                                      |
+| FR-052      | O25     | Thai/English navigation, feedback, labels and configured-field fallback                      |
+
+Source: `docs/specs/specifications.md`, lines 143 and 153–155.
+
+### **Business rules**
+
+| Rule   | Implementation constraint                                                                |
+| ------ | ---------------------------------------------------------------------------------------- |
+| BR-054 | Administrator privileges must not expose confidential request payloads                   |
+| BR-068 | Reports, PDFs, filters and aggregates must enforce backend data scope                    |
+| BR-070 | Configured labels must have localized values and English fallback                        |
+| BR-071 | Status meaning and critical interactions must remain accessible without relying on color |
+| BR-072 | Errors must not expose secrets, SQL, stack traces or foreign-resource existence          |
+| BR-073 | Define meaningful busy, empty, validation, forbidden, conflict and recoverable errors    |
+
+Source: `specifications.md`, lines 227 and 247–252.
+
+### **Non-functional requirements**
+
+| Requirement | Application to #17                                     |
+| ----------- | ------------------------------------------------------ |
+| NFR-005     | Validate report inputs and preserve safe errors        |
+| NFR-007     | Reuse existing modules and shared contracts            |
+| NFR-008     | Accessibility and keyboard usability                   |
+| NFR-009     | Localization                                           |
+| NFR-010     | Traceable implementation and actual execution evidence |
+
+## **5. Locked Decisions**
+
+These are established by the issue and frozen repository specifications.
+
+| Decision                               | Authority         | Agent may change? |
+| -------------------------------------- | ----------------- | ----------------- |
+| Node.js 24 and npm Workspaces          | D-01, AGENTS.md   | No                |
+| Elysia through `@elysia/node`          | D-01              | No                |
+| PostgreSQL and Drizzle                 | D-01              | No                |
+| React Router 7 with public SSR         | AGENTS.md         | No                |
+| Tailwind and shadcn/ui                 | UI specification  | No                |
+| Lucide icon library                    | UI §2.5           | No                |
+| Shared Zod contracts                   | AGENTS.md         | No                |
+| System/Light/Dark theme                | UI-01             | No                |
+| Persistent Thai/English selection      | UI-09             | No                |
+| English fallback for configured labels | BR-070            | No                |
+| Bangkok timezone for instants          | UI §2.4           | No                |
+| Mobile cards below 768px               | UI-07             | No                |
+| PDF shares report authorization        | API §6.8          | No                |
+| Direct PDF binary response             | API specification | No                |
+| Tailwind motion by default             | UI-11             | No                |
+| Independent teammate review            | Issue #17         | No                |
+
+Do not change the API enum keys, approval state machine, authentication model, or existing user permissions.
+
+## **6. Requirement Matrix**
+
+I normalized the issue's 12 acceptance criteria into `I17-AC01` through `I17-AC12`. These are proposed child IDs for the feature specification; they do not replace the existing canonical AC IDs.
+
+| Issue AC | Canonical AC | Required behavior                             | Current state           | Task  | Primary tests              |
+| -------- | ------------ | --------------------------------------------- | ----------------------- | ----- | -------------------------- |
+| I17-AC01 | AC-050       | Authorized PDF binary endpoint                | Missing                 | T2    | EP-075, API-07, API-10     |
+| I17-AC02 | AC-050       | PDF/report filter and permission parity       | Query foundation exists | T2    | FT-050, SEC-10             |
+| I17-AC03 | AC-050       | Download states and filter retention          | Missing                 | T3    | UI-19, E2E-12              |
+| I17-AC04 | AC-051       | Persistent System/Light/Dark                  | CSS tokens only         | T4    | FT-051, UI-03              |
+| I17-AC05 | AC-052       | Initial locale, manual override, translations | Partial                 | T5    | FT-052, UI-04              |
+| I17-AC06 | AC-052       | Metadata fallback, long strings, dates        | Partial                 | T5    | UI-24, OPS-05              |
+| I17-AC07 | AC-040/051   | Semantic status colors and labels             | Partial                 | T6    | UI-02, UI-24               |
+| I17-AC08 | AC-040       | Responsive shell/cards/forms                  | Partial                 | T6    | UI-16, UI-23               |
+| I17-AC09 | AC-040       | Keyboard, focus, dialogs, reduced motion      | Partial                 | T6    | UI-21, OPS-06              |
+| I17-AC10 | AC-040       | Safe errors and account isolation             | Partial                 | T5–T7 | UI-20, SEC-14              |
+| I17-AC11 | All four     | Full integrated regression                    | Not verified            | T7    | E2E-12–15, OPS-05/06       |
+| I17-AC12 | All four     | Reviewed delivery and actual evidence         | Not started             | T8    | CI, build, review evidence |
+
+Every row remains **Planned or Not Run** for Issue #17.
+
+## **7. Scope**
+
+| Classification   | Scope                                                                       |
+| ---------------- | --------------------------------------------------------------------------- |
+| In scope         | PDF generation, authorization, binary response and download UX              |
+| In scope         | Theme and language preference infrastructure                                |
+| In scope         | Localization of delivered screens, errors, statuses and configurable labels |
+| In scope         | Responsive design, accessibility and integrated regression                  |
+| Verify and reuse | Reporting query, search schemas, authentication, collection components      |
+| Verify and reuse | Existing localized metadata and CSS variables                               |
+| Out of scope     | CSV/Excel export and additional chart analytics                             |
+| Out of scope     | New reporting permissions or unrestricted administrator access              |
+| Out of scope     | Account-synchronized preferences or a preference-management API             |
+| Out of scope     | New database tables without a demonstrated requirement                      |
+| Out of scope     | Implementing functionality owned by issues #14–#16                          |
+| Out of scope     | Replacing Tailwind, shadcn/ui or the existing architecture                  |
+
+## **8. Contradictions and Decisions**
+
+I identified the following decisions and integration gaps that must be addressed before implementation is considered fully ready.
+
+### **D17-01 — PDF pagination behavior**
+
+The existing reporting endpoint accepts pagination parameters as part of `reportSearchSchema`. However, the frozen PDF requirements do not explicitly distinguish exporting the currently displayed page from exporting every matching aggregate group.
+
+| Option                         | Current page       | All matching groups            |
+| ------------------------------ | ------------------ | ------------------------------ |
+| Exact on-screen row parity     | Yes                | Across multiple pages          |
+| Reuse existing query unchanged | Yes                | Requires extension             |
+| Predictable export size        | Maximum 100 groups | Potentially much larger        |
+| Additional DB query behavior   | None               | Required                       |
+| Implementation complexity      | Low                | Medium                         |
+| Recommended                    | **Yes**            | No, unless explicitly required |
+
+**Proposed decision:** Export the current filtered and sorted report page, using the exact same normalized query as the displayed report. Label the control **Download current page as PDF** so users are not misled.
+
+If you intend PDF export to include every matching report group, this decision must change before implementation.
+
+### **D17-02 — Theme and language persistence**
+
+Use browser-local, non-sensitive preferences with SSR-compatible cookies rather than database-backed preferences.
+
+This avoids introducing user preference tables and allows the server to render the appropriate initial language without reading browser APIs during SSR.
+
+| Preference | Allowed values            | Default                                    |
+| ---------- | ------------------------- | ------------------------------------------ |
+| Theme      | `system`, `light`, `dark` | `system`                                   |
+| Language   | `en`, `th`                | First supported preference, otherwise `en` |
+
+No tokens, user IDs, permissions or private content may be stored in these preference cookies.
+
+### **D17-03 — PDF generation library**
+
+The current API workspace has no PDF generation dependency.
+
+I recommend using **PDFKit** because it supports Node streams, embedded fonts and multi-page document generation without requiring a browser instance on the backend.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://pdfkit.org\&sz=32)
+
+pdfkit.org+1
+
+
+
+| Library                 | Decision                                                         |
+| ----------------------- | ---------------------------------------------------------------- |
+| PDFKit                  | Recommended backend PDF generator                                |
+| PDF.js                  | Development-only PDF content verification                        |
+| Puppeteer               | Not selected; unnecessary browser infrastructure                 |
+| Frontend PDF generation | Not selected; less suitable for authoritative server-side export |
+| Custom PDF encoder      | Not selected; unnecessary maintenance burden                     |
+
+Use an embedded, redistributable Thai-capable font such as Noto Sans Thai. Verify actual Thai rendering, glyph coverage, licensing and production packaging before accepting the dependency implementation.
+
+### **D17-04 — Localization approach**
+
+Use a typed translation dictionary and React Context.
+
+Do not add an internationalization framework for this issue unless the selected design is demonstrated to be inadequate.
+
+The product has two supported languages and already contains localized metadata helpers. A small centralized translation layer is sufficient.
+
+### **D17-05 — Integration with #14–#16**
+
+The currently delivered application does not yet contain every Sprint 3 route.
+
+Issue #17 owns the shared presentation foundations and final integration hardening. It does not acquire ownership of the underlying business capabilities from other issues.
+
+Final regression must include those routes after their implementation becomes available.
+
+## **9. Assumption Register**
+
+| ID  | Assumption                                                         | Confidence | Action                                        |
+| --- | ------------------------------------------------------------------ | ---------- | --------------------------------------------- |
+| A01 | Sprint 3 staging remains the target branch                         | High       | Revalidate HEAD before branching              |
+| A02 | Existing JSON report query is the authoritative PDF data source    | High       | Reuse `ReportingService.Search()`             |
+| A03 | Current-page export satisfies intended PDF behavior                | Medium     | Confirm D17-01                                |
+| A04 | Theme and language preferences are browser-local                   | High       | Use non-sensitive preference cookies          |
+| A05 | Thai PDF rendering works with selected font/library                | Unverified | Execute font and PDF extraction tests         |
+| A06 | Existing localized metadata schemas are sufficient                 | High       | Verify every consumer before changing schemas |
+| A07 | Remaining Sprint 3 slices will integrate the shared UI foundations | Medium     | Coordinate with their respective owners       |
+
+## **10. Implementation Approach**
+
+### **10.1 PDF export architecture**
+
+The essential design principle is that **JSON reports and PDF reports must use the same authorized application service**.
+
+Shared security and data path
+
+New implementation
+
+The PDF renderer receives authorized aggregate data only. It must not have access to the database, raw request payloads or permission-management logic.
+
+### **10.2 Frontend architecture**
+
+Preferences are independent from authentication. Logging out clears private data but does not need to clear the selected language or theme.
+
+## **11. Feature-by-Feature Plan**
+
+### **T1 — Version the feature contracts**
+
+Create a new feature documentation directory:
+
+`docs/features/pdf-report-design-localization/`
+
+| File to create           | Required contents                                        |
+| ------------------------ | -------------------------------------------------------- |
+| `sds.md`                 | Architecture, responsibilities and selected decisions    |
+| `api-contract.md`        | PDF request, binary response, errors and authorization   |
+| `data-contract.md`       | Existing aggregation and no-new-migration decision       |
+| `ui-contract.md`         | Preferences, translations, status styles, responsiveness |
+| `acceptance-criteria.md` | I17-AC01–12 mapped to canonical ACs                      |
+| `sts.md`                 | Test setup, actions, assertions and expected results     |
+| `dod.md`                 | Implementation, verification and review gates            |
+| `plan.md`                | Approved implementation sequence                         |
+| `verification.md`        | Actual execution results, initially Not Run              |
+
+Complete these documents before modifying production behavior.
+
+### **T2 — O21: Backend PDF export**
+
+**Requirements:** FR-050, BR-054, BR-068, BR-072, AC-050.
+
+#### **API contract**
+
+POST
+
+`/api/v1/reports/requests/pdf`
+
+Authentication: Existing bearer authentication
+
+**Request**
+
+Reuse `reportSearchSchema` without introducing a separate filter definition.
+
+```
+{
+  "dimension": "STATUS",
+  "pageNumber": 1,
+  "pageSize": 20,
+  "search": [
+    {
+      "name": "status",
+      "condition": "EQUAL",
+      "value": "APPROVED"
+    }
+  ],
+  "orderBy": "key asc"
+}
+```
+
+**Successful response**
+
+```
+HTTP/1.1 200 OK
+Content-Type: application/pdf
+Content-Disposition: attachment; filename="request-report.pdf"
+Cache-Control: no-store
+```
+
+Response body: PDF binary stream, not JSON, Base64 or a public storage URL.
+
+Preserve the existing report contract:
+
+| Property                   | Accepted value                                |
+| -------------------------- | --------------------------------------------- |
+| `dimension`                | STATUS, TYPE, DEPARTMENT, OUTCOME             |
+| `pageNumber`               | 1–10000; default 1                            |
+| `pageSize`                 | 1–100; default 20                             |
+| `search`                   | Maximum 20 allowlisted conditions             |
+| `status`                   | EQUAL, NOTEQUAL                               |
+| `typeId`                   | EQUAL with UUID                               |
+| `departmentId`             | EQUAL with UUID, ISNULL, ISNOTNULL            |
+| `createdAt`                | GREATEROREQUAL, LESSER with UTC instant       |
+| `searchTerm`               | Optional label search, maximum 200 characters |
+| `orderBy`                  | key, label or count, ascending or descending  |
+| Unknown request properties | Reject with 422                               |
+
+Do not accept user IDs, role overrides, raw SQL, arbitrary column names, private fields or PDF template HTML.
+
+#### **Backend execution flow**
+
+1. Authenticate the request through the existing guard.
+2. Parse JSON using the established reporting route conventions.
+3. Validate using `reportSearchSchema`.
+4. Invoke `ReportingService.Search(actor, query)`.
+5. Allow that service to revalidate the authoritative current actor and permissions.
+6. Validate the returned aggregate rows.
+7. Pass only the validated aggregates and safe report criteria to the PDF renderer.
+8. Generate the report using PDFKit.
+9. Return the binary stream with the required headers.
+10. Preserve the existing JSON error contract for failures detected before sending the PDF response.
+
+#### **Files and responsibilities**
+
+| File                                                                        | Action | Responsibility                                          |
+| --------------------------------------------------------------------------- | ------ | ------------------------------------------------------- |
+| `packages/contracts/src/reporting.ts`                                       | Verify | Reuse `reportSearchSchema` and aggregate schemas        |
+| `apps/api/src/Domains/Reporting/Ports.ts`                                   | Modify | Define a small PDF renderer interface                   |
+| `apps/api/src/Applications/Reporting/ReportingService.ts`                   | Modify | Add export orchestration that calls existing `Search()` |
+| `apps/api/src/Infrastructures/Reporting/ReportPdfRenderer.ts`               | Create | Render authorized aggregate data                        |
+| `apps/api/src/Presentations/Routes/ReportingRoutes.ts`                      | Modify | Register PDF endpoint and OpenAPI contract              |
+| `apps/api/src/Presentations/createApplication.ts`                           | Modify | Allow approved PDF CORS preflight                       |
+| `apps/api/src/Presentations/cors.ts`                                        | Verify | Existing Content-Disposition exposure                   |
+| `apps/api/src/index.ts`                                                     | Modify | Wire renderer into production reporting service         |
+| `apps/api/src/Infrastructures/Database/Repositories/ReportingRepository.ts` | Verify | Reuse current report SQL; no duplicate PDF query        |
+| `apps/api/package.json`                                                     | Modify | PDF dependency and build configuration                  |
+| `package-lock.json`                                                         | Modify | Reproducible dependency resolution                      |
+| `apps/api/assets/fonts/`                                                    | Create | Embedded font and corresponding license                 |
+
+The renderer interface belongs to the inner layer, while its PDFKit implementation belongs to Infrastructure. Domain code must not import PDFKit.
+
+#### **PDF document content**
+
+WORKFLOW & APPROVAL SYSTEM
+
+# **Request Report**
+
+Illustrative report · Synthetic data
+
+Group by
+
+**Status**
+
+Date range
+
+November 2026
+
+Scope
+
+Authorized aggregate
+
+Page
+
+1 of 1
+
+| **Status**                | **Requests** |
+| ------------------------- | ------------ |
+| Draft                     | 3            |
+| Pending approval          | 8            |
+| Returned for revision     | 2            |
+| Approved                  | 14           |
+| Rejected                  | 1            |
+| **Requests on this page** | **28**       |
+
+Generated at: 30 November 2026, 15:29 (Bangkok)Page 1
+
+Proposed PDF layout. Not an implemented or executed report.
+
+Include report dimension, safe filter description, aggregate labels and counts, generated time and page scope.
+
+Do not include requester email, confidential title, description, comments, attachments, internal identifiers that are unnecessary for the report, or private request payloads.
+
+For zero matching groups, return a valid PDF stating that no groups match the criteria. Do not return a fake successful JSON response or a malformed empty PDF.
+
+Complete bounded PDF generation before committing the HTTP success response, then stream the generated binary. This allows renderer failures to use the normal sanitized error response rather than returning a partial successful document.
+
+#### **Database and migration plan**
+
+**No new database migration is planned for #17.**
+
+PDF is a read-only projection. Theme and language are browser-local preferences.
+
+| Database item              | Action                    |
+| -------------------------- | ------------------------- |
+| `schema.ts`                | Verify only               |
+| Existing reporting indexes | Verify only               |
+| Migrations `0000`–`0017`   | Preserve                  |
+| Migration journal          | Preserve                  |
+| Seed data                  | Reuse synthetic test data |
+| New PDF table              | Not required              |
+| New preference table       | Not required              |
+| Stored PDF files           | Not required              |
+
+Migration verification must still run:
+
+- Clean test database migration.
+- Repeated migration execution without duplicate effects.
+- Upgrade an existing disposable database from its prior schema.
+- Verify pre-existing requests, report aggregates, decisions and attachments remain intact.
+- Confirm PDF generation creates no persistent report or request records.
+
+Do not generate an empty migration merely to satisfy the issue's full-stack description.
+
+### **T3 — O21: Frontend PDF download**
+
+The current HTTP transport reads successful responses as text. Consequently, directly using the existing JSON `httpFor()` method for a PDF would corrupt its binary content.
+
+The current attachment download code already implements related authentication and binary download behavior. Extract and reuse that mechanism.
+
+| File                                           | Action                                                |
+| ---------------------------------------------- | ----------------------------------------------------- |
+| `apps/web/app/api/http.ts`                     | Extend shared transport with binary response handling |
+| `apps/web/app/api/requests.ts`                 | Reuse shared binary download implementation           |
+| `apps/web/app/api/reporting.ts`                | Add authenticated PDF request                         |
+| `apps/web/app/services/reportingService.ts`    | Add `exportReportPdf()`                               |
+| `apps/web/app/modules/reports/ReportsPage.tsx` | Integrate export control and state                    |
+| `apps/web/app/modules/reports/reportQuery.ts`  | Verify only; reuse existing normalized query          |
+| `apps/web/app/lib/download.ts`                 | Create shared safe filename and Blob download utility |
+
+The binary transport must retain:
+
+- Existing bearer token handling.
+- Single-flight refresh after an eligible 401 response.
+- Maximum one authentication retry.
+- `AbortSignal` support.
+- Session-generation validation before reading or downloading bytes.
+- JSON error envelope parsing for unsuccessful responses.
+- Media type validation for PDF responses.
+- Filename sanitization and object URL cleanup.
+
+Do not add a second independent authentication retry system.
+
+#### **Download state machine**
+
+#### **Proposed UI interaction**
+
+# **Reports**
+
+Explore request totals within your access.
+
+&#x20;Refresh
+
+Approved
+
+November 2026
+
+Group by status
+
+| Group    | Requests |
+| -------- | -------- |
+| Approved | 14       |
+
+&#x20;Download current page as PDFInteractive UI concept using synthetic data; no real report is downloaded.
+
+Disable duplicate export clicks while busy. Keep the report table and current filters intact after success or recoverable failure.
+
+If the selected filters or authenticated identity change during generation, cancel or discard the outdated download. Never initiate a download belonging to a previous account.
+
+### **T4 — O24: Dark Mode**
+
+**Requirements:** FR-051, BR-071, AC-051, UI-01.
+
+The existing `app.css` already contains light and dark variables. The missing implementation is persistent preference orchestration and consistent application across components.
+
+#### **Theme behavior**
+
+Theme preference
+
+SystemLightDark
+
+Simulated operating system
+
+LightDark
+
+**My Requests**
+
+REQ-2026-0012
+
+**Equipment purchase request**
+
+&#x20;Pending approval
+
+View details
+
+System mode follows OS changes. Explicit Light or Dark overrides them.
+
+#### **Implementation requirements**
+
+- First visit selects System.
+- System mode follows OS light/dark changes.
+- Manual preference overrides System.
+- Preference persists across reloads and navigation.
+- Server rendering never accesses `window`, `localStorage` or `matchMedia`.
+- Invalid or missing preference values fall back safely.
+- Changing the theme does not remount the protected application, reset forms or trigger private data refetches.
+- Logout preserves the non-sensitive preference.
+- No conspicuous theme flash or hydration warnings.
+
+#### **Selected SSR approach**
+
+Use a root-level `data-theme` attribute initialized from the preference cookie.
+
+Apply explicit light/dark token variants when selected. In System mode, use the CSS `prefers-color-scheme` media query for both semantic tokens and relevant Tailwind dark variants.
+
+This avoids relying on a post-hydration effect to discover the initial theme.
+
+| File                                                      | Action                                               |
+| --------------------------------------------------------- | ---------------------------------------------------- |
+| `apps/web/app/root.tsx`                                   | Modify document layout and preference initialization |
+| `apps/web/app/modules/preferences/preferences.ts`         | Create typed preferences and pure parsing            |
+| `apps/web/app/modules/preferences/preferencesContext.tsx` | Create provider and hook                             |
+| `apps/web/app/components/preferences/ThemeControl.tsx`    | Create reusable selector                             |
+| `apps/web/app/app.css`                                    | Extend existing semantic theme tokens                |
+| `apps/web/app/modules/shell/AppShell.tsx`                 | Integrate accessible theme control                   |
+| `apps/web/app/routes/settings/index.tsx`                  | Integrate theme settings                             |
+
+Do not introduce a second provider that conflicts with the existing SessionProvider.
+
+### **T5 — O25: Thai / English localization**
+
+**Requirements:** FR-052, BR-070, BR-072, AC-052, NFR-009.
+
+The existing implementation includes `preferredBrowserLocale()` and `resolveLocalizedText()`, but most interface text remains hardcoded in English.
+
+For example, `RequestWizard.tsx` directly detects browser language. That would ignore a manually selected application language. Replace individual language detection calls with one shared preference source.
+
+#### **Localization architecture**
+
+#### **Initial language rules**
+
+| Preference order                  | Result  |
+| --------------------------------- | ------- |
+| Saved explicit Thai               | Thai    |
+| Saved explicit English            | English |
+| `["th-TH", "en-US"]`              | Thai    |
+| `["ja-JP", "en-US", "th-TH"]`     | English |
+| `["ja-JP", "th-TH"]`              | Thai    |
+| Unsupported languages only        | English |
+| No supported request/browser hint | English |
+
+For SSR, initialize from the saved preference or ordered `Accept-Language` hints. The first client render must use the same initial value as SSR. If no explicit preference exists, browser preference detection can reconcile missing or unsupported request hints after hydration.
+
+Translate the document's `lang` attribute accordingly. Do not infer language from physical location.
+
+#### **Translation files**
+
+| File to create                                            | Responsibility                                     |
+| --------------------------------------------------------- | -------------------------------------------------- |
+| `apps/web/app/lib/i18n/en.ts`                             | Canonical English messages                         |
+| `apps/web/app/lib/i18n/th.ts`                             | Thai messages using identical keys                 |
+| `apps/web/app/lib/i18n/index.ts`                          | Typed translation and interpolation                |
+| `apps/web/app/lib/i18n/errors.ts`                         | API code-to-message translation                    |
+| `apps/web/app/lib/i18n/formatters.ts`                     | Shared time, calendar date and number presentation |
+| `apps/web/app/components/preferences/LanguageControl.tsx` | Accessible Thai/English switch                     |
+
+Use the English dictionary as the canonical translation-key set. Typecheck the Thai dictionary against it so missing or misspelled keys fail validation.
+
+Example:
+
+```
+export const en = {
+    "navigation.dashboard": "Dashboard",
+    "navigation.requests": "My Requests",
+    "status.PENDING": "Pending approval",
+    "action.approve": "Approve",
+    "action.reject": "Reject",
+    "error.FORBIDDEN": "You do not have access to this content.",
+} as const;
+```
+
+```
+export const th = {
+    "navigation.dashboard": "แดชบอร์ด",
+    "navigation.requests": "คำขอของฉัน",
+    "status.PENDING": "รอการอนุมัติ",
+    "action.approve": "อนุมัติ",
+    "action.reject": "ปฏิเสธ",
+    "error.FORBIDDEN": "คุณไม่มีสิทธิ์เข้าถึงข้อมูลนี้",
+} satisfies Record<keyof typeof en, string>;
+```
+
+Do not use translated labels as API values, React identity keys, route identifiers or state-machine conditions.
+
+#### **Example language behavior**
+
+Englishภาษาไทย
+
+# **My Requests**
+
+Dashboard
+
+Reports
+
+Settings
+
+REQ-2026-0012
+
+Equipment purchase
+
+Pending approval
+
+Department
+
+Finance
+
+Delivery location
+
+Example configured field with an English-only label
+
+API status remains PENDING in both languages.
+
+#### **Configured metadata**
+
+Reuse the existing shared function:
+
+`resolveLocalizedText(value, locale)`
+
+| Metadata               | Thai selected           | English selected |
+| ---------------------- | ----------------------- | ---------------- |
+| Request type name      | Thai, otherwise English | English          |
+| Field label            | Thai, otherwise English | English          |
+| Select option label    | Thai, otherwise English | English          |
+| Configured description | Thai, otherwise English | English          |
+| Stable option value    | Unchanged               | Unchanged        |
+| User-written content   | Unchanged               | Unchanged        |
+
+Do not automatically translate private user content, request titles, comments or department names that are not configured as localized values.
+
+The existing report TYPE group label is a type code under Issue #11's approved contract. Preserve that wire behavior rather than silently substituting a localized name and changing sorting or label-search semantics.
+
+#### **Date and time**
+
+| Input type                 | Required presentation                    |
+| -------------------------- | ---------------------------------------- |
+| UTC timestamp              | Format using `Asia/Bangkok`              |
+| Calendar-only `YYYY-MM-DD` | Preserve the original calendar date      |
+| API date filter            | Retain existing UTC conversion semantics |
+| Created/updated time       | Localized Bangkok instant                |
+| SLA due time               | Localized Bangkok instant                |
+| Decimal monetary string    | Reuse exact decimal-safe formatting      |
+
+Example: `2026-11-30T08:00:00Z` displays as 15:00 Bangkok time.
+
+Do not use a generic JavaScript Date conversion for calendar-only values if it can shift the date. Preserve the Gregorian calendar in date-entry and wire contracts; localized presentation must not change the submitted date.
+
+#### **Error localization**
+
+Map stable error codes to safe user-facing messages.
+
+| HTTP status     | Required UI behavior                               |
+| --------------- | -------------------------------------------------- |
+| 400             | Invalid request feedback                           |
+| 401             | Existing refresh/session-expiry handling           |
+| 403             | Access denied                                      |
+| 404             | Resource unavailable, without existence disclosure |
+| 409             | Explain conflict and provide safe recovery         |
+| 413             | Explain file/request size limitation               |
+| 415             | Explain unsupported file type                      |
+| 422             | Associate validation errors with affected fields   |
+| 429             | Explain rate limitation                            |
+| 500             | Safe generic failure and support/request ID        |
+| 503             | Temporary service unavailable, retry               |
+| Network failure | Recoverable connection feedback                    |
+
+Reuse `presentFailure()` and `presentCollaborationFailure()` as presentation adapters instead of introducing another competing error handling system.
+
+Translate `code` and `details[].code`. Preserve safe English fallback for unknown codes. Never expose arbitrary server exception text, raw SQL or stack traces.
+
+#### **Screen localization inventory**
+
+| Area                      | Existing paths to update                                             |
+| ------------------------- | -------------------------------------------------------------------- |
+| Public landing            | `modules/landing/LandingPage.tsx`, `routes/home.tsx`                 |
+| Authentication            | `modules/auth/LoginForm.tsx`, `routes/auth/login.tsx`                |
+| Shared shell              | `modules/shell/AppShell.tsx`, `navigation.ts`, `ProtectedLayout.tsx` |
+| Dashboard                 | `modules/dashboard/DashboardPage.tsx`                                |
+| Requests                  | `modules/requests/`                                                  |
+| Reviews                   | `modules/reviews/`                                                   |
+| Reports                   | `modules/reports/`                                                   |
+| Admin request types       | `modules/admin/requestTypes/`                                        |
+| Admin policies            | `modules/admin/policies/`                                            |
+| Shared forms              | `components/forms/`                                                  |
+| Shared collections        | `components/collections/`                                            |
+| Settings                  | `routes/settings/index.tsx`                                          |
+| Error boundaries          | `root.tsx`, `routes/unauthorized/index.tsx`                          |
+| Remaining Sprint 3 routes | Integrate after #14–#16 become available                             |
+
+All paths above are relative to `apps/web/app/`.
+
+Include visible strings, placeholders, tooltip text, accessible names, headings, table captions, dialog confirmations, field validation and screen-reader announcements.
+
+The implementation agent must produce a per-file translation inventory before claiming full translation coverage. Do not consider replacing only navigation labels sufficient.
+
+### **T6 — R17: Responsive and accessible UI**
+
+**Requirements:** FR-040, BR-071, BR-073, AC-040, UI-02, UI-07.
+
+#### **Feature T6.1 — Semantic status components**
+
+Create:
+
+`apps/web/app/components/status/RequestStatusBadge.tsx`
+
+Centralize status presentation rather than assigning individual color classes on every page.
+
+Light theme
+
+Draft
+
+Pending approval
+
+Returned
+
+Approved
+
+Rejected
+
+Withdrawn
+
+Dark theme
+
+Draft
+
+Pending approval
+
+Returned
+
+Approved
+
+Rejected
+
+Withdrawn
+
+Proposed semantic appearance. Final token values require actual contrast verification.
+
+Use the canonical state colors:
+
+| State     | Color family | Semantic icon |
+| --------- | ------------ | ------------- |
+| DRAFT     | Neutral      | FileText      |
+| PENDING   | Amber        | Clock         |
+| RETURNED  | Blue         | Undo2         |
+| APPROVED  | Green        | CheckCircle   |
+| REJECTED  | Red          | XCircle       |
+| WITHDRAWN | Dim neutral  | MinusCircle   |
+
+Keep priority and overdue indicators separate from request status. Preserve `PriorityBadge.tsx` rather than assigning request-state meanings to priority levels.
+
+Create a corresponding shared approval-task badge for task states where repeated presentation warrants reuse.
+
+#### **Feature T6.2 — Responsive application shell**
+
+Modify `AppShell.tsx`, reusing the existing mobile dialog and navigation role filtering.
+
+DesktopTabletMobile
+
+1440px: Expanded or collapsed desktop sidebar, table results.
+
+| Breakpoint       | Required layout                                       |
+| ---------------- | ----------------------------------------------------- |
+| Below 768px      | Drawer navigation, compact cards, single-column forms |
+| 768–1023px       | Narrower sidebar, adaptable forms and tables          |
+| 1024px and above | Desktop sidebar, collapsible navigation, table layout |
+
+Implement desktop collapse independently from mobile drawer state.
+
+Ensure the drawer supports Escape, focus trapping, focus restoration, navigation-close behavior and background interaction prevention. If the viewport changes to desktop while the drawer is open, close it and restore a sensible focus target.
+
+#### **Feature T6.3 — Main collections**
+
+Reuse:
+
+`apps/web/app/components/collections/RequestCollection.tsx`
+
+This component already renders desktop rows and mobile cards using the same server result.
+
+Do not create a separate mobile search API, filter state or result list.
+
+Verify parity across:
+
+| Behavior                  | Desktop and mobile   |
+| ------------------------- | -------------------- |
+| Record identity           | Same                 |
+| Status                    | Same                 |
+| Priority/due time         | Same when applicable |
+| Authorized actions        | Same                 |
+| Search/filter state       | Same                 |
+| Sort/page behavior        | Same                 |
+| Record access permissions | Same                 |
+
+Use `min-w-0`, wrapping, break-word utilities, responsive grids and flex wrapping to eliminate page-wide horizontal overflow.
+
+Admin tables may have constrained horizontal scrolling where their data cannot be presented meaningfully as cards.
+
+#### **Feature T6.4 — Forms, tabs and dialogs**
+
+Inspect and harden these existing components.
+
+| Component                        | Required behavior                                                               |
+| -------------------------------- | ------------------------------------------------------------------------------- |
+| `RequestWizard.tsx`              | Keyboard navigation, step announcements, error focus, single-column mobile form |
+| `FieldRenderer.tsx`              | Labels, hints and associated validation messages                                |
+| `ManagedForm.tsx`                | Preserve input on recoverable failures                                          |
+| `LineItemsEditor.tsx`            | Usable mobile rows and exact totals                                             |
+| `RequestDetailTabs.tsx`          | Keyboard-operable four detail tabs                                              |
+| `DecisionDialog.tsx`             | Focus trap, Escape, confirmation and focus return                               |
+| `CollectionDialog.tsx`           | Accessible reusable collection/filter dialog                                    |
+| `ConfigurationLookup.tsx`        | Keyboard-operable selection and result announcement                             |
+| `WorkingAttachmentsUploader.tsx` | Accessible progress, validation and retry                                       |
+| `DiscussionFilesPanel.tsx`       | Accessible download and comment states                                          |
+
+For the four detail tabs, preserve their existing content and authorization behavior. Fix keyboard and focus behavior without changing what records may be retrieved.
+
+#### **Feature T6.5 — Loading and error states**
+
+Each relevant page must distinguish:
+
+| State                     | Presentation                                       |
+| ------------------------- | -------------------------------------------------- |
+| Initial loading           | Skeleton or loading status                         |
+| Background refresh        | Existing authorized content with refresh indicator |
+| Empty dataset             | Explain that no records exist                      |
+| No matches                | Explain that filters returned no results           |
+| Validation error          | Field/page feedback                                |
+| Forbidden                 | Safe access-denied state                           |
+| Not found                 | Safe unavailable state                             |
+| Recoverable network error | Retry with input/filter state preserved            |
+| Session change            | Immediately remove previous account content        |
+
+Do not render a failed request as a successful empty list.
+
+#### **Feature T6.6 — Reduced motion**
+
+Use Tailwind `transition-*`, `motion-safe:*` and `motion-reduce:*` utilities.
+
+No animation may delay submission, approval, response handling or focus restoration. Motion for React is not necessary for the selected approach.
+
+## **12. File-Level Change Sequence**
+
+The following is the consolidated execution order. Paths not explicitly marked Create already exist in the inspected repository, except the remaining Sprint 3 files which must be identified after their owning issues merge.
+
+| Order | Task | Files or directory                                 | Action                                   |
+| ----- | ---- | -------------------------------------------------- | ---------------------------------------- |
+| 1     | T1   | `docs/features/pdf-report-design-localization/`    | Create                                   |
+| 2     | T1   | `docs/specs/test.md`, `traceability.md`            | Verify and reconcile applicable mappings |
+| 3     | T2   | `apps/api/package.json`, root `package-lock.json`  | Modify                                   |
+| 4     | T2   | `Domains/Reporting/Ports.ts`                       | Modify                                   |
+| 5     | T2   | `Infrastructures/Reporting/ReportPdfRenderer.ts`   | Create                                   |
+| 6     | T2   | `apps/api/assets/fonts/`                           | Create                                   |
+| 7     | T2   | `Applications/Reporting/ReportingService.ts`       | Modify                                   |
+| 8     | T2   | `Presentations/Routes/ReportingRoutes.ts`          | Modify                                   |
+| 9     | T2   | `Presentations/createApplication.ts`               | Modify                                   |
+| 10    | T2   | `apps/api/src/index.ts`                            | Modify composition                       |
+| 11    | T2   | API/contract/PostgreSQL reporting tests            | Extend                                   |
+| 12    | T3   | `apps/web/app/api/http.ts`, `requests.ts`          | Modify                                   |
+| 13    | T3   | `apps/web/app/lib/download.ts`                     | Create                                   |
+| 14    | T3   | `api/reporting.ts`, `services/reportingService.ts` | Modify                                   |
+| 15    | T3   | `modules/reports/ReportsPage.tsx`                  | Modify                                   |
+| 16    | T3   | Transport/report component tests                   | Extend                                   |
+| 17    | T4   | `modules/preferences/`                             | Create                                   |
+| 18    | T4   | `root.tsx`, `app.css`                              | Modify                                   |
+| 19    | T4   | `components/preferences/ThemeControl.tsx`          | Create                                   |
+| 20    | T4   | Shell and settings                                 | Modify                                   |
+| 21    | T5   | `lib/i18n/`                                        | Create                                   |
+| 22    | T5   | `components/preferences/LanguageControl.tsx`       | Create                                   |
+| 23    | T5   | `requestPresentation.ts`, `formatDue.ts`           | Modify                                   |
+| 24    | T5   | Delivered screen and shared component modules      | Modify                                   |
+| 25    | T6   | `components/status/RequestStatusBadge.tsx`         | Create                                   |
+| 26    | T6   | Shared shell, collections, forms, tabs, dialogs    | Modify                                   |
+| 27    | T7   | Remaining Sprint 3 consumers                       | Integrate                                |
+| 28    | T7   | Unit, API, PG and browser regression               | Execute                                  |
+| 29    | T8   | Verification, README, `ai_use.md`                  | Update                                   |
+| 30    | T8   | Independent review and feature PR                  | Verify                                   |
+
+Backend architecture paths are relative to `apps/api/src/`; frontend module paths are relative to `apps/web/app/`.
+
+The coding agent must not indiscriminately rewrite every file in a directory. Each changed file must correspond to a translation, theme, accessibility, PDF or integration requirement.
+
+## **13. Security and Real-World Edge Cases**
+
+### **PDF authorization matrix**
+
+| Actor                 | Permitted PDF content                    | Prohibited content                         |
+| --------------------- | ---------------------------------------- | ------------------------------------------ |
+| Anonymous             | None                                     | All report data                            |
+| Requester             | Own authorized aggregates                | Other requesters' private data             |
+| Reviewer              | Currently permitted report scope         | Unauthorized or no-longer-entitled records |
+| Administrator         | Policy-safe organizational aggregates    | Confidential request payloads              |
+| Multi-role user       | Union of independently authorized scopes | Permissions not granted by actual roles    |
+| Revoked/disabled user | None                                     | All protected report data                  |
+
+The JSON report and PDF endpoint must produce the same permission result for an equivalent query.
+
+### **Security enforcement chain**
+
+1. Existing bearer authentication
+2. Current account and session verification
+3. Shared Zod validation
+4. Authoritative reporting scope calculation
+5. Database aggregation within permitted scope
+6. Validated aggregate-only PDF rendering
+7. Private, no-store binary response
+
+### **Edge-case register**
+
+| Case                              | Required protection                        | Verification    |
+| --------------------------------- | ------------------------------------------ | --------------- |
+| Foreign department filter         | Cannot widen requester/reviewer scope      | Real PG         |
+| Hidden field/role injection       | Strict schema rejection                    | Contract/API    |
+| Duplicate approval assignments    | Count each request once                    | Real PG         |
+| Delegation or reassignment        | Use current report entitlement             | #14 integration |
+| Session revoked                   | Reject direct PDF request                  | API/PG          |
+| Logout during download            | Abort or discard prior-session binary      | Transport/E2E   |
+| Account role changed mid-fetch    | Ignore outdated private responses          | E2E             |
+| Repeated PDF click                | Prevent simultaneous duplicate UI requests | Component       |
+| Empty report                      | Valid empty-state PDF                      | PDF parser      |
+| Invalid binary response           | No download and recoverable error          | Transport       |
+| Renderer failure                  | Sanitized error; no false success          | API             |
+| Long report labels                | Wrap safely, no overlapping rows           | PDF visual test |
+| Thai characters                   | Embedded font and readable output          | PDF test        |
+| Invalid saved preference          | Safe defaults                              | Unit            |
+| OS theme changes                  | Affect System mode only                    | Browser         |
+| Missing Thai label                | English fallback                           | Unit/component  |
+| Language change during draft edit | Preserve input and workflow state          | Component/E2E   |
+| Long Thai/English strings         | No clipped actions or body overflow        | Browser         |
+| Mobile drawer during resize       | Close correctly; restore focus             | Browser         |
+| Reduced-motion preference         | Nonessential motion disabled               | Browser         |
+
+Separate concurrent database changes from export inconsistencies. The PDF must reflect the authoritative data snapshot used by its own request. It cannot guarantee an older displayed report remains identical after another user changes the database unless a separate snapshot/version contract is introduced, which is outside this issue.
+
+## **14. Test Plan**
+
+All tests below are planned. No test execution or passing outcome is claimed.
+
+### **Backend and PDF tests**
+
+| Test ID     | Test file                                              | Setup/action                                        | Required assertion                                    |
+| ----------- | ------------------------------------------------------ | --------------------------------------------------- | ----------------------------------------------------- |
+| CT-01       | `packages/contracts/tests/reporting.test.ts`           | Valid and invalid PDF queries                       | Same normalized schema behavior as JSON reports       |
+| EP-075      | `apps/api/tests/integration/reporting.test.ts`         | Authenticated PDF POST                              | 200, valid PDF binary                                 |
+| API-07      | Same                                                   | Trigger auth/renderer failure                       | Safe error envelope, request ID, no-store             |
+| API-10      | Same                                                   | Download PDF                                        | Correct MIME, safe disposition, no JSON wrapper       |
+| FT-050-A    | Create `apps/api/tests/postgres/reportingPdf.test.ts`  | Requester exports authorized rows                   | Exact expected rows/counts                            |
+| FT-050-B    | Same                                                   | Reviewer exports permitted rows                     | Exact reviewer scope                                  |
+| FT-050-C    | Same                                                   | Administrator exports report                        | Aggregate-only output; no private fixture markers     |
+| FT-050-D    | Same                                                   | Apply dimension/date/status/type/department filters | PDF and JSON agree under identical fixture state      |
+| FT-050-E    | Same                                                   | Sort and paginate                                   | Correct ordered groups for exported page              |
+| FT-050-F    | Same                                                   | Empty result                                        | Valid PDF with no fabricated counts                   |
+| SEC-10-A    | Same                                                   | Manipulated foreign filters                         | No foreign-only groups or counts                      |
+| SEC-10-B    | Same                                                   | Revoke identity before PDF request                  | Request denied                                        |
+| FT-050-G    | Same                                                   | Concurrent scope/data change                        | One internally consistent authorized query result     |
+| PDF-UNIT-01 | Create `apps/api/tests/unit/reportPdfRenderer.test.ts` | Generate multi-page report                          | Parseable PDF, complete rows, no clipping             |
+| PDF-UNIT-02 | Same                                                   | Thai and long labels                                | Embedded glyphs and readable text                     |
+| PDF-UNIT-03 | Same                                                   | Renderer failure injection                          | Error propagates safely, no partial successful result |
+
+PDF verification must parse the generated document and inspect its actual content. Checking only the `%PDF` signature is insufficient to prove report accuracy or privacy.
+
+For scope tests, assert against independently known fixture counts, not only equality between JSON and PDF. Otherwise, the same authorization defect in the shared query could make both endpoints agree incorrectly.
+
+### **Frontend binary transport tests**
+
+Extend `apps/web/tests/unit/http.test.ts`.
+
+| ID     | Scenario                               | Assertion                               |
+| ------ | -------------------------------------- | --------------------------------------- |
+| BIN-01 | Successful PDF                         | Binary preserved without JSON parsing   |
+| BIN-02 | First request receives 401             | Existing refresh mechanism retries once |
+| BIN-03 | Refresh fails                          | Session handled safely; no download     |
+| BIN-04 | Response MIME is JSON/HTML despite 200 | Reject invalid PDF response             |
+| BIN-05 | Unsafe filename                        | Sanitized output filename               |
+| BIN-06 | Abort during download                  | No object URL or anchor action          |
+| BIN-07 | Session generation changes             | Prior account binary discarded          |
+| BIN-08 | Completed or failed download           | Object URLs released                    |
+| BIN-09 | Attachment download regression         | Existing attachment behavior preserved  |
+
+Extend `apps/web/tests/components/reports.test.tsx` to verify busy states, duplicate-click prevention, filter retention, retry and cancellation.
+
+### **Theme and localization tests**
+
+| Test ID | Test file                                               | Assertions                                         |
+| ------- | ------------------------------------------------------- | -------------------------------------------------- |
+| PREF-01 | Create `apps/web/tests/unit/preferences.test.ts`        | Strict allowed preference values and safe fallback |
+| FT-051  | Create `apps/web/tests/components/preferences.test.tsx` | Persistent System/Light/Dark and OS updates        |
+| UI-03   | New preference browser spec                             | No hydration errors or incorrect initial theme     |
+| FT-052  | Preferences and i18n tests                              | Language order, manual override, persistence       |
+| UI-04   | Create `apps/web/tests/unit/i18n.test.ts`               | Thai/English keys, fallback and interpolation      |
+| I18N-01 | Same                                                    | Translation-key completeness                       |
+| I18N-02 | Same                                                    | Error code and detail-code mapping                 |
+| I18N-03 | Same                                                    | UTC instant formatted in Bangkok                   |
+| I18N-04 | Same                                                    | Calendar-only date remains unchanged               |
+| I18N-05 | Existing request wizard tests                           | Language change preserves form values              |
+| UI-24   | Existing metadata and component tests                   | Thai fallback and long labels                      |
+| SEC-14  | Browser SSR checks                                      | No private data or credentials serialized          |
+
+### **Responsive and accessibility tests**
+
+| Test ID | Existing/new file                               | Assertions                                    |
+| ------- | ----------------------------------------------- | --------------------------------------------- |
+| FT-040  | Create `e2e/design-localization.spec.ts`        | Core views usable across all required widths  |
+| UI-02   | Create status badge component test              | Correct text, icons and semantic styling      |
+| UI-16   | `requestCollection.test.tsx`                    | Desktop/mobile authorized action parity       |
+| UI-20   | Affected component tests                        | Loading, empty, errors and safe recovery      |
+| UI-21   | Shell/dialog/wizard tests                       | Keyboard, focus trap and restoration          |
+| UI-23   | `e2e/design-localization.spec.ts`               | No page-wide overflow at 390, 820, 1440px     |
+| UI-24   | Same                                            | Long localized labels and theme contrast      |
+| OPS-05  | Cross-screen verification                       | Complete Thai/English and dark/light coverage |
+| OPS-06  | Automated and manual accessibility verification | Accessible names, focus and reduced motion    |
+
+### **Required E2E journeys**
+
+| Test   | File                                                                               | Flow                                                                          |
+| ------ | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| E2E-12 | `e2e/reporting-dashboard-timeline.spec.ts`, `comments-private-attachments.spec.ts` | Authorized report export and attachment privacy                               |
+| E2E-13 | `e2e/design-localization.spec.ts`                                                  | Desktop/tablet/mobile navigation, wizard, tabs, review confirmation and cards |
+| E2E-14 | Create `e2e/preferences.spec.ts`                                                   | Dark/Thai first visit, explicit overrides, reload and OS change               |
+| E2E-15 | `e2e/auth.spec.ts` and report browser tests                                        | Logout/account switch during outstanding data requests                        |
+
+Use real application routes and the guarded synthetic PostgreSQL environment for integrated business flows. Mocking the backend is acceptable for isolated frontend error-state tests but does not satisfy real-PG authorization or integrated export acceptance.
+
+## **15. tests.md Update Plan**
+
+This repository uses `docs/specs/test.md`, not the `tests.md` path from the earlier TokTickIT repository.
+
+Preserve the existing master Test DD format and canonical test IDs. Put detailed implementation-level test cases into the new feature `sts.md`.
+
+| Canonical test            | Initial status                               |
+| ------------------------- | -------------------------------------------- |
+| FT-040                    | Planned                                      |
+| FT-050                    | Planned                                      |
+| FT-051                    | Planned                                      |
+| FT-052                    | Planned                                      |
+| EP-075                    | Planned                                      |
+| CT-01, API-07, API-10     | Existing coverage plus planned PDF cases     |
+| SEC-10, SEC-14            | Existing coverage plus planned PDF/SSR cases |
+| UI-02–04                  | Planned extension                            |
+| UI-16, UI-19–21, UI-23–24 | Planned extension                            |
+| E2E-12–15                 | Planned extension                            |
+| OPS-05, OPS-06            | Planned                                      |
+
+Do not overwrite earlier feature-specific passing evidence when adding #17 coverage. Separate historical passed cases from newly planned assertions.
+
+Each STS test row must include its requirement ID, setup, action, expected result, automated test path and actual final execution status.
+
+## **16. Documentation Plan**
+
+| Document                       | Required change                                                   |
+| ------------------------------ | ----------------------------------------------------------------- |
+| Feature SDS                    | PDF authorization flow and preferences architecture               |
+| API contract                   | Existing shared filter schema and binary endpoint                 |
+| Data contract                  | No new persistence; existing report scope                         |
+| UI contract                    | Preference behavior, localization and responsive layout           |
+| Acceptance criteria            | Numbered I17-AC01–12                                              |
+| STS                            | Exact test cases and assertions                                   |
+| DoD                            | Completion, environment and review gates                          |
+| `docs/specs/specifications.md` | Verify only unless an approved clarification is required          |
+| `docs/specs/api-specs.md`      | Reconcile implementation details without altering frozen behavior |
+| `docs/specs/ui-specs.md`       | Reconcile any approved implementation clarifications              |
+| `docs/specs/system-sds.md`     | Update affected component architecture                            |
+| `docs/specs/traceability.md`   | Map feature contracts, files and actual test coverage             |
+| `README.md`                    | PDF, theme/language usage and new dependency/setup information    |
+| `ai_use.md`                    | Append actual user prompts and AI-assisted work                   |
+| `verification.md`              | Commit-specific execution results and outstanding failures        |
+
+Record the PDF library and preference-persistence design in the feature SDS. If the repository's architecture governance requires a separate ADR for either decision, record that before implementation.
+
+No agent may fabricate human reviewer approval or mark unexecuted tests Passed.
+
+## **17. Evidence and Release Plan**
+
+### **Phase A — Verify baseline**
+
+Run from the local repository root:
+
+```
+git fetch origin --prune
+git status --short
+git rev-parse origin/sprint-3-staging
+git log -5 --oneline origin/sprint-3-staging
+
+node --version
+npm --version
+docker version
+docker compose version
+```
+
+If the staging HEAD has changed, inspect the new commits and affected paths before using this plan. Do not revert or overwrite existing user modifications.
+
+After approval, create the feature branch:
+
+```
+git switch -c feature/17-pdf-report-design-localization origin/sprint-3-staging
+```
+
+If the branch has been created in the meantime, inspect it and reuse it instead of recreating it.
+
+### **Phase B — Baseline application verification**
+
+```
+npm ci
+npm run check
+```
+
+Expected outcome: typecheck, lint, ordinary tests and workspace builds pass.
+
+Record failures that existed before Issue #17 changes separately from regressions introduced by its implementation.
+
+### **Phase C — PostgreSQL migration and integration**
+
+Use the repository's existing guarded `.env.test` configuration and disposable `workflow_test` database. Do not point tests at development or production data.
+
+```
+$env:NODE_ENV = "test"
+$env:RUN_BUILT_HTTP_SMOKE = "1"
+
+npm run db:test:up
+npm run db:test:migrate
+npm run db:test:migrate
+npm run db:test:seed
+npm run test:integration
+```
+
+Expected outcomes:
+
+- Existing migrations apply successfully.
+- Repeated migration is safe.
+- No new #17 migration is required.
+- Reporting scope assertions pass.
+- Existing workflow, attachment and authentication tests remain passing.
+
+### **Phase D — Focused browser verification**
+
+```
+npm run test:e2e:install
+
+npm run test:e2e -- e2e/preferences.spec.ts
+npm run test:e2e -- e2e/design-localization.spec.ts
+npm run test:e2e -- e2e/reporting-dashboard-timeline.spec.ts
+```
+
+Run the complete regression suite afterward:
+
+```
+npm run check
+npm run test:release
+npm run test:integration
+npm run test:e2e
+```
+
+Do not run another build concurrently with Playwright when both commands write to the same application build directory. Issue #12's historical verification record documents a failure caused by this condition.
+
+Use fresh isolated database fixtures for the final browser run. Earlier #12 evidence also documents accumulated fixture data breaking a paged request-type lookup.
+
+### **Phase E — Production packaging verification**
+
+PDFKit introduces a backend runtime dependency and font assets. The current API and deployment Dockerfiles copy the API workspace into the built image, but the new assets and dependency must still be verified in the actual container.
+
+| Check                | Expected result                                                   |
+| -------------------- | ----------------------------------------------------------------- |
+| API production build | PDFKit resolves at runtime                                        |
+| API bundling         | PDFKit is externalized where necessary to preserve package assets |
+| Docker build         | Embedded font and license included                                |
+| Built API execution  | Authorized PDF generated successfully                             |
+| PDF font test        | Thai labels render correctly                                      |
+| CI                   | No missing module, font path or filesystem permission error       |
+
+Verify both the standalone API image and combined deployment image. Avoid relying on host-installed fonts or external network font downloads at runtime.
+
+### **Required evidence**
+
+| Evidence                                     | Proves                              |
+| -------------------------------------------- | ----------------------------------- |
+| PDF sample generated from synthetic fixtures | Actual document layout              |
+| Parsed PDF test result                       | Actual aggregate contents           |
+| PostgreSQL authorization tests               | Scope and count correctness         |
+| Desktop/tablet/mobile screenshots            | Visual layout                       |
+| Keyboard and focus tests                     | Interaction accessibility           |
+| Light/dark screenshots                       | Theme rendering                     |
+| Thai/English screenshots                     | Visible localization                |
+| SSR HTML checks                              | Absence of serialized private data  |
+| Account-switch browser tests                 | Stale data prevention               |
+| Build and CI logs                            | Integration and packaging           |
+| Reviewed PR and commit SHA                   | Governance and release traceability |
+
+Screenshots are supplementary evidence. They do not replace assertions about authorization, data scope or keyboard behavior.
+
+## **18. Commit Plan**
+
+Follow the repository's `<type>(<scope>): <short message>` convention.
+
+| Commit | Proposed subject                                          | Task          |
+| ------ | --------------------------------------------------------- | ------------- |
+| C01    | `docs(issue17): define report and UI contracts`           | T1            |
+| C02    | `feat(reporting): implement authorized PDF export`        | T2            |
+| C03    | `feat(reports): add authenticated PDF download`           | T3            |
+| C04    | `feat(theme): persist SSR-safe theme preferences`         | T4            |
+| C05    | `feat(i18n): establish Thai and English localization`     | T5 foundation |
+| C06    | `feat(i18n): localize request and review workflows`       | T5 consumers  |
+| C07    | `feat(i18n): localize reports and administration`         | T5 consumers  |
+| C08    | `feat(ui): unify semantic status presentation`            | T6            |
+| C09    | `fix(ui): harden responsive and accessible workflows`     | T6            |
+| C10    | `test(issue17): verify integrated product experience`     | T7            |
+| C11    | `docs(issue17): record verification and release evidence` | T8            |
+
+Each implementation commit must contain its relevant focused tests and documentation changes. C10 is for integrated regression coverage, not a place to postpone all feature tests.
+
+Run focused verification before each commit and inspect the diff for unrelated changes.
+
+### **Release workflow**
+
+- `feature/17-pdf-report-design-localization` — implementation
+- `sprint-3-staging` — independent teammate review and integration
+- `dev` — integrated regression and reviewed promotion
+- `main` — reviewed production release
+
+Do not push directly to `dev` or `main`. Feature PR description must include `Closes #17`, implementation scope, tests executed, environment, evidence and known limitations.
+
+## **19. User Actions Required**
+
+| Action                                              | Timing                      | Impact                                                           |
+| --------------------------------------------------- | --------------------------- | ---------------------------------------------------------------- |
+| Approve proposed PDF pagination behavior            | Before T2                   | Resolves export-scope ambiguity                                  |
+| Approve proposed implementation choices             | Before implementation       | Freezes library, preference storage and translation architecture |
+| Coordinate #14–#16 consumer integration             | During Sprint 3             | Required for final app-wide acceptance                           |
+| Provide access to a working Docker test environment | Before PG/browser execution | Required for real integration evidence                           |
+| Independent teammate review                         | After implementation        | Required before feature merge                                    |
+| Reviewed release approval                           | After integration           | Required before production promotion                             |
+
+No production credentials or external PDF-generation service are necessary for the proposed implementation.
+
+## **20. Debugging Guide**
+
+| Failure                                | Check first                                     | Likely cause                                   | Required resolution                          |
+| -------------------------------------- | ----------------------------------------------- | ---------------------------------------------- | -------------------------------------------- |
+| PDF returns 404                        | `ReportingRoutes.ts` and production composition | Route not registered                           | Correct wiring                               |
+| PDF browser request fails before POST  | `createApplication.ts:71`                       | Missing PDF preflight allowlist                | Extend exact reporting route condition       |
+| PDF contains invalid bytes             | `http.ts`                                       | JSON/text parsing of binary                    | Use shared binary response path              |
+| Filename unavailable                   | CORS and response headers                       | Header not exposed                             | Verify existing Content-Disposition exposure |
+| PDF counts differ                      | Normalized query and repository results         | Different filter or pagination state           | Reuse exact query                            |
+| Foreign records appear                 | `ReportingService.Search()`                     | Authorization bypass                           | Remove independent export path               |
+| Thai PDF characters missing            | Renderer font configuration                     | Missing glyph or asset                         | Embed and verify Thai-capable font           |
+| PDF fails only in Docker               | Build output and dependency asset paths         | Missing runtime package/font asset             | Correct packaging                            |
+| Dark theme flashes                     | Root SSR attributes and CSS                     | Theme applied after first paint                | Correct initial theme resolution             |
+| Theme resets                           | Cookie parsing and provider                     | Preference not persisted                       | Correct shared preference writer             |
+| Thai selection resets                  | Locale consumer                                 | Direct browser detection overrides user choice | Replace with shared locale context           |
+| API rejects translated status          | Form/query values                               | Localized display text used as enum            | Restore canonical API key                    |
+| Date shifts by one day                 | Shared formatter                                | Instant/date-only confusion                    | Preserve calendar-only date                  |
+| Mobile page overflows                  | Element bounding boxes                          | Fixed width or long unwrapped content          | Fix responsible container                    |
+| Dialog loses focus                     | Dialog lifecycle                                | Missing restoration or premature unmount       | Fix focus management                         |
+| Account A data appears under B         | Session generation and asynchronous state       | Outdated response accepted                     | Abort and ignore stale generation            |
+| Browser test locator ambiguous         | Playwright trace                                | Multiple localized or similarly named controls | Use correct semantic locator                 |
+| PostgreSQL test fails before execution | Test environment guard                          | Invalid/missing test configuration             | Correct environment; never disable guard     |
+
+Before changing implementation in response to a test failure, classify it as an implementation defect, test defect, test-data defect, environment failure, requirement misunderstanding or flaky test.
+
+Do not weaken assertions or increase timeouts merely to make CI pass.
+
+## **21. Final Traceability Audit**
+
+### **Plan review passes**
+
+The planning skill requires separate, sequential Scrutinize, review-agent, code-review, thermo-nuclear and review-pr passes.
+
+The standalone instructions for the first four review skills were not accessible at their expected filesystem paths. I therefore applied their review objectives manually using the available planning and review-pr instructions, but cannot represent those as completed standalone skill executions.
+
+| Review axis               | Result                               | Findings                                                                          |
+| ------------------------- | ------------------------------------ | --------------------------------------------------------------------------------- |
+| Scrutinize objectives     | Manual assessment                    | Reuse report query, CSS tokens and existing collection foundations                |
+| Review-agent objectives   | Manual assessment                    | Identified missing PDF preflight registration and binary transport requirements   |
+| Code-review — Standards   | Manual assessment                    | Preserve Clean Architecture, OOP, TypeScript, workspace and styling standards     |
+| Code-review — Spec        | Manual assessment                    | PDF pagination clarification required                                             |
+| Thermo-nuclear objectives | Manual assessment                    | Avoid duplicate authorization, unnecessary persistence and excessive abstractions |
+| Review-pr                 | Applicable planning checks performed | Remaining mandatory verification and integration gaps identified                  |
+| Runtime execution         | Not Run                              | No implementation or execution performed                                          |
+
+### **Consolidated blocking findings**
+
+These findings describe planning or final-acceptance gates, not defects introduced by an implementation that has not yet occurred.
+
+| ID  | Finding                                                                           | Evidence                                                                         | Resolution                                                                             |
+| --- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| B01 | PDF export pagination semantics remain ambiguous                                  | API §6.8 and existing paginated report contract                                  | Approve D17-01                                                                         |
+| B02 | New PDF endpoint requires preflight registration                                  | `createApplication.ts:71` currently recognizes report search, not PDF            | T2 exact route extension                                                               |
+| B03 | Existing JSON transport cannot directly consume PDF binary                        | `http.ts` reads response body as text                                            | T3 shared binary transport                                                             |
+| B04 | Reviewer report integration with delegation is incomplete as a final-product gate | #14 remains open; current report scope uses assigned actionable reviewer records | Integrate and verify #14 ownership changes without adding another export scope         |
+| B05 | Full-product localization cannot be accepted before remaining screens exist       | #14–#16 are open                                                                 | Complete T7 consumer integration                                                       |
+| B06 | Mandatory standalone review skill coverage is incomplete                          | Four standalone skill instruction files unavailable                              | Execute the required sequential skill review in the implementation agent's environment |
+
+B02 and B03 have explicit remediation in the proposed implementation and do not require further architecture decisions.
+
+### **Non-blocking findings**
+
+| ID   | Finding                                                              | Planned treatment                                            |
+| ---- | -------------------------------------------------------------------- | ------------------------------------------------------------ |
+| NB01 | Theme variables already exist                                        | Extend rather than replace                                   |
+| NB02 | Localized metadata helper already exists                             | Reuse throughout the frontend                                |
+| NB03 | Desktop/mobile collection foundation already exists                  | Verify parity rather than rebuild                            |
+| NB04 | Historical verification documents have older issue/reviewer statuses | Preserve historical records; record current state separately |
+| NB05 | No database migration is needed for the selected design              | Document and verify no schema drift                          |
+
+### **Final requirement coverage**
+
+### **Planned feature coverage**
+
+O21 — PDF Report Export
+
+Mapped
+
+O24 — Dark Mode
+
+Mapped
+
+O25 — Thai / English UI
+
+Mapped
+
+R17 — Responsive & Polished UX
+
+Mapped
+
+Issue ACs mapped
+
+# **12/12**
+
+Features implemented in this task
+
+# **0/4**
+
+Planning coverage only. This does not represent passed tests or completed implementation.
+
+| Requirement         | Implementation tasks | Verification                                 | Current status   |
+| ------------------- | -------------------- | -------------------------------------------- | ---------------- |
+| FR-040 / AC-040     | T5, T6, T7           | FT-040, UI-16/20/21/23/24, E2E-13/15, OPS-06 | Planned          |
+| FR-050 / AC-050     | T2, T3               | FT-050, EP-075, API-07/10, SEC-10, E2E-12    | Decision pending |
+| FR-051 / AC-051     | T4, T6               | FT-051, UI-02/03/24, E2E-14                  | Planned          |
+| FR-052 / AC-052     | T5, T7               | FT-052, UI-04/24, E2E-14, OPS-05             | Planned          |
+| BR-054/068          | T2, T7               | Real PG and negative PDF scope tests         | Planned          |
+| BR-070              | T5                   | Metadata fallback and dictionary tests       | Planned          |
+| BR-071              | T4, T6               | Theme, contrast and keyboard checks          | Planned          |
+| BR-072              | T2, T3, T5           | Safe API and frontend error tests            | Planned          |
+| BR-073              | T3, T5, T6           | Error/recovery and component tests           | Planned          |
+| Release obligations | T8                   | CI and independent review                    | Not Run          |
+
+The 12 top-level issue criteria are mapped, but complete clause-level verification of every affected screen and consumer remains outstanding. The full-document and per-file localization audit must be completed against the actual implementation baseline before declaring the plan decision-free.
+
+## **Final verdict — Needs Discussion**
+
+The issue is sufficiently researched to begin planning the independent implementation packets, but I would not yet hand the entire plan to an autonomous coding agent as unconditionally ready.
+
+The proposed decisions I made without your explicit approval are:
+
+- Export the currently displayed report page rather than all matching pages.
+- Use PDFKit with embedded Thai-capable fonts.
+- Use SSR-compatible preference cookies rather than database persistence.
+- Use a typed translation dictionary and React Context instead of an additional localization library.
+- Avoid new database migrations.
+
+**My recommendation is to approve these five decisions**, provided that current-page PDF export matches your intended user experience. The remaining requirements can then follow the existing architecture without unnecessary redesign.
+
+No repository files, GitHub issues, branches or pull requests were modified during this planning task.
+reflection/output: Read the current issue, feature contracts, supplied plan and existing working tree. Coordinated bounded planning and implementation agents, preserved prior work, repaired the system-theme startup flash and localized browser assertions, and continued actual regression verification. The user authorized feature-scoped commits and pushing the existing feature branch. Actual test outcomes and remaining teammate-review and integration gates are recorded in docs/features/pdf-report-design-localization/verification.md.
+
+
+## Issue #17 assistance
+
+@kittipichcha
+prompt: And you are an orchestrator agent so spawn sub agent and coordinate them too 
+reflection/output: Read the current issue, feature contracts, supplied plan and existing working tree. Coordinated bounded planning and implementation agents, preserved prior work, repaired the system-theme startup flash and localized browser assertions, and continued actual regression verification. The user authorized feature-scoped commits and pushing the existing feature branch. Actual test outcomes and remaining teammate-review and integration gates are recorded in docs/features/pdf-report-design-localization/verification.md.
+
 ## Issue #14 assistance
 
 @oangsa
@@ -2823,3 +4492,2378 @@ prompt: also I allow to commit push and re rerequest change this time so you don
 reflection/output: Recorded explicit authorization for scoped commits, pushing this CI remediation to the existing feature branch, and renewed review request on PR #100 after verification. No merge or deployment is authorized by this instruction.
 
 Verification outcome: reproduced B04's exact CI strict-mode failure using a held real attachment response, then scoped all ten positive Draft saved status assertions while retaining payload, migration, reload and persisted DTO checks. Corrected browser file passed 12/12; typecheck/lint passed; fresh independent review found no actionable defects, so no further fix was needed. Full browser execution passed 61/62 with an unchanged login path failing after Chromium net::ERR_NO_BUFFER_SPACE; preserved the trace and independently diagnosed it, then the affected test passed 1/1 in a fresh process without source/configuration changes. Preparing the reviewed test-only change for the authorized commit/push and renewed review request; final hosted results are checked separately.
+
+
+## Issue #17 assistance
+
+@kittipichcha
+prompt: Could you continue the plan. Also pull the latest sprint3-staging and resolve merge conflict for me then commit and push 
+reflection/output: Continued from the existing Issue #17 plan and verification checkpoint. Fetched the actual sprint-3-staging branch and coordinated an implementation agent to preserve both branches while resolving application conflicts and integrating newly delivered consumers. Preserved both AI histories and feature documentation, including updated delegation evidence. Fresh verification, final commit and push outcomes are recorded in the feature verification ledger; this assistance record does not approve independent review or branch promotion.
+
+## Issue #17 assistance
+
+@kittipichcha
+prompt: continue
+reflection/output: Continued delivery of the verified Issue #17 staging integration. Confirmed the final complete workspace gate (104 files / 879 tests and all builds), real PostgreSQL (323 tests), initialization (1 test), release harness (14 tests) and Chromium (80 tests). Inspected representative Thai dark mobile registration, user administration and delegation screenshots, preserved failure history and remaining CI/teammate-review gates, and prepared scoped source and evidence commits on the existing feature branch. The verification ledger records the exact source revision and evidence.
+
+## Issue #17 assistance
+
+@kittipichcha
+prompt: pr for me 
+reflection/output: Checked that no pull request existed for the pushed Issue #17 branch, confirmed the complete diff against sprint-3-staging, and created PR #101 (https://github.com/oangsa/approval-system/pull/101). The description covers PDF export, responsive theme/localization foundations, integrated Sprint 3 consumers, actual local verification results, and remaining hosted CI and independent-review gates. No merge, auto-merge or deployment was requested or performed.
+
+
+## Issue #17 assistance
+
+@kittipichcha
+prompt: Could you fix this following plan&#x20;
+then commit and push for me 
+reflection/output: Implemented the attached PR #101 remediation plan through a Terra implementation subagent, reproduced the PDF return-to-filter failure, retained cancellation guards, completed report localization, aligned PDF filenames and STS paths, hardened HTTPS preference cookies, and extended regression coverage. Actual verification and delivery outcomes are recorded in the feature verification ledger. Independent teammate approval and branch promotion remain separate gates.
+
+## Issue #17 assistance
+
+@kittipichcha
+prompt: please spawn sub agent to fix it 
+reflection/output: Confirmed the required implementation subagent was already working on the bounded remediation. The parent handled verification, independent review coordination, and authorized scoped commits and push.
+
+## Issue #17 assistance
+
+@kittipichcha
+prompt: Yes, correct the issue metadata
+reflection/output: Updated only Issue #17 Required branch metadata to feature/17-sprint-3-full-stack-pdf-reports-responsive-ui-dark-mode-i18n after explicit owner confirmation. Preserved the active branch and history.
+
+
+## Issue #17 assistance
+
+@kittipichcha
+prompt: U are an orchestrator agent please follow this plan then commit and push for me 
+reflection/output: Read the attached PR #101 full merge-readiness review and clean baseline e34cdc1. Coordinated bounded localization and report-accessibility remediation, preserving frozen contracts and schema. Recorded required regression targets and exact PDF unit-test mappings. Final commands, outcomes, review and delivery are recorded in the feature verification ledger.
+
+
+## Issue #17 assistance
+
+@kittipichcha
+prompt: continue 
+reflection/output: Resumed the approved PR #101 remediation from its checkpoint after a review subagent usage-limit error. Preserved all completed work and addressed the reported inline administrator field-validation localization gap before final verification and authorized commit/push.
+
+Final verification for this assistance: source/tests 3992637b954b4a14ac4357fcf710bb01d91cf784; full workspace 106 files / 900 tests plus typecheck/lint/builds, release 14, initialization 1, PostgreSQL 323 and Chromium 83 passed. Corrected two review findings and preserved the interrupted review's limitation. Authorized delivery uses scoped commits on the existing feature branch; external teammate approval remains pending.
+
+## Issue #17 assistance
+
+@kittipichcha
+prompt: Follow this plan and fix this. then commit and push then re request for me 
+reflection/output: Applied the attached PR #101 independent remediation plan from reviewed baseline e6de046364230f6f3f401be91789d846da3af48f. Authorized scope includes regression fixes, verification, scoped commits, push and reviewer re-request. Actual outcomes and limitations are recorded in the feature verification ledger; independent teammate approval remains separate.
+
+## Issue #17 assistance
+
+@kittipichcha
+prompt: Yes, patch Zod and verify
+reflection/output: Approved extending the supplied plan with a bounded Zod security update after the audit identified production Zod 4.4.3 affected by GHSA-mrhx-c7xc-m3w5. Preserved locked contracts and added an oversized-report-filter regression; compatibility and integrated verification results are recorded in the feature verification ledger.
+
+## Issue #17 assistance
+
+@kittipichcha
+prompt:
+# Files pasted by the user:
+
+## "PR #101 — Independent review and full remediation plan Changes Requested Not re…": C:\Users\kitti\.codex/attachments/b9850f15-cc67-4777-bf33-3250d23bc7f8/ข้อความที่วาง.txt
+
+## My request:
+Follow this plan and fix this. then commit and push then re request for me 
+reflection/output: Complete task prompt including attachment metadata. Read the supplied independent remediation plan and preserved the clean reviewed baseline, frozen API/data contracts and branch workflow. Implemented bounded frontend corrections with regression evidence and the separately approved Zod patch; actual verification, review, commit/push and reviewer-request outcomes are recorded in the current verification ledger and PR #101. No merge, deployment or self-approval is included.
+
+## Issue #17 assistance
+
+@kittipichcha
+prompt: U are an orchestrator agent PR #101 — Independent review and full remediation plan
+Changes Requested
+Not ready to merge
+[PR #101 — PDF reports, responsive UI, dark mode and i18n](https://github.com/oangsa/approval-system/pull/101?utm_source=chatgpt.com)
+Changed files192
+Linked issue#17
+Hosted CI Passed
+Teammate reviewChanges requested
+Reviewed HEADe6de046364230f6f3f401be91789d846da3af48f
+Target branchsprint-3-staging
+1. Executive summary
+I independently identified remaining problems beyond the dark-mode contrast issue reported by your teammate. In particular, some decision and collaboration error messages are still stored as already-translated strings, meaning they do not follow the active language after the user switches languages.
+The remediation should remain focused. There is no demonstrated need to redesign the reporting backend, change the database schema, introduce another localization library, or rewrite the application architecture.
+The [current CI run](https://github.com/oangsa/approval-system/actions/runs/47534064554?utm_source=chatgpt.com) passed, but automated test success does not establish that every accessibility and localization requirement is satisfied.
+This is a static, evidence-backed review of the retrieved source paths, not an exhaustive execution of all 192 changed files. The complete independent review gate remains outstanding.
+2. Consolidated findings
+I use IR- identifiers for this independent review to avoid conflicting with previously resolved B01–B07 identifiers.
+ID
+Severity
+Finding
+Requirement
+IR-B01
+Blocking
+Reject and Confirm rejection buttons have insufficient dark-mode text contrast.
+AC-040, AC-051
+IR-B02
+Blocking
+Decision failure messages remain in the previous language after switching languages.
+AC-052
+IR-B03
+Blocking
+Comments and attachment failure messages are not consistently localized when the active language changes.
+AC-040, AC-052
+IR-B04
+Blocking
+PDF export can start before the current report page is loaded or pagination recovery is completed.
+AC-050
+IR-N01
+Non-blocking
+PDF transport checks MIME type but not whether the downloaded content is a valid PDF.
+Binary error handling
+IR-N02
+Non-blocking
+Current hosted verification results should be consolidated into the final verification ledger.
+I17-AC11–12
+IR-N03
+Needs investigation
+13 reported dependency advisories remain unclassified, including one critical advisory.
+Security and release assurance
+The findings are static source findings. I have not executed reproduction tests locally. The fix plan below includes the required regression tests to establish reproducible evidence before modifying implementation.
+3. Detailed blocking fix plan
+IR-B01 — Insufficient destructive-button contrast
+Blocking
+Confirmed teammate finding
+Affected requirements: FR-040, FR-051, AC-040, AC-051, I17-AC04, I17-AC09, BR-071.
+Current implementation
+File
+Location
+Problem
+[app.css](https://github.com/oangsa/approval-system/blob/e6de046364230f6f3f401be91789d846da3af48f/apps/web/app/app.css?utm_source=chatgpt.com)
+63, 95, 124
+Destructive background changes between light and dark themes.
+[DecisionActions.tsx](https://github.com/oangsa/approval-system/blob/e6de046364230f6f3f401be91789d846da3af48f/apps/web/app/modules/reviews/DecisionActions.tsx?utm_source=chatgpt.com#L79)
+79
+Reject button uses bg-destructive text-white.
+[DecisionDialog.tsx](https://github.com/oangsa/approval-system/blob/e6de046364230f6f3f401be91789d846da3af48f/apps/web/app/modules/reviews/DecisionDialog.tsx?utm_source=chatgpt.com#L53)
+53
+Confirm rejection uses the same incompatible color combination.
+Current dark-mode appearance
+Reject
+Current foreground2.89:1
+Fail
+Reject
+Proposed foreground6.2:1
+Pass
+Approximate color rendering. Required contrast for normal-sized button text: at least 4.5:1.
+Selected implementation approach
+Introduce a semantic destructive foreground token, following the existing primary / primary-foreground pattern. Do not darken the global destructive background because that token is also used for error messages and other semantic indicators.
+File
+Action
+apps/web/app/app.css
+Add theme-aware destructive foreground token.
+apps/web/app/modules/reviews/DecisionActions.tsx
+Replace hard-coded white foreground.
+apps/web/app/modules/reviews/DecisionDialog.tsx
+Apply the same semantic foreground.
+e2e/approval-decisions.spec.ts
+Add computed contrast regression.
+Feature sts.md
+Map the regression to accessibility requirements.
+Step 1 — Register the Tailwind semantic token
+Inside the existing @theme inline block:
+--color-destructive-foreground: var(--destructive-foreground);
+Step 2 — Define the foreground for every theme branch
+Light theme:
+--destructive-foreground: oklch(1 0 0);
+Explicit Dark and System Dark:
+--destructive-foreground: oklch(0.205 0 0);
+Apply this to both the explicit dark selector and the existing dark media-query selector.
+Step 3 — Update the affected controls
+Replace:
+className="bg-destructive px-4 py-2 text-white"
+With:
+className="bg-destructive px-4 py-2 text-destructive-foreground"
+Apply the corresponding replacement in the conditional styling of DecisionDialog.
+Step 4 — Audit sibling usages
+Search the entire frontend rather than only the two reported files.
+git grep -n "bg-destructive" -- apps/web/app git grep -n "text-white" -- apps/web/app
+Apply the same semantic foreground to other solid destructive buttons if they exhibit the same contrast failure. Do not change unrelated white-text elements.
+Required tests
+Test ID
+Scenario
+Expected result
+IR-01A
+Light theme
+Both enabled rejection controls meet 4.5:1.
+IR-01B
+Explicit Dark
+Both controls meet 4.5:1.
+IR-01C
+System with OS dark
+Both controls meet 4.5:1.
+IR-01D
+System with OS light
+Both controls meet 4.5:1.
+IR-01E
+Change OS preference while using System
+Contrast remains compliant.
+IR-01F
+Thai locale
+Translated rejection labels remain readable.
+IR-01G
+Keyboard rejection workflow
+Focus, validation, cancellation and submission remain functional.
+Use Playwright browser-computed foreground and background colors to calculate contrast. Do not merely assert that the CSS class exists or rely on screenshots.
+Reuse the existing rejection workflow in e2e/approval-decisions.spec.ts, including the valid rejection reason required to enable confirmation.
+Commit:
+fix(ui): ensure accessible destructive button contrast
+IR-B02 — Decision errors retain an obsolete language
+Blocking
+Independent finding
+Affected requirements: FR-052, AC-052, BR-070, I17-AC05, I17-AC10.
+Evidence
+In [DecisionActions.tsx:21](https://github.com/oangsa/approval-system/blob/e6de046364230f6f3f401be91789d846da3af48f/apps/web/app/modules/reviews/DecisionActions.tsx?utm_source=chatgpt.com#L21), the error state is defined as a string:
+const [error, setError] = useState("");
+At lines 66–67:
+const view = presentLocalizedFailure( failure, t("reviews.CouldNotConfirmTheDecisionRetryTheUnchangedActionSafely"), locale ); setError( `${view.message}${view.requestId ? ` ${t("reviews.SupportId")}: ${view.requestId}` : ""}` );
+This translates the failure when it occurs rather than when it is rendered.
+Failure scenario
+Reviewer submits a decision in English
+API returns 503 Service Unavailable
+Stored in component stateEnglish error string
+Support ID: abc123
+Expected stateError code + request ID
+Translate at render time.
+User switches to Thai.
+Current result: the error remains English.
+Expected result: the error becomes Thai without losing the reason or retry state.
+The same problem occurs when the user switches languages while an asynchronous decision is pending.
+Selected implementation approach
+Reuse the existing semantic error representation in:
+apps/web/app/lib/i18n/errors.ts
+The repository already provides IMessageFailure and formatMessageFailure(). No additional error abstraction is necessary.
+File-level changes
+File
+Action
+DecisionActions.tsx
+Store semantic failure data and translate during rendering.
+DecisionDialog.tsx
+Preserve its existing rendered-string interface.
+decisionActions.test.tsx
+Add active-language and asynchronous error regressions.
+sts.md
+Extend localization and error-handling traceability.
+Step 1 — Replace the string state
+const [error, setError] = useState<IMessageFailure | null>(null);
+Step 2 — Store the original failure
+setError({ key: "reviews.CouldNotConfirmTheDecisionRetryTheUnchangedActionSafely", cause: failure, });
+Replace existing error clearing operations with:
+setError(null);
+Step 3 — Translate at render time
+Use the existing helper:
+const errorMessage = formatMessageFailure(error, locale);
+Pass errorMessage to DecisionDialog.
+Step 4 — Preserve existing business behavior
+The agent must not change the following:
+DecisionAttempt lifecycle and idempotency key reuse.
+Required rejection reason and shared Zod validation.
+Pending-state duplicate submission prevention.
+Existing 403/404 authorization failure handling.
+Existing 409 stale-task handling.
+Accepted-decision refresh and audit timeline behavior.
+Required tests
+Test ID
+Scenario
+Required assertion
+IR-02A
+English API error, switch to Thai
+Existing message becomes Thai; support ID is unchanged.
+IR-02B
+Start in English, switch before API failure
+Failure is displayed in Thai immediately.
+IR-02C
+Thai error, switch back to English
+Existing error is translated back.
+IR-02D
+Retry following language switch
+Same decision reason, expected version and idempotency semantics are retained.
+IR-02E
+Unsafe backend message
+Raw SQL or internal failure information is not rendered.
+IR-02F
+403/404/409 response
+Existing terminal/stale handling remains intact.
+Use PreferencesProvider in the component test so that the actual locale changes without remounting DecisionActions.
+Commit:
+fix(i18n): localize decision failures at render time
+IR-B03 — Discussion and attachment errors are not consistently localized
+Blocking
+Independent finding
+Affected requirements: FR-040, FR-052, AC-040, AC-052, I17-AC05, I17-AC10.
+Evidence
+File: [DiscussionFilesPanel.tsx](https://github.com/oangsa/approval-system/blob/e6de046364230f6f3f401be91789d846da3af48f/apps/web/app/modules/requests/DiscussionFilesPanel.tsx?utm_source=chatgpt.com).
+Lines
+Affected operation
+Current problem
+164
+Load comments
+Stores an already-localized failure.
+199
+Load working attachments
+Stores an already-localized failure.
+231
+Load submitted revisions
+Stores an already-localized failure.
+302
+Load submitted attachments
+Stores an already-localized failure.
+326–330
+Comment validation
+Contains a hard-coded English length-validation message.
+394
+Submit comment
+Captures locale when processing the async failure.
+427
+Download attachment
+Stores an already-localized failure.
+582
+Working attachments error
+Hard-coded Request ID: prefix.
+This is the same general design defect as IR-B02 but affects a separate set of workflows.
+Importantly, the previous verification ledger states that persistent and asynchronous feedback follows the active locale. These code paths demonstrate that the claim is not yet universally satisfied.
+Selected implementation approach
+Store semantic failure information for all discussion and attachment operations. Convert it to the existing ILocalizedViewError or displayed string only during rendering.
+Comment / Attachment API
+Original failure, code, request ID
+Component state
+Store semantic failure, not translated text
+Existing localization helper
+presentLocalizedFailure(failure, fallback, locale)
+English UI
+Thai UI
+File-level changes
+File
+Action
+apps/web/app/modules/requests/DiscussionFilesPanel.tsx
+Migrate list, submission and download error states.
+apps/web/app/lib/i18n/requestsMessages.ts
+Add missing comment-length translation with interpolation.
+apps/web/app/lib/i18n/errors.ts
+Reuse existing helpers; modify only if needed to support typed message parameters.
+apps/web/tests/components/discussionFiles.test.tsx
+Extend localized feedback regressions.
+apps/web/app/I18N_INVENTORY.md
+Record corrected feedback surfaces.
+Feature sts.md
+Add traceability.
+Ordered implementation steps
+Replace stored IViewError projections with semantic failure descriptors containing the original failure and translation key.
+Update all four read-operation catch handlers to store the failure without translating it.
+Update the comment submission and attachment download handlers in the same way.
+At render time, use presentLocalizedFailure() with the current locale. Preserve the existing "collaboration" mode for operations that currently use it.
+Preserve the resulting terminal, requestId, status and retry information. Do not reduce every failure to a generic string.
+Add a typed English and Thai message for maximum comment length, interpolating MAX_COMMENT_BODY_LENGTH rather than introducing another hard-coded constraint.
+Replace the hard-coded Request ID: prefix using the existing localized request-ID message.
+Preserve all session-generation guards, abort controllers, pagination and attachment ownership restrictions.
+Do not add locale to every network-effect dependency array as a substitute for this fix. That could cause unnecessary requests and interrupt active workflows when the user changes language.
+Required tests
+Test ID
+Scenario
+Expected assertion
+IR-03A
+Comments list failure
+Existing message changes language without another request.
+IR-03B
+Working attachment list failure
+Error and request ID follow active locale.
+IR-03C
+Submitted revisions failure
+Localized feedback and retry remain available.
+IR-03D
+Submitted attachment failure
+Localized feedback; selected revision preserved.
+IR-03E
+Failed comment submission
+Draft text is retained after changing language.
+IR-03F
+Change locale during comment submission
+Failure uses the newly selected language.
+IR-03G
+Attachment download failure
+Feedback translates without automatically downloading again.
+IR-03H
+Comment validation
+Missing/overlength messages are localized.
+IR-03I
+Account switch during operation
+Old account content and failures remain discarded.
+IR-03J
+Terminal authorization failure
+Locale switching does not enable a prohibited retry.
+Commit:
+fix(i18n): preserve semantic collaboration failures
+IR-B04 — PDF export can start before the current report is ready
+Blocking
+Independent static finding
+Affected requirements: FR-050, AC-050, I17-AC02, I17-AC03, D17-01, UI-AC-08.
+Evidence
+File: [ReportsPage.tsx](https://github.com/oangsa/approval-system/blob/e6de046364230f6f3f401be91789d846da3af48f/apps/web/app/modules/reports/ReportsPage.tsx?utm_source=chatgpt.com).
+The component maintains the loaded report separately from the current URL criteria.
+However, PDF export is guarded by:
+if (!criteria.query || !user || pdfAbortRef.current !== null) { return; }
+The export button is disabled only by:
+disabled={!criteria.query || !user || isDownloadingPdf}
+Neither condition verifies that the current report query has finished loading successfully.
+Why this matters
+The contract explicitly defines the feature as downloading the current filtered, sorted and paged report view, rather than independently exporting any valid query.
+Consider an out-of-range report page:
+User opens /reports?page=8
+Only three report pages currently exist.
+JSON report request
+Still loading...
+PDF export
+Already enabled
+Requests page 8.
+Displayed report after recoveryPage 3
+PDF if completed before recoveryPage 8 — empty
+The existing abort guards reduce this risk when the scope changes, but cannot undo a download that has already completed before page recovery.
+Selected implementation approach
+Gate PDF generation on a successfully loaded report corresponding to the current scope and query attempt.
+Do not introduce snapshot persistence, a second reporting endpoint, or client-side PDF generation.
+File-level changes
+File
+Action
+apps/web/app/modules/reports/ReportsPage.tsx
+Introduce one shared PDF-readiness condition.
+apps/web/tests/components/reports.test.tsx
+Add loading, error and pagination-recovery regressions.
+e2e/reporting-dashboard-timeline.spec.ts
+Verify current-page behavior in the integrated UI.
+Feature sts.md
+Extend UI-19 and E2E-12 assertions.
+Ordered implementation steps
+1. Derive current report readiness.
+Use the existing current, attempt, criteria.query, and report result state.
+const reportReady = Boolean( criteria.query && user && current?.result && current.attempt === attempt && !current.error );
+A valid loaded report containing zero groups must still count as ready.
+2. Apply the same guard to the button and handler.
+disabled={!reportReady || isDownloadingPdf}
+Inside handleDownloadPdf():
+if ( !reportReady || !criteria.query || !user || pdfAbortRef.current !== null ) { return; }
+3. Apply readiness to the PDF retry button.
+Retry must not bypass the current-page readiness check.
+4. Preserve the existing cancellation behavior.
+Keep the scope-based AbortController, session generation, and PDF attempt guard.
+5. Do not change server query semantics.
+The frontend must still send the existing normalized ReportSearch payload without adding pagination corrections or alternative authorization logic.
+Required tests
+Test ID
+Scenario
+Expected result
+IR-04A
+Initial report loading
+Export disabled; zero PDF requests.
+IR-04B
+Successful report load
+Export enabled.
+IR-04C
+Loaded report has zero groups
+Valid empty report can be exported.
+IR-04D
+JSON report request fails
+Export unavailable until successful retry.
+IR-04E
+Filter changes
+Export unavailable until new query finishes.
+IR-04F
+Out-of-range page
+No export before recovery; export uses corrected page.
+IR-04G
+Report refresh pending
+Export waits for the current attempt.
+IR-04H
+Logout/account switch
+No stale PDF download.
+IR-04I
+Duplicate download click
+Exactly one PDF request.
+IR-04J
+Return to previously aborted scope
+Download becomes available after successful report load.
+The chosen readiness policy is stricter than the current implementation. I selected it to enforce the current-displayed-page contract without adding new backend behavior.
+Commit:
+fix(reports): gate PDF export on the current loaded page
+4. Non-blocking improvements
+IR-N01 — Malformed PDF body handling
+The binary transport in [http.ts:286–337](https://github.com/oangsa/approval-system/blob/e6de046364230f6f3f401be91789d846da3af48f/apps/web/app/api/http.ts?utm_source=chatgpt.com#L286) validates the response media type and reads the Blob. It does not validate that a response labeled application/pdf actually contains PDF bytes.
+A zero-byte or mislabeled response could therefore be downloaded without displaying an error.
+This is a defensive improvement rather than a demonstrated failure of the current PDFKit renderer.
+File
+Required improvement
+apps/web/app/api/reporting.ts
+Apply PDF-specific content validation before triggering download.
+apps/web/app/api/http.ts
+Reuse existing binary transport and session guards.
+apps/web/tests/unit/http.test.ts
+Cover empty and invalid PDF bodies.
+The selected approach is to validate the expected PDF signature before saving. Keep this PDF-specific rather than imposing PDF validation on the shared attachment download functionality.
+Reject zero-byte or non-PDF content with the existing ApiFailure and INVALID_BINARY_RESPONSE semantics, retaining the request ID. Recheck session generation and cancellation after any asynchronous validation.
+Do not claim that checking %PDF- guarantees complete document integrity.
+Commit:
+fix(reports): reject malformed PDF download responses
+IR-N02 — Verification ledger synchronization
+The latest PR description correctly links successful hosted verification runs. The verification ledger, written before those runs, still describes hosted verification as pending at the time of authoring.
+That is legitimate historical information and should not be rewritten as if the earlier run already existed.
+Append one current evidence section containing:
+Evidence
+Required content
+Source revision
+Exact final implementation SHA
+Documentation revision
+Exact final evidence SHA
+Hosted verification
+Actual workflow run URL and head SHA
+PostgreSQL
+Actual CI environment and integration results
+Docker
+Actual results of all three image builds
+Browser tests
+Updated counts and result
+Review
+Actual teammate verdict
+Remaining limitations
+Unexecuted checks and unresolved security issues
+Keep earlier failures and recovery information unchanged.
+Commit:
+docs(issue-17): record final remediation verification
+IR-N03 — Dependency vulnerability investigation
+The existing ledger reports:
+Critical1
+High2
+Moderate10
+These counts alone do not establish an exploitable production vulnerability.
+Run:
+npm audit --json npm audit --omit=dev --json
+For each critical/high advisory, record the affected package, dependency chain, production versus development applicability, reachable functionality, patched version and proposed remediation.
+Use npm explain <package> for dependency-path analysis.
+If a material production vulnerability is confirmed, escalate it to Blocking before release. Otherwise, document the justification and create a separate dependency-maintenance task where appropriate.
+Do not run npm audit fix --force automatically. Dependency and lockfile changes must not introduce uncontrolled scope or breaking updates.
+5. Requirement and implementation traceability
+Acceptance criterion
+Implementation reviewed
+Test mapping
+Current disposition
+I17-AC01 — PDF API contract
+ReportingRoutes, PDF renderer
+BIN-01–06, EP-075
+No blocker identified in inspected paths
+I17-AC02 — PDF scope and aggregates
+ReportingService, ReportingRepository
+BIN-07–09, SEC-10
+Shared server query confirmed; UI timing gap remains
+I17-AC03 — PDF download UX
+ReportsPage, reporting API, binary transport
+UI-19, UI-20, E2E-12
+IR-B04, IR-N01
+I17-AC04 — Theme persistence
+PreferencesProvider, root loader, CSS tokens
+PREF-01, E2E-14
+IR-B01 contrast gap
+I17-AC05 — UI localization
+Typed catalogs, decision and collaboration components
+I18N-01, OPS-05
+IR-B02, IR-B03
+I17-AC06 — Metadata and Bangkok dates
+Localization formatters, wizard, renderer
+I18N-02/04, PDF-UNIT-01/02
+No blocker identified in inspected paths
+I17-AC07 — Semantic statuses
+StatusBadge, CSS tokens
+UI-24, OPS-05
+Static implementation inspected; visual contrast verification incomplete
+I17-AC08 — Responsive behavior
+Existing responsive UI and test inventory
+E2E-13
+Full visual verification outstanding
+I17-AC09 — Accessibility
+Decision controls and dialogs
+UI-21, OPS-06
+IR-B01
+I17-AC10 — Errors and isolation
+Decision, report and collaboration components
+SEC-14, E2E-15
+IR-B02, IR-B03
+I17-AC11 — Integrated verification
+Hosted CI
+Full verification workflow
+Passed on reviewed head; rerun after fixes
+I17-AC12 — Governance
+Issue, PR, AGENTS.md, DoD
+Teammate review
+Changes requested
+The backend's ReportingService.ExportPdf() correctly calls the existing Search() method. This is an important design decision to preserve because it prevents the export feature from developing an independent authorization path.
+6. Architecture decisions that must remain locked
+Decision
+Required behavior
+May the implementing agent change it?
+D17-01
+Export current filtered/sorted/paged report using shared search and authorization.
+No
+D17-02
+Non-sensitive SSR-readable preference cookies.
+No
+D17-03
+PDFKit with bundled Noto Sans Thai and aggregate-only data.
+No
+D17-04
+Typed translation catalogs, React Context and Bangkok time.
+No
+D-01
+Existing Node.js 24/npm/Elysia/React Router/Drizzle stack.
+No
+Authentication
+Existing JWT, refresh and session-generation lifecycle.
+No
+Approval workflow
+Existing permissions, transitions, validation and idempotency.
+No
+UI styling
+Tailwind, shadcn primitives and shared semantic tokens.
+No
+These restrictions prevent the remediation agent from turning a presentation and integration correction into an unrelated architectural refactor.
+Scope boundaries
+In scope
+Out of scope
+Destructive-button foreground token
+Global UI redesign
+Semantic failure state
+New i18n dependency
+Report export readiness
+New report or export endpoint
+Regression tests
+Weakening or skipping existing tests
+Documentation and evidence
+Rewriting historical verification
+Dependency risk investigation
+Unapproved dependency upgrades
+Integration regression
+New business features
+7. Database and migration plan
+No new database migration is required.
+All confirmed implementation findings are in the frontend presentation and orchestration layers. Existing reporting queries, database tables and Drizzle migrations should remain unchanged.
+Nevertheless, the final verification must demonstrate that the feature still operates against a freshly migrated database.
+Step
+Command or action
+Expected result
+1
+Verify disposable PostgreSQL test connection
+No development or production DB targeted
+2
+npm run db:test:migrate
+All existing migrations apply
+3
+npm run test:initialization
+Clean initialization succeeds
+4
+npm run db:test:seed
+Synthetic test fixtures are created
+5
+Real PostgreSQL integration suite
+Reporting and authorization regressions pass
+6
+Recreate disposable browser test DB
+No previous test state contaminates browser tests
+7
+Migrate and seed again
+Reproducible E2E environment
+Do not reset a database based solely on its database name. Verify the actual host, database identity and isolated environment first.
+8. Implementation and commit order
+Remediation checklist
+0 / 9
+P0 — Pin branch and establish clean baseline
+P1 — Add failing contrast tests and fix destructive foreground
+P2 — Fix decision failure localization
+P3 — Fix discussion and attachment failure localization
+P4 — Fix current-page PDF readiness
+P5 — Add defensive PDF content validation
+P6 — Investigate dependency advisories
+P7 — Run integrated verification and update evidence
+P8 — Complete independent re-review and teammate approval
+Interactive implementation tracker; checking a task here does not modify GitHub or verify the implementation.
+Order
+Commit
+Dependencies
+1
+fix(ui): ensure accessible destructive button contrast
+Baseline
+2
+fix(i18n): localize decision failures at render time
+Baseline
+3
+fix(i18n): preserve semantic collaboration failures
+Baseline
+4
+fix(reports): gate PDF export on the current loaded page
+Baseline
+5
+fix(reports): reject malformed PDF download responses
+Commit 4
+6
+docs(issue-17): record final remediation verification
+All remediation and verification
+Each implementation commit must include its relevant regression tests and applicable test-specification updates. Do not accumulate unrelated fixes into one large commit.
+9. Complete testing and verification commands
+Phase A — Establish baseline
+Run from the repository root.
+git fetch origin git status --short git rev-parse HEAD git diff --check
+Expected reviewed baseline:
+e6de046364230f6f3f401be91789d846da3af48f
+If HEAD has changed, inspect the intervening changes before applying the plan. Do not overwrite existing edits or reset the branch.
+Phase B — Focused regression tests
+npm run test:web -- \ tests/components/decisionActions.test.tsx \ tests/components/decisionDialog.test.tsx \ tests/components/discussionFiles.test.tsx \ tests/components/reports.test.tsx \ tests/unit/http.test.ts
+Focused browser verification:
+npx playwright test \ e2e/approval-decisions.spec.ts \ e2e/reporting-dashboard-timeline.spec.ts \ e2e/theme-i18n.spec.ts \ e2e/session-isolation.spec.ts \ e2e/responsive-a11y.spec.ts
+Follow the repository's Playwright environment setup before running these commands.
+For each confirmed defect, establish a RED test on the reviewed baseline, implement the corresponding fix, and then establish GREEN using unchanged assertions.
+Phase C — Complete repository verification
+npm ci npm run check npm run test:release
+The complete check command must pass typechecking, linting, unit/API/component/contract tests and all workspace builds.
+Phase D — Real PostgreSQL verification
+For Bash:
+npm run db:test:migrate npm run test:initialization npm run db:test:seed RUN_BUILT_HTTP_SMOKE=1 npm run test:integration
+For PowerShell:
+npm run db:test:migrate npm run test:initialization npm run db:test:seed $env:RUN_BUILT_HTTP_SMOKE = "1" npm run test:integration Remove-Item Env:RUN_BUILT_HTTP_SMOKE
+Use the repository's established isolated test database configuration.
+Phase E — Full browser regression
+After guarded recreation, migration and seeding of the disposable browser test database:
+npm run test:e2e
+Phase F — Final Git hygiene
+git diff --check git grep -n -E \ '^(<<<<<<<|=======|>>>>>>>)' -- . git status --short
+Scan the final changes for credentials, accidentally committed evidence logs, database dumps and unrelated modifications.
+The existing ai_use.md requirement preserves exact user prompts, including previously documented intentional trailing whitespace. Do not rewrite historical prompts merely to silence a whitespace check.
+10. Debugging and failure recovery
+Failure
+Where to investigate
+Required recovery
+Contrast still below 4.5:1
+Browser computed styles, CSS token resolution
+Check all theme selectors, Tailwind token registration and inherited opacity.
+Explicit Light incorrectly follows OS dark
+app.css, preference context
+Verify explicit-theme selector precedence; preserve System behavior.
+Error still displays English
+Component state and error mapper
+Check whether translated strings are still stored instead of failure descriptors.
+Language switch loses draft
+React keys, effects and context
+Identify unintended remount or reset; preserve existing input state.
+Decision retry creates duplicate mutation
+DecisionAttempt, retry handling
+Preserve existing idempotency semantics; verify request count.
+Attachment operation restarts on locale switch
+Effect dependencies
+Remove unnecessary locale-dependent network execution.
+PDF remains disabled
+scope, attempt, current.result
+Verify readiness is evaluated against the latest successful query.
+Empty report cannot export
+Readiness condition
+Do not require a positive row count.
+Old report PDF downloads
+Abort controller and generation checks
+Trace the complete asynchronous transport and download path.
+PDF validation tests fail
+Binary test fixtures
+Use appropriate valid and invalid PDF fixtures; do not weaken transport assertions.
+PostgreSQL tests fail
+Test environment identity and migrations
+Classify environment versus implementation failure before editing code.
+Browser tests fail in Thai
+Localized accessible names
+Use the current translation catalog for locators, preserving actual behavior assertions.
+Docker unavailable locally
+Docker daemon
+Record the environment limitation and verify hosted image-build gates.
+Any unexpected material defect discovered during implementation must be investigated and incorporated into the plan rather than silently bypassed.
+11. Documentation update plan
+All relevant documentation must remain consistent with the issue and the final implementation.
+Document
+Required action
+docs/features/pdf-report-design-localization/acceptance-criteria.md
+Preserve acceptance criteria and locked decisions; clarify existing readiness expectations if needed.
+api-contract.md
+Verify unchanged server contract.
+data-contract.md
+Verify unchanged aggregate projection and no schema changes.
+ui-contract.md
+Document semantic destructive foreground, live error localization and report readiness.
+sds.md
+Record implementation details where existing design descriptions require correction.
+sts.md
+Map new regression IDs to existing I17 acceptance criteria.
+dod.md
+Preserve existing completion gates.
+verification.md
+Append actual execution results and remaining limitations.
+docs/specs/test.md
+Synchronize affected test mappings where required.
+docs/specs/traceability.md
+Preserve requirement ownership and verify mapping consistency.
+apps/web/I18N_INVENTORY.md
+Record corrected decision and collaboration feedback.
+README.md
+Verify setup instructions; modify only if behavior or setup changes require it.
+ai_use.md
+Append actual AI assistance records according to AGENTS.md.
+[Issue #17](https://github.com/oangsa/approval-system/issues/17?utm_source=chatgpt.com)
+Record actual verification outcomes after execution.
+[PR #101](https://github.com/oangsa/approval-system/pull/101?utm_source=chatgpt.com)
+Update findings addressed, source revision, CI and review status.
+Do not mark any new test Passed until there is actual execution evidence.
+12. Existing verification status
+I checked the hosted CI metadata rather than relying solely on the author's PR description.
+Verification
+Author-reported local result
+Hosted CI on reviewed revision
+Dependency installation
+Passed
+Passed
+Typecheck
+Passed
+Passed
+Lint
+Passed
+Passed
+Unit/API/component/contract tests
+900 passed
+Passed
+Real PostgreSQL integration
+323 passed
+Passed
+Database initialization
+1 passed
+Passed
+Release harness
+14 passed
+Passed
+Playwright
+83 passed
+Passed
+Docker combined image
+Not run locally
+Passed
+Docker API image
+Not run locally
+Passed
+Docker web image
+Not run locally
+Passed
+Teammate approval
+Pending at ledger authoring
+Changes requested
+Sources: [PR verification run](https://github.com/oangsa/approval-system/actions/runs/47534064554?utm_source=chatgpt.com), [Push verification run](https://github.com/oangsa/approval-system/actions/runs/47534059182?utm_source=chatgpt.com), [Verification ledger](https://github.com/oangsa/approval-system/blob/e6de046364230f6f3f401be91789d846da3af48f/docs/features/pdf-report-design-localization/verification.md?utm_source=chatgpt.com).
+The test counts above are author-reported local counts; I independently verified the hosted job and step conclusions, not every individual test log.
+13. Independent review coverage and limitations
+Your review procedure requires Scrutinize, Review-agent, Code-review, Thermo-nuclear and the complete PR review to be performed sequentially. skill.md
+Review pass
+Status
+Scrutinize — intent and end-to-end flow
+Applied to inspected paths
+Review-agent — introduced implementation defects
+Partial static review
+Code-review — standards
+Partial
+Code-review — specification alignment
+Applied to identified findings
+Thermo-nuclear — architectural quality
+Partial structural assessment
+Review-pr — requirements and traceability
+Partial
+Plan-to-fix — ordered remediation
+Prepared for confirmed findings
+Independent test execution
+Not performed
+Complete 192-file inspection
+Outstanding
+The standalone skill files referenced under ~/.agents/skills/ and ~/.codex/skills/ were unavailable in this environment. I could read your uploaded review-pr, planning-agent and plan-to-fix instructions, but I cannot claim that their complete mandatory review pipeline was executed.
+I also have not independently verified every prerequisite implementation, historical review thread, manual acceptance clause or changed file. Consequently, this plan addresses the substantiated findings discovered so far, rather than guaranteeing there are no other blockers.
+No repository files, GitHub issues, PR comments or branch state were modified.
+14. Final merge gate
+Linked issue and target branch identified
+Hosted verification passed on reviewed revision
+Shared reporting authorization path confirmed
+IR-B01: Destructive control contrast
+IR-B02: Decision error localization
+IR-B03: Collaboration error localization
+IR-B04: Current-page export readiness
+Dependency advisory classification
+Full independent review and regression execution
+Updated verification and traceability evidence
+Independent teammate approval
+Overall assessment: Changes Requested.
+I recommend implementing all four blocking fixes together with the two bounded non-blocking improvements, classifying the dependency advisories, and performing one complete verification and re-review round. The implementation should remain on the existing feature branch and preserve the frozen business, API, database and authorization contracts.
+Once the remaining gates pass, follow the existing reviewed promotion workflow:
+Issue #17 feature branch
+PR #101 · Independent reviewsprint-3-staging
+Reviewed integration PRdev
+Release-reviewed PRmain
+Do not self-approve or promote the feature while the independent acceptance gate remains incomplete.
+The remaining uncommitted changes are the verification ledger and documentation updates.
+reflection/output: Orchestrated an independent `review-pr` audit (`Scrutinize`, `Review-Agent`, `Code-Review`, `Thermo-Nuclear`, `Review-PR`) across the six pushed remediation commits (`e6de046364230f6f3f401be91789d846da3af48f..18041516bf040e246b0fdac6518f793ec8a841e9`), local execution artifacts (`npm run check` 107 files / 935 tests, release 14, initialization 1, PostgreSQL 31 files / 323 tests, fresh-DB Chromium 84/84, production `npm audit` = 0 with 12 dev advisories tracked in Issue #102), and hosted GitHub Actions runs (`47602689806` and `47602685813` passed on `18041516bf040e246b0fdac6518f793ec8a841e9`). Verified zero blocking application, contract, or test defects; resolved the remaining documentation and traceability blockers (`BLK-01`, `BLK-02`) by updating `verification.md`, `sts.md`, `ui-contract.md`, `sds.md`, `plan.md`, `docs/specs/test.md`, `docs/specs/traceability.md`, and appending this `ai_use.md` record while preserving historical entries unchanged. Stopped before committing, pushing, editing PR #101 / Issue #17, or re-requesting `@oangsa` review pending explicit user authorization per `AGENTS.md`.
+
+
+## Issue #17 assistance
+
+@kittipichcha
+prompt: U are an orchestrator agent. Could you follow this plan and then commit and push for me 
+Independent PR review — Approval System
+1. Verdict
+Changes Requested
+Partial independent review
+[PR #101 — PDF reports, responsive UI, dark mode and i18n](https://github.com/oangsa/approval-system/pull/101?utm_source=chatgpt.com)
+Changed files206
+Commits29
+Latest CI verification Passed
+Merge recommendationNot ready
+Reviewed revision: 18041516bf040e246b0fdac6518f793ec8a841e9
+The repository currently has one open PR, linked to [Issue #17](https://github.com/oangsa/approval-system/issues/17?utm_source=chatgpt.com).
+The latest revision has already addressed the teammate's previous dark-mode contrast finding. However, I found additional defects involving localization, sorting, and preservation of reviewer workflow state.
+The automated verification pipeline passes, but its existing tests do not necessarily exercise these scenarios.
+2. Review baseline
+Item
+Verified information
+Repository
+oangsa/approval-system
+PR
+#101
+Linked issue
+#17
+Sprint
+Sprint 3
+Source branch
+feature/17-sprint-3-full-stack-pdf-reports-responsive-ui-dark-mode-i18n
+Target branch
+sprint-3-staging
+Base commit
+49aa61f
+Current HEAD
+1804151
+Author
+@kittipichcha
+Independent teammate reviewer
+@oangsa
+Dependencies
+#11 and #12, both closed
+Latest verification
+[Actions run 47602689806](https://github.com/oangsa/approval-system/actions/runs/47602689806?utm_source=chatgpt.com)
+I reviewed against the current repository revision rather than the earlier e6de046 revision mentioned in the PR description. The current HEAD contains six additional commits affecting 30 files.
+3. Ground-truth requirement verification
+I used the frozen product, API and UI specifications, Issue #17, the feature acceptance criteria, STS, traceability matrix, styling contract and repository AGENTS.md.
+Feature
+Requirement
+Acceptance criteria
+Scope
+R17
+FR-040
+AC-040
+Responsive UI, accessibility, feedback and session isolation
+O21
+FR-050
+AC-050
+Authorized PDF report export
+O24
+FR-051
+AC-051
+Persistent System/Light/Dark themes
+O25
+FR-052
+AC-052
+Complete Thai/English localization
+The following locked decisions should remain unchanged throughout remediation.
+Decision
+Frozen behavior
+D17-01
+Export the current filtered, sorted and paginated report using ReportingService.Search()
+D17-02
+Theme and language stored only in non-sensitive SSR-readable cookies
+D17-03
+PDFKit, embedded Noto Sans Thai and aggregate-only PDF input
+D17-04
+Typed translation dictionary, React Context, Bangkok timestamps and unchanged calendar-only dates
+Sources: [Product specification](https://github.com/oangsa/approval-system/blob/1804151/docs/specs/specifications.md?utm_source=chatgpt.com), [Feature acceptance criteria](https://github.com/oangsa/approval-system/blob/1804151/docs/features/pdf-report-design-localization/acceptance-criteria.md?utm_source=chatgpt.com), [UI contract](https://github.com/oangsa/approval-system/blob/1804151/docs/features/pdf-report-design-localization/ui-contract.md?utm_source=chatgpt.com).
+4. Blocking findings
+I have assigned new IDs to distinguish this review from the previous B01–B07 findings.
+Blocking
+IR-B01 — Sorting disappears in Thai administrator UI
+Implementation regression · High confidenceRequirements: FR-040, FR-052, AC-040, AC-052, I17-AC05, I17-AC09.
+Affected files:
+[RequestTypesListPage.tsx — L198–209](https://github.com/oangsa/approval-system/blob/1804151/apps/web/app/modules/admin/requestTypes/RequestTypesListPage.tsx?utm_source=chatgpt.com#L198-L209)
+[RequestCollection.tsx — L41–49](https://github.com/oangsa/approval-system/blob/1804151/apps/web/app/components/collections/RequestCollection.tsx?utm_source=chatgpt.com#L41-L49)
+The table column labels are translated:
+columns={[ t("admin.code"), t("admin.name"), // ... ]}
+However, the sorting configuration still uses English labels:
+fields: { Code: "code", Name: "name" }
+RequestCollection determines whether to render a sort button through sort?.fields[column].
+Language
+Column
+Matching sort key
+Result
+English
+Code
+Code
+Works
+English
+Name
+Name
+Works
+Thai
+รหัส
+None
+Sorting disappears
+Thai
+ชื่อ
+None
+Sorting disappears
+Impact: Thai-speaking administrators lose existing functionality simply by changing their preferred language.
+Required fix: Use translated column keys consistently, preserving stable API sort identifiers.
+fields: { [t("admin.code")]: "code", [t("admin.name")]: "name" }
+No backend or shared collection redesign is necessary.
+Blocking
+IR-B02 — Language change resets reviewer decision state
+Workflow regression · High confidence, static verificationRequirements: FR-040, FR-052, BR-073, AC-040, AC-052, I17-AC05, I17-AC10.
+Affected files:
+[ReviewTaskPage.tsx — L32–50](https://github.com/oangsa/approval-system/blob/1804151/apps/web/app/modules/reviews/ReviewTaskPage.tsx?utm_source=chatgpt.com#L32-L50)
+[ReviewTaskPage.tsx — L59–71](https://github.com/oangsa/approval-system/blob/1804151/apps/web/app/modules/reviews/ReviewTaskPage.tsx?utm_source=chatgpt.com#L59-L71)
+[DecisionActions.tsx](https://github.com/oangsa/approval-system/blob/1804151/apps/web/app/modules/reviews/DecisionActions.tsx?utm_source=chatgpt.com)
+The task-loading effect depends on the translation function t.
+useEffect(() => { // ... setState({ key, result: null, error: "" }); // Reload approval task }, [eligible, taskId, generation, key, t]);
+Changing the language changes the identity of t, triggering another task fetch and clearing the existing result.
+DecisionActions holds mutation attempts, pending state, failure state and success feedback locally. Unmounting destroys that state.
+A concrete affected scenario is changing language after a decision has been recorded: the confirmation component disappears during refetch rather than translating the existing success result. A failed refetch can also replace a previously loaded task with an error solely because the language changed.
+Required fix: Separate task fetching from localization. Store semantic error keys and failure details rather than rendered strings. Translate them during rendering.
+Language changes must not trigger task refetching or unmount the decision component. Explicit reloads, task changes and session changes must continue to do so.
+Blocking
+IR-B03 — Verification evidence does not match the current revision
+Documentation and merge-readiness failureRequirements: I17-AC11, I17-AC12, Issue #17 DoD items 5–6, repository verification rules.
+The PR description, feature verification ledger and issue comment still identify earlier revisions as the verified source.
+Evidence
+Revision
+Recorded application verification
+3992637
+Recorded documentation verification
+e6de046
+Current PR HEAD
+1804151
+The subsequent changes are not documentation-only. They include:
+Shared UTC datetime validation.
+Zod dependency updates.
+PDF binary response validation.
+Decision and collaboration feedback changes.
+Dark-mode contrast corrections.
+New automated regression tests.
+I independently confirmed that the latest HEAD has successful hosted CI. Therefore, this is not a CI execution failure. It is an evidence synchronization failure.
+Update the verification ledger, PR description and Issue #17 evidence to represent the actual final source revision and results after the remaining fixes.
+5. Non-blocking findings
+These should be addressed in the same remediation round where practical.
+ID
+Finding
+Required improvement
+IR-N01
+Long report search/filter chips lack explicit wrapping constraints.
+Add max-w-full, min-w-0 and wrap-anywhere where appropriate. Verify at 390px. Escalate if whole-page overflow is reproduced.
+IR-N02
+RequestTypesListPage refetches when the language changes because its loading effect depends on locale and t.
+Store semantic failures and translate at render time. Avoid unnecessary API calls.
+IR-N03
+ConfigurationLookup and ConfigurationReference refetch metadata on language changes rather than retaining language-neutral metadata.
+Where existing DTOs permit, retain raw metadata and derive localized labels locally. Do not expand API contracts unnecessarily.
+IR-N04
+Request-type enable/disable errors are stored as translated strings.
+Store the underlying failure and derive translated feedback when rendered.
+IR-N05
+Report status labels are translated, while label searches use canonical server-side values.
+Clarify search behavior without changing frozen query semantics.
+IR-N06
+Collection sorting is coupled to displayed column labels.
+Prefer stable column identifiers in a future bounded refactor. For this PR, the minimal IR-B01 fix is sufficient.
+6. Items requiring verification or discussion
+ID
+Item
+Required action
+IR-V01
+Dependency security advisories
+Run a fresh production dependency audit after the recent Zod update. Determine which previously reported advisories remain applicable.
+IR-V02
+Independent teammate sign-off
+Request @oangsa's re-review against the final commit.
+IR-V03
+Manual clause-level acceptance
+Complete outstanding OPS-05 and OPS-06 verification, including keyboard navigation, readability and responsive behavior.
+The previous verification ledger reported 13 npm advisories, including one critical advisory. The current PR contains a Zod security update, so the previous vulnerability count cannot be treated as current without another audit.
+Do not use npm audit fix --force indiscriminately or introduce unrelated breaking dependency upgrades.
+7. Previous review findings
+I inspected the previous teammate review after examining the current implementation.
+Previous finding
+Current disposition
+Evidence
+Dark-mode Reject contrast
+Fixed in source
+DecisionActions.tsx uses text-destructive-foreground
+Dark-mode Confirm rejection contrast
+Fixed in source
+DecisionDialog.tsx uses the same semantic token
+Contrast regression coverage
+Implemented; hosted CI passed
+e2e/approval-decisions.spec.ts L300–360
+Decision failure localization
+Improved
+Semantic IMessageFailure state in DecisionActions.tsx
+Collaboration error localization
+Improved
+Errors retained and translated at render time
+PDF malformed-response handling
+Improved
+Content-type and %PDF- signature validation
+PDF readiness during refresh
+Improved
+Current query scope and request-attempt readiness check
+UTC datetime regression
+Compatibility tests added
+utcDateTime.test.ts
+Do not reimplement the dark-mode contrast fix. The current source already addresses the original cause and includes a browser regression test checking a minimum 4.5:1 contrast ratio.
+The remaining reviewer workflow issue, IR-B02, is in the parent page, not the already-corrected translation logic inside DecisionActions.
+8. Requirement traceability matrix
+Static implementation review combined with verified hosted CI status. Partial does not necessarily mean the implementation fails.Acceptance criterion
+Implementation
+Test mapping
+Review status
+I17-AC01 — PDF endpoint
+ReportingRoutes, ReportPdfRenderer
+BIN-01–06, PDF-UNIT
+Inspected
+I17-AC02 — Authorized report scope
+ReportingService.Search
+BIN-07–09, SEC-10
+Inspected
+I17-AC03 — PDF download UX
+ReportsPage, reporting API, download helper
+UI-19/20, IR-04/05
+Inspected
+I17-AC04 — Theme persistence
+PreferencesProvider, root loader
+PREF-01, E2E-14
+Inspected
+I17-AC05 — Localization
+Typed catalogs, feature modules
+I18N, FT-052
+Fail
+I17-AC06 — Metadata and dates
+LocalizedText, formatters, UTC schema
+I18N-02/04, IR-06
+Partial
+I17-AC07 — Semantic status
+StatusBadge, theme tokens
+UI-24, IR-01
+Partial
+I17-AC08 — Responsive layout
+AppShell, RequestCollection
+FT-040, E2E-13
+Partial
+I17-AC09 — Keyboard accessibility
+Collections, dialogs, detail tabs
+UI-21, OPS-06
+Fail
+I17-AC10 — Feedback and isolation
+Task pages, session guards, errors
+SEC-14, E2E-15
+Fail
+I17-AC11 — Execution evidence
+CI and verification ledger
+Full suite
+CI passed; documentation stale
+I17-AC12 — Governance
+PR, issue, branch workflow
+Human sign-off
+Pending
+Cross-document consistency
+Document
+Assessment
+Action
+Issue #17
+Scope and branch match
+Update verification evidence
+specifications.md
+Reviewed relevant FR, BR and AC clauses
+Preserve
+srs.md
+Relevant requirements align with product specification
+Preserve
+api-specs.md
+PDF endpoint and scope align with implementation
+Preserve
+ui-specs.md
+Sorting and localization findings violate intended behavior
+Fix implementation, not requirements
+Feature acceptance-criteria.md
+Defines 12 detailed acceptance criteria
+Preserve
+Feature api-contract.md
+PDF behavior aligns with inspected routes
+Preserve
+Feature data-contract.md
+No new persistence requirement
+Preserve
+Feature ui-contract.md
+Defines required localization and accessibility
+Preserve
+Feature sts.md
+Missing coverage for newly identified scenarios
+Update
+Feature verification.md
+Stale revision evidence
+Update
+docs/specs/test.md
+Existing feature mapping present
+Add regression mappings
+docs/specs/traceability.md
+Existing feature mapping present
+Add finding dispositions
+ai_use.md
+Repository requires actual assistance records
+Append actual remediation record
+9. Security, regression and edge-case review
+Security and authorization
+The inspected PDF export implementation follows the intended architecture.
+The PDF route does not introduce an independent authorization path. It calls the same reporting service as JSON reporting, which is the correct approach.
+I found no concrete new authorization bypass in these inspected paths. Full repository-wide security coverage remains unverified.
+Real-world edge cases
+Scenario
+Assessment
+Unauthenticated PDF request
+Authentication guard present
+Manipulated report filters
+Shared Zod validation and scoped query present
+Double-click PDF download
+Abort reference and busy-state guard present
+Logout during PDF download
+Generation and abort checks present
+Incorrect PDF content type/signature
+Validation present
+Report refresh while export is requested
+Current attempt readiness guard present
+Thai administrator sorting
+IR-B01
+Language switch after reviewer decision
+IR-B02
+Long unbroken report search text
+IR-N01; reproduce in browser
+Invalid/reversed report dates
+Validation and existing regressions present
+OS theme changes
+System-mode listener present
+Explicit theme overriding OS
+Implemented
+UTC minute/second/fraction precision
+Compatibility tests present
+Scope and future features
+The remediation must remain presentation-focused. Do not introduce additional reporting analytics, CSV export, preference database persistence, new authorization rules or business workflow changes.
+10. Detailed plan to fix
+The following implementation sequence is intended for your coding agent. It resolves the confirmed findings without reopening the approved architecture.
+Authorization: Plan only. No implementation, commit, push, merge or deployment has been performed.
+Remediation checklist
+0 / 6
+F01 — Fix localized administrator sorting
+IR-B01 · RequestTypesListPage
+F02 — Preserve reviewer workflow across locale changes
+IR-B02 · ReviewTaskPage
+F03 — Complete bounded UI cleanup
+IR-N01–N05
+F04 — Execute full verification and dependency audit
+IR-V01, I17-AC11
+F05 — Synchronize documentation and evidence
+IR-B03
+F06 — Independent teammate re-review
+IR-V02–V03
+Task F01 — Fix administrator sorting
+Modify:
+apps/web/app/modules/admin/requestTypes/RequestTypesListPage.tsx
+Replace the hardcoded English sort keys with translated keys:
+fields: { [t("admin.code")]: "code", [t("admin.name")]: "name" }
+Preserve the existing sort handler, allowed sort fields, page reset and API request contract.
+Modify tests:
+apps/web/tests/components/adminRequestTypes.test.tsx
+Test ID
+Action
+Required assertion
+IR-07A
+Render in Thai
+Code and Name are accessible sort buttons
+IR-07B
+Activate Code sorting
+Sends code asc or code desc according to current direction
+IR-07C
+Activate Name sorting
+Sends the appropriate name sort order
+IR-07D
+Switch English → Thai → English
+Sorting remains available and current query state is preserved
+Proposed commit:
+fix(admin): preserve sorting across localized headers
+Task F02 — Preserve reviewer task and decision state
+Modify:
+apps/web/app/modules/reviews/ReviewTaskPage.tsx
+Step 1 — Change error representation
+Replace the translated error: string state with a semantic representation containing the translation key and necessary failure metadata.
+Use the existing IMessageFailure or an appropriately typed local error structure. Do not create a second translation system.
+Preserve existing classifications for retryable network failures, 500/503 failures, unavailable tasks and support IDs.
+Step 2 — Decouple localization from data fetching
+The data-fetch effect must depend on task identity, session identity and explicit retry state, not language.
+The intended dependency structure is:
+}, [eligible, taskId, generation, key]);
+Do not remove t from the dependency array while continuing to reference it inside the effect. Remove that dependency by storing semantic error keys instead.
+Step 3 — Render localized feedback
+Translate stored error keys during rendering using the current t.
+Update the onUnavailable callback to store semantic error information rather than a translated message.
+Step 4 — Preserve component lifecycle
+On locale changes, keep the same:
+Loaded task and request data.
+DecisionActions component instance.
+Decision reason.
+Pending and accepted operation state.
+Retry/idempotency attempt.
+Request/support ID.
+Authorization and session generation guards.
+Do not modify DecisionService, backend decision processing or existing idempotency semantics.
+Modify tests:
+apps/web/tests/components/reviewTask.test.tsx
+Test ID
+Scenario
+Required result
+IR-08A
+Load task, change language
+No additional task read solely due to locale change
+IR-08B
+Display task-load failure, change language
+Error translates; same support ID remains
+IR-08C
+Record decision, change language
+Success feedback translates without resetting accepted state
+IR-08D
+Trigger explicit reload
+Task read executes normally
+IR-08E
+Switch session identity
+Old task data is cleared
+IR-08F
+Deferred operation completion during locale change
+No duplicate mutation; result uses current locale
+Where modal interaction prevents direct use of the header language control, test the locale transition through the preference provider at component level. Use real accessible controls for browser-level scenarios.
+Proposed commit:
+fix(reviews): preserve decision state on locale changes
+Task F03 — Bounded non-blocking cleanup
+File
+Required change
+ReportsPage.tsx
+Constrain filter-chip width and allow long strings to wrap
+RequestTypesListPage.tsx
+Store list/toggle failures semantically and avoid locale-triggered refetch
+ConfigurationLookup.tsx
+Preserve query and selection state; localize errors during rendering
+ConfigurationReference.tsx
+Avoid unnecessary metadata refetch where existing DTOs permit
+I18N_INVENTORY.md
+Clarify canonical server search values versus localized display values
+For configuration metadata, inspect the existing configurationService.ts DTO projection first. If avoiding refetch requires a new API shape or broader architectural changes, defer that optimization rather than expanding the PR.
+Required regression tests: long 200-character report search input, Thai and English wrapping, retained lookup selection, and unchanged serialized report queries.
+Proposed commits:
+fix(reports): wrap long report filter labels fix(i18n): retain semantic admin feedback
+11. Database and migration plan
+No new migration required
+All confirmed implementation findings are frontend state, localization or documentation defects.
+Database concern
+Required action
+Drizzle schema
+Do not modify
+Existing migrations
+Preserve
+New migrations
+Do not create
+Production data
+Do not modify
+PostgreSQL regression
+Run on an isolated disposable test database
+Shared UTC validation
+Preserve the recent compatibility fix
+PDF authorization queries
+Verify only
+Run existing migrations against a clean test database as part of integration and browser verification. Verify the target database before any recreation or seed operation.
+12. Testing and verification plan
+Targeted verification
+Execute from the repository root using Node.js 24 and the root npm workspace.
+npm ci npm exec -- vitest run \ apps/web/tests/components/adminRequestTypes.test.tsx \ apps/web/tests/components/reviewTask.test.tsx \ apps/web/tests/components/reports.test.tsx \ apps/web/tests/components/decisionActions.test.tsx \ apps/web/tests/components/policies.test.tsx
+Use the repository's existing Vitest configuration and test inclusion rules.
+Expected result: all targeted tests pass, including the newly added regressions.
+Full verification
+npm run check npm run db:test:migrate npm run test:initialization npm run db:test:seed npm run test:integration npm run test:release
+Enable the existing built HTTP smoke option when running the integration suite:
+RUN_BUILT_HTTP_SMOKE=1 npm run test:integration
+For PowerShell:
+$env:RUN_BUILT_HTTP_SMOKE = "1" npm run test:integration Remove-Item Env:RUN_BUILT_HTTP_SMOKE
+Recreate the disposable browser test database using the established CI procedure, migrate, seed and then run:
+npm run test:e2e
+Dependency security verification
+npm audit --omit=dev npm audit npm ls zod
+Record current advisories, dependency paths, production applicability and available compatible fixes.
+Git verification
+git status --short git diff --check git diff --stat
+Do not weaken assertions, skip tests, increase timeouts merely to hide failures, or replace full-suite verification with a focused passing result.
+13. Test specification and documentation updates
+Update documentation after establishing the actual regression targets and execution results.
+File
+Required update
+Feature sts.md
+Add IR-07A–D and IR-08A–F and applicable responsive regressions
+Feature verification.md
+Record final source SHA, commands, environments, results, failures and recovery
+docs/specs/test.md
+Map new tests to FT-040, FT-052, UI-04, UI-21 and relevant existing tests
+docs/specs/traceability.md
+Map IR-B01–B03 to requirements, implementation, tests and evidence
+apps/web/I18N_INVENTORY.md
+Correct localization coverage descriptions
+ai_use.md
+Append the actual prompt and remediation performed
+PR #101 description
+Synchronize final source revision and CI run links
+Issue #17
+Record actual verification evidence and pending human approval
+Do not modify the frozen product requirements to make the defective behavior acceptable.
+Proposed documentation commit:
+docs(issue-17): synchronize final regression evidence
+14. Common bugs and debugging guide
+Symptom
+Where to inspect
+Expected resolution
+Thai sort buttons still missing
+RequestCollection field lookup
+Display label must match sort-map key
+Sorting sends Thai values to API
+sort.onChange payload
+Send canonical code/name identifiers
+Locale switch triggers network request
+ReviewTaskPage effect dependencies
+Remove translation-dependent fetching
+Recorded decision disappears
+Parent result state and component mount lifecycle
+Retain loaded state during locale changes
+Old account data remains after removing locale dependencies
+Generation and actor identity guards
+Preserve session-triggered invalidation
+Error remains in English
+Stored error state
+Translate semantic keys during render
+Report chips overflow mobile
+Chip flex sizing and text wrapping
+Constrain width without removing content
+PostgreSQL test failures
+Test DB URL, migrations, seed and privileges
+Correct isolated environment before changing logic
+PDF fails only in built environment
+Font assets and image packaging
+Verify runtime asset resolution
+CI passes but verification ledger is stale
+Source SHA and workflow links
+Record actual final-revision evidence
+15. Evidence and release verification
+I independently retrieved the latest GitHub Actions verification job rather than trusting the PR checklist.
+Verification run #47602689806
+Success
+Current HEAD: 1804151 · PostgreSQL 17 CI environment
+npm ci
+Passed
+TypeScript typecheck
+Passed
+ESLint
+Passed
+Web tests
+Passed
+API tests
+Passed
+Shared contract tests
+Passed
+Workspace build
+Passed
+Release harness
+Passed
+Combined Docker image
+Passed
+Production API Docker image
+Passed
+Production web Docker image
+Passed
+Database migration and initialization
+Passed
+PostgreSQL integration
+Passed
+Playwright browser tests
+Passed
+[View actual GitHub Actions run](https://github.com/oangsa/approval-system/actions/runs/47602689806?utm_source=chatgpt.com)
+The existing pipeline is not the problem. The remaining work is to correct the uncovered behavior, add meaningful assertions, rerun verification and synchronize the evidence.
+16. Verification performed and limitations
+I applied the provided review-pr, planning-agent and plan-2-fix instructions to the available repository evidence.
+Review dimension
+Coverage
+PR metadata and linked issue
+Checked
+Current commit and base branch
+Checked
+Changed-file inventory
+All 206 paths retrieved
+PR patches
+Retrieved; three paths lacked textual patches
+Frozen requirement mapping
+Relevant clauses inspected
+Implementation review
+Selected high-risk paths inspected
+Standards and specification comparison
+Partial
+Architectural quality review
+Partial
+Previous teammate review
+Retrieved and checked against current code
+Hosted CI execution
+Independently verified
+Local test execution
+Not run
+Full clause-level independent acceptance
+Incomplete
+Full sequential external review-skill execution
+Incomplete
+The local environment could not clone GitHub because network resolution was unavailable. I also could not access the standalone Scrutinize, Review-agent, Code-review and Thermo-nuclear skill files referenced by your review pipeline.
+Consequently, I cannot claim that every changed code path has been independently reviewed or that these are necessarily all possible defects. The findings above are grounded in inspected source, but runtime reproduction of the new implementation findings remains part of the fix plan.
+The proposed fix approaches are my selected minimal solutions; they have not been implemented or approved by you.
+17. Required next steps
+Confirmed blockers3
+Non-blocking improvements6
+Verification items3
+The actual code corrections should be relatively bounded compared with the original feature implementation. I would not redesign the PDF backend, theme system, localization architecture or database.
+Prioritize fixing the administrator sorting and reviewer parent-component lifecycle. Afterward, complete the bounded cleanup, run the full existing verification pipeline, synchronize the evidence and request your teammate's independent re-review before merging into sprint-3-staging.
+The fix plan is actionable for the confirmed findings, but the overall PR must remain unapproved until the outstanding review and verification gates are completed.
+reflection/output: Inspected repository status, uncommitted documentation baselines, and target files from the `1804151` independent review plan. Started initial sandbox discovery before continuation.
+
+## Issue #17 assistance
+
+@kittipichcha
+prompt: continue
+reflection/output: Orchestrated execution of the post-`1804151` PR #101 independent review remediation plan (`F01`–`F06`) on `feature/17-sprint-3-full-stack-pdf-reports-responsive-ui-dark-mode-i18n` while preserving locked decisions `D17-01`–`D17-04`, shared API/data contracts, and database migrations. Delivered four scoped source/test commits through `fc0e74d4a5a8d1ba688d16a4c45d05d5c7363b5e`: `b156b80` (`fix(admin): preserve sorting across localized headers` + `IR-07A`–`IR-07D`), `6ae7036` (`fix(reviews): preserve decision state on locale changes` + `IR-08A`–`IR-08F`), `6a6d10c` (`fix(reports): wrap long report filter labels` + `390px` 200-char unbroken EN/TH overflow checks), and `fc0e74d` (`fix(i18n): retain semantic admin feedback` across `RequestTypesListPage`, `ConfigurationLookup`, `ConfigurationReference`, `configurationService`, and `I18N_INVENTORY.md`). Executed the complete verification and dependency audit pipeline on `fc0e74d4a5a8d1ba688d16a4c45d05d5c7363b5e` with zero failures or retries (`npm ci`, `npm audit --omit=dev` = `0` advisories with `12` dev-only advisories tracked in Issue #102 and `zod@4.6.6`, targeted Vitest `5` files / `73` tests, `npm run check` `107` files / `950` tests + typecheck/lint/builds, disposable PostgreSQL migration + `test:initialization` `1/1` + seed + `RUN_BUILT_HTTP_SMOKE=1 npm run test:integration` `31` files / `323` tests, `npm run test:release` `14/14`, fresh-DB Playwright Chromium `npm run test:e2e` `84/84`, and an independent `review-pr` audit returning `0` defects). Synchronized `sts.md`, `verification.md`, `plan.md`, `docs/specs/test.md`, `docs/specs/traceability.md`, and `ai_use.md`, committed as `docs(issue-17): synchronize final regression evidence`, pushed to `origin`, updated PR #101 and Issue #17, and re-requested `@oangsa` review.
+
+## Issue #17 assistance
+
+@kittipichcha
+prompt: U are orchestrator agent fix this for me 
+
+PR #101 — Review and remediation plan
+I found one currently open pull request in [oangsa/approval-system](https://github.com/oangsa/approval-system/pulls?utm_source=chatgpt.com).
+1. Review baseline
+Property
+Current value
+Pull request
+[#101 — PDF reports, responsive UI, dark mode and i18n](https://github.com/oangsa/approval-system/pull/101?utm_source=chatgpt.com)
+Linked issue
+[#17 — Sprint 3 full-stack feature](https://github.com/oangsa/approval-system/issues/17?utm_source=chatgpt.com)
+Author
+@kittipichcha
+Independent reviewer
+@oangsa
+Head commit
+f0f1c80
+Base commit
+49aa61f
+Target branch
+sprint-3-staging
+Changed files
+206
+Commits
+34
+Lines changed
++16,515 / −1,986
+GitHub mergeable
+Yes
+Independent approval
+Pending
+Current hosted CI — head f0f1c80Pull request verification
+Passed
+Push verification
+Passed
+Project automation
+Passed
+Verified directly through GitHub Actions: [PR run](https://github.com/oangsa/approval-system/actions/runs/47627880402?utm_source=chatgpt.com) · [Push run](https://github.com/oangsa/approval-system/actions/runs/47627875310?utm_source=chatgpt.com)
+The final-head CI runs are no longer pending, contrary to the current PR description and latest issue update. Both have completed successfully.
+The scope of this PR is substantial because it modifies four features and introduces cross-cutting localization and accessibility changes across previously completed application modules. Passing CI is a positive signal, but it does not independently establish that every frozen requirement has been satisfied.
+2. Verdict
+Changes Requested — partial review
+Blocking findings3
+Non-blocking4
+New contract decisions0
+Of the three confirmed blockers, one requires application code changes. The other two concern manual acceptance and independent teammate approval.
+I would not recommend another application-wide redesign or refactoring cycle. The inspected architecture and existing automated verification provide a reasonable foundation. The remaining confirmed work should be narrowly scoped.
+This is not an exhaustive certification of all 206 changed files. Some mandatory review-skill files are unavailable in this environment, and I could not independently execute the application locally.
+3. Ground-truth requirement verification
+I used Issue #17, the frozen product/API/UI specifications, feature-level acceptance criteria and the repository's AGENTS.md as the review authorities.
+Feature
+Requirement
+Acceptance criterion
+Review status
+R17 — Responsive UX
+FR-040
+AC-040
+Partial — B01, B02
+O21 — PDF export
+FR-050
+AC-050
+Supported by inspected code and CI
+O24 — Dark mode
+FR-051
+AC-051
+Automated checks passed; B02 pending
+O25 — Thai/English
+FR-052
+AC-052
+Partial — B02 pending
+Integration and delivery
+I17-AC11–12
+Definition of Done
+B03 pending
+Locked decisions
+These decisions must remain unchanged during remediation.
+Decision
+Required implementation
+Action
+D17-01
+Export current filtered, sorted and paginated report using ReportingService.Search()
+Preserve
+D17-02
+Theme and language stored in non-sensitive SSR-readable cookies
+Preserve
+D17-03
+PDFKit, bundled Noto Sans Thai fonts, aggregate-only data
+Preserve
+D17-04
+Typed dictionaries, React Context, Bangkok timestamps, unchanged calendar-only dates
+Preserve
+D-01
+Node.js 24, npm Workspaces, Elysia, Drizzle, React Router 7
+Preserve
+No new database migration, endpoint, authorization model or external localization library is required by the confirmed remediation findings.
+4. PR description mapping
+PR claim
+Evidence inspected
+Result
+Authorized PDF export
+Reporting route and application service
+Consistent
+Exact filters and pagination
+Shared report schema and PostgreSQL tests
+Consistent
+PDF binary validation
+reporting.ts and download utility
+Consistent
+Theme persistence
+Preference provider, cookies and SSR root
+Consistent
+Localized administrator sorting
+RequestTypesListPage
+Fixed in current code
+Preserve decision state during language changes
+ReviewTaskPage, IR-08A–F specification
+Consistent with fix
+Long report filter wrapping
+ReportsPage, browser regression coverage
+Fixed in current code
+Safe localized error feedback
+Several request and login components
+Incomplete — B01
+Final-head CI
+GitHub Actions
+Passed; description outdated
+Independent teammate approval
+GitHub review history
+Pending
+5. Requirement → implementation → test → evidence matrix
+The following maps the 12 feature-level acceptance criteria from the [Issue #17 acceptance criteria document](https://github.com/oangsa/approval-system/blob/f0f1c80d4332ba6c54063a852d8661e6e86b6013/docs/features/pdf-report-design-localization/acceptance-criteria.md?utm_source=chatgpt.com).
+AC
+Implementation
+Primary tests
+Status
+I17-AC01
+ReportingRoutes.ts, reporting.ts schema
+BIN-01–06, EP-075
+CI passed
+I17-AC02
+ReportingService.ExportPdf, Search
+FT-050, SEC-10
+Inspected
+I17-AC03
+ReportsPage, exportPdf, download utility
+IR-04, IR-05, E2E-12
+Inspected
+I17-AC04
+PreferencesProvider, root.tsx
+E2E-14, OPS-05
+Manual pending
+I17-AC05
+Typed translations and preference context
+I18N tests, IR-07–09
+Manual pending
+I17-AC06
+Localized metadata and date formatters
+PDF-UNIT, UI-24
+Manual pending
+I17-AC07
+Semantic statuses and theme tokens
+IR-01, UI-02
+Manual pending
+I17-AC08
+Responsive shell and collections
+E2E-13, IR-09
+Partial verification
+I17-AC09
+Dialogs, keyboard navigation and focus
+UI-21, OPS-06
+Manual pending
+I17-AC10
+Error handling and session isolation
+UI-20, SEC-14, E2E-15
+Fail — B01
+I17-AC11
+Build and integration verification
+Full CI pipeline
+Hosted CI passed
+I17-AC12
+Documentation and review governance
+DoD, independent review
+Pending — B03
+CI passing is execution evidence for the automated suites, not proof that every assertion required by every AC exists.
+6. Blocking findings
+B01 — Request IDs are discarded in several error-handling flows
+Implementation defect
+Violates: FR-040, BR-073, I17-AC10 and the Issue #17 UI contract's safe-error and support-ID requirements.
+The shared error localization system correctly supports retaining request IDs. However, several components either fail to render the ID or discard the original API failure before rendering.
+Affected locations
+File
+Evidence
+Current problem
+[RequestTypeFilter.tsx:62–73](https://github.com/oangsa/approval-system/blob/f0f1c80d4332ba6c54063a852d8661e6e86b6013/apps/web/app/modules/requests/RequestTypeFilter.tsx?utm_source=chatgpt.com#L62-L73)
+Renders error.message only
+Support ID omitted
+[RequestEditPage.tsx:35–38](https://github.com/oangsa/approval-system/blob/f0f1c80d4332ba6c54063a852d8661e6e86b6013/apps/web/app/modules/requests/RequestEditPage.tsx?utm_source=chatgpt.com#L35-L38)
+Renders error.message only
+Draft-loading failure loses visible ID
+[RevisionHistory.tsx:24–67](https://github.com/oangsa/approval-system/blob/f0f1c80d4332ba6c54063a852d8661e6e86b6013/apps/web/app/modules/requests/RevisionHistory.tsx?utm_source=chatgpt.com#L24-L67)
+Stores error: true
+Both revision-list and snapshot failures discard API metadata
+[useRequestTypeSelection.ts:15–36](https://github.com/oangsa/approval-system/blob/f0f1c80d4332ba6c54063a852d8661e6e86b6013/apps/web/app/modules/requests/useRequestTypeSelection.ts?utm_source=chatgpt.com#L15-L36)
+Retains only id and terminal
+Request ID discarded
+[RequestListPage.tsx:163](https://github.com/oangsa/approval-system/blob/f0f1c80d4332ba6c54063a852d8661e6e86b6013/apps/web/app/modules/requests/RequestListPage.tsx?utm_source=chatgpt.com#L163)
+Displays selected-type failure
+No support ID
+[LoginForm.tsx:77–115](https://github.com/oangsa/approval-system/blob/f0f1c80d4332ba6c54063a852d8661e6e86b6013/apps/web/app/modules/auth/LoginForm.tsx?utm_source=chatgpt.com#L77-L115)
+Stores only classified error kind
+HTTP server failure metadata discarded
+Why this is blocking
+The feature-level I17-AC10 explicitly requires safe errors with requestId for server failures across application views. This is not merely a preference for more detailed error messages.
+Example failure flowUser loads a request revision
+API returns HTTP 503
+Safe error code: SERVICE_UNAVAILABLE
+Request ID: request-id-123
+Current behavior
+Could not load revisions.
+Retry
+Request ID discarded
+Required behavior
+Service temporarily unavailable.
+Request ID: request-id-123
+Retry
+The implementation already has suitable reusable solutions in presentLocalizedFailure, formatMessageFailure and formatErrorWithRequestId. The fix should reuse them instead of introducing another error framework.
+Verification status: Confirmed through static source inspection. I did not reproduce these six surfaces in a running browser.
+B02 — Manual OPS-05 and OPS-06 acceptance remains incomplete
+Missing mandatory evidence
+Violates: I17-AC04–07, I17-AC09 and the feature Definition of Done.
+The automated tests provide substantial coverage, including theme switching, localized headings, keyboard interaction, responsive layouts and destructive-button contrast.
+However, the authoritative [test specification](https://github.com/oangsa/approval-system/blob/f0f1c80d4332ba6c54063a852d8661e6e86b6013/docs/specs/test.md?utm_source=chatgpt.com#L500-L509) requires:
+OPS-05: Localization, theme, configured-label fallback and readable semantic states across critical screens.
+OPS-06: Automated accessibility checks plus manual keyboard navigation covering the wizard, dialogs, tabs and mobile cards.
+The current verification ledger explicitly leaves clause-level manual acceptance pending.
+Required fix: Complete the manual verification matrix in Section 15. Do not rewrite working application code unless a specific acceptance failure is reproduced.
+B03 — Independent teammate approval is outstanding
+Governance gate
+Violates: I17-AC12, Definition of Done item 6 and AGENTS.md branch workflow.
+GitHub currently records a CHANGES_REQUESTED review from @oangsa on December 5, 2026.
+The original blocking issue concerned white text on destructive red buttons in dark mode. The inspected current implementation addresses that defect through:
+--destructive-foreground theme tokens.
+text-destructive-foreground in DecisionActions.tsx.
+The same treatment in DecisionDialog.tsx.
+IR-01 browser regression coverage.
+However, the two original review threads remain unresolved, and an updated teammate approval has not been submitted.
+Required fix: Complete B01 and B02, provide the resulting verification evidence to @oangsa and obtain independent re-review. Do not resolve the human review by self-approval.
+[Original teammate review](https://github.com/oangsa/approval-system/pull/101?utm_source=chatgpt.com#pullrequestreview-6204206883)
+7. Non-blocking findings
+ID
+Finding
+Required or recommended action
+N01
+PR and verification records describe final-head CI as pending
+Append actual successful CI results with run IDs and reviewed SHA
+N02
+Duplicate review-finding identifiers across remediation rounds
+Introduce round-qualified IDs and preserve historical references
+N03
+Thai report labels are displayed locally, but free-text search operates on canonical backend labels
+Clarify search behavior in UI help text if desired; do not change the frozen search API
+N04
+Twelve development dependency advisories remain, including one critical and one high
+Continue separately under [Issue #102](https://github.com/oangsa/approval-system/issues/102?utm_source=chatgpt.com); reassess runtime image exposure
+N02 — Review traceability ambiguity
+The [verification ledger](https://github.com/oangsa/approval-system/blob/f0f1c80d4332ba6c54063a852d8661e6e86b6013/docs/features/pdf-report-design-localization/verification.md?utm_source=chatgpt.com) uses the same identifiers for different defects in different review rounds.
+Finding ID
+Earlier meaning
+Later meaning
+IR-B01
+Destructive-button contrast
+Administrator sorting
+IR-B02
+Decision error localization
+Review task state preservation
+IR-B03
+Collaboration error localization
+Verification synchronization
+IR-N01
+PDF binary signature validation
+Report filter-chip overflow
+These are different findings and should remain independently traceable.
+Use round-qualified aliases, for example R1-IR-B01 and R2-IR-B01, while retaining the original historical references.
+This does not directly cause a runtime defect, so I have not classified it as an application blocker.
+N04 — Dependency security
+Issue #102 already documents the remaining advisory exposure and notes that the Dockerfiles include installed development dependencies.
+A production-only audit returning zero advisories does not establish that vulnerable development packages are absent from the deployed image.
+Keep the dependency remediation separate from Issue #17 unless evidence demonstrates an exploitable production runtime path that changes the merge-risk assessment.
+8. Previous review finding disposition
+I would avoid reopening previously fixed defects without new evidence.
+Previous finding
+Current evidence
+Disposition
+Destructive contrast
+Semantic foreground tokens and updated controls
+Fixed statically
+Administrator sorting in Thai
+Localized column keys mapped to canonical sort fields
+Fixed statically
+Locale switch resets reviewer workflow
+Locale-independent task-loading effect
+Fixed statically
+Long report search chips overflow
+min-w-0, max-w-full, wrap-anywhere
+Fixed statically
+PDF enabled before successful report load
+reportReady guards action and handler
+Fixed statically
+Invalid binary downloaded as PDF
+%PDF- validation before download
+Fixed statically
+Zod production vulnerability
+Shared Zod upgrade and compatibility schema
+Remediation recorded
+Previous B04–B07 and N04–N06
+Earlier issue remediation records
+Not exhaustively reverified
+The old contrast review should be re-reviewed rather than treated as a newly discovered code defect.
+9. Real-world edge cases
+Scenario
+Existing protection inspected
+Status
+Requester manipulates PDF department filter
+Shared backend reporting scope
+Covered by PG test
+Reviewer exports historic-only request data
+Reporting authorization
+Covered by PG test
+Administrator exports private request content
+Aggregate-only renderer interface
+Covered by PG test
+User repeatedly clicks PDF download
+Busy state and abort-reference guard
+Covered
+Logout during PDF generation
+Abort signal and session generation check
+Covered
+Malformed PDF response
+Binary content type and signature checks
+Covered within specified limits
+Language switch during pending approval
+Locale-independent task loading
+Covered
+OS theme changes while explicit dark/light is selected
+Preference resolution
+Automated coverage
+Report date range invalid
+Schema and native validation
+Automated coverage
+Server failure during request revision or type lookup
+Request ID discarded
+B01
+Keyboard navigation across critical screens
+Automated checks plus pending manual acceptance
+B02
+10. Security and authorization review
+The PDF export follows the appropriate authorization and application-service path.
+POST /api/v1/reports/requests/pdf
+Bearer authentication
+Shared reportSearchSchema validation
+ReportingService.ExportPdf()
+ReportingService.Search()
+Current actor verification and reportScope()
+Requester
+Own requests
+Reviewer
+Permitted actionable requests
+Administrator
+Safe aggregates
+Authorized aggregate rows only
+No private payloads, comments or attachments
+PDFKit → application/pdf → Browser download
+I found no confirmed authorization bypass in this inspected path.
+Relevant PostgreSQL tests verify requester scope, reviewer scope, administrator privacy, pagination, foreign filter manipulation, revoked identities and concurrent read consistency.
+No security architecture changes are necessary for B01.
+11. Test and CI review
+Recorded local verification
+Unit/API/component/contracts950
+107 test files
+PostgreSQL integration323
+31 test files
+Playwright Chromium84
+Reported passed
+Initialization and release15
+Reported passed
+Total reported local test cases1,372
+Hosted CI passed
+Local counts are taken from the PR's recorded verification results at fc0e74d. Hosted success was independently checked at f0f1c80. I did not independently rerun these test cases.
+The latest hosted pipeline also confirms successful typechecking, linting, workspace builds, PostgreSQL integration, database migration and seed, release harness, browser tests and all three Docker image builds.
+The remaining regression gap identified in this review is the preservation and display of support IDs across the affected error paths.
+12. Regression and scope review
+Issues [#11](https://github.com/oangsa/approval-system/issues/11?utm_source=chatgpt.com) and [#12](https://github.com/oangsa/approval-system/issues/12?utm_source=chatgpt.com), the integration prerequisites, are closed. Their reporting and collection-query infrastructure is present in the inspected code. Full dependency acceptance was not independently re-audited.
+Area
+Remediation scope
+Reporting backend
+Verify only
+Authorization and role permissions
+Verify only
+Database schema
+No change
+Request/approval state transitions
+No change
+Existing PDF generation
+Verify only
+Theme and localization architecture
+Preserve
+Request and login error rendering
+Modify
+Regression tests
+Add targeted cases
+Issue #17 documentation
+Synchronize
+Issue #102 dependencies
+Separate issue
+Sprint promotion
+After acceptance
+13. Documentation cross-check
+Document
+Required action
+AGENTS.md
+Follow existing rules; no modification
+docs/specs/specifications.md
+Preserve frozen requirements
+docs/specs/api-specs.md
+Preserve API contract
+docs/specs/ui-specs.md
+Preserve frozen UI requirements
+Feature acceptance-criteria.md
+Preserve I17-AC01–12
+Feature api-contract.md
+No change required
+Feature data-contract.md
+No change required
+Feature ui-contract.md
+Record corrected support-ID coverage
+Feature sts.md
+Add targeted regression mappings
+Feature verification.md
+Append actual CI, fix and manual evidence
+docs/specs/test.md
+Add regression references
+docs/specs/traceability.md
+Connect new tests to I17-AC10
+apps/web/I18N_INVENTORY.md
+Record corrected error surfaces
+README.md
+Verify only; no unnecessary rewrite
+ai_use.md
+Append actual prompt and work record
+Issue #17
+Synchronize after implementation
+PR #101
+Synchronize after verification
+14. Detailed implementation plan for the coding agent
+The following is the proposed remediation sequence. The coding agent should not independently change the architecture, acceptance criteria, permissions or scope.
+Phase 0 — Establish a safe baseline
+Work on the existing Issue #17 feature branch.
+git fetch origin git status --short git branch --show-current git rev-parse HEAD
+Reviewed baseline:
+f0f1c80d4332ba6c54063a852d8661e6e86b6013
+Required branch:
+feature/17-sprint-3-full-stack-pdf-reports-responsive-ui-dark-mode-i18n
+If the current revision differs, inspect the intervening changes before applying this plan. Do not overwrite existing work or reset the branch.
+Read AGENTS.md and the applicable feature contracts before editing.
+Phase 1 — Fix B01: preserve safe error IDs
+File-level implementation sequence
+Order
+File
+Exact change
+1
+apps/web/app/modules/requests/RequestTypeFilter.tsx
+Render the existing error.requestId alongside the localized message
+2
+apps/web/app/modules/requests/RequestEditPage.tsx
+Render the existing error.requestId in the draft-loading error alert
+3
+apps/web/app/modules/requests/RevisionHistory.tsx
+Replace Boolean error state with the original failure and derive localized feedback at render time for both list and snapshot failures
+4
+apps/web/app/modules/requests/useRequestTypeSelection.ts
+Retain request ID from the API failure while preserving resource ID, terminal classification and retry behavior
+5
+apps/web/app/modules/requests/RequestListPage.tsx
+Render the selected-type failure's request ID
+6
+apps/web/app/modules/auth/LoginForm.tsx
+Retain request ID alongside the existing classified login error
+7
+Shared i18n utilities
+Reuse existing functionality; modify only if a demonstrated shared defect requires it
+Frozen implementation behavior
+For B01, use these exact rules:
+Store semantic error information rather than pre-translated strings.
+Translate error messages and support-ID labels using the current locale at render time.
+Reuse presentLocalizedFailure or formatErrorWithRequestId where appropriate.
+Preserve existing retry and terminal-error behavior.
+Preserve form values, filters, selected resources, pending operations and session-generation checks.
+Display an available request ID unchanged.
+Do not invent a request ID when none exists.
+Do not render stack traces, SQL, raw transport bodies, tokens or private information.
+Switching languages must not refetch or replay a pending operation.
+Successful retries must clear the corresponding error and its request ID.
+Do not modify backend response schemas.
+The existing AuditTimeline.tsx and RequestDetailPage.tsx implementations provide examples of the expected error rendering pattern.
+Proposed commit
+fix(ui): preserve request IDs in localized error flows
+Commit only after the applicable regression tests pass and commit authorization is available.
+Phase 2 — Add targeted regression coverage
+Use the following proposed regression IDs for the new finding. These IDs are new planning labels, not existing executed tests.
+Test ID
+Scenario
+Required assertion
+I17-ERR-01
+Type lookup receives HTTP 503
+Localized safe message, exact request ID and retry
+I17-ERR-02
+Draft resume receives HTTP 500
+Safe message, exact request ID and existing navigation
+I17-ERR-03
+Revision list receives HTTP 503
+Request ID displayed; retry clears error
+I17-ERR-04
+Revision snapshot receives HTTP 500
+Request ID displayed without exposing stale snapshot data
+I17-ERR-05
+Selected request type lookup fails
+ID survives hook-to-component boundary
+I17-ERR-06
+Login receives HTTP 503
+Safe login feedback and exact request ID
+I17-ERR-07
+Language changes while an error is visible
+Message and label translate; ID stays unchanged; no extra request
+I17-ERR-08
+Network failure has no request ID
+Safe fallback shown; no fabricated or empty ID label
+I17-ERR-09
+Successful retry
+Previous error and support ID disappear
+I17-ERR-10
+Account changes while response is pending
+No previous-user failure or private state becomes visible
+Test files
+Action
+Path
+Modify
+apps/web/tests/components/requestList.test.tsx
+Modify
+apps/web/tests/components/requestLifecycle.test.tsx
+Modify
+apps/web/tests/components/requestDetail.test.tsx
+Create if no existing dedicated equivalent is present
+apps/web/tests/components/loginErrors.test.tsx
+Use existing mock API failure helpers, preference providers and session fixtures. Do not introduce a new test framework.
+First reproduce each defect with a failing assertion on the baseline, then apply its fix and verify the test passes.
+Run from the repository root:
+npm ci npm run test:web npm run typecheck npm run lint
+Expected outcome: all new regression tests pass, and no existing test is skipped, weakened or removed.
+15. Phase 3 — Complete B02 manual acceptance
+Automated tests are already in place. The next step is to fill the explicit manual evidence gap.
+Manual acceptance checklist
+0 of 12 verification groups completed
+0%
+OPS-05 — Localization and themes
+Public landing, login and account recovery
+English/Thai text, preferences, safe errors and legible controls
+Requester dashboard and request collection
+Theme, status labels, filters and empty/loading states
+Request wizard and detail
+Thai field labels, English fallback, preserved input, Bangkok timestamps
+Reviewer queue and decision dialog
+Theme contrast, language switching, decision reason preservation
+Reports and settings
+PDF feedback, filters, language and theme persistence
+Administrator screens
+Localized tables, lookups, configuration and sorting
+OPS-06 — Accessibility and responsiveness
+Desktop keyboard navigation
+Skip link, sidebar, visible focus and logical tab order
+Mobile navigation drawer
+390px layout, focus trap, Escape and trigger restoration
+Request wizard and validation
+Keyboard operation, field labels, error association and focus
+Request detail tabs
+Keyboard tab selection, visible focus and content access
+Review decision and filter dialogs
+Focus trap, Escape, confirmation and focus return
+Responsive cards and reduced motion
+390px, 820px and 1440px; no page overflow or blocking motion
+Copy checklist status
+Each manual check must record the actual reviewer, tested revision, viewport, actor role, locale, theme, expected behavior, observed result and evidence reference.
+Do not mark a group passed merely because the page loaded successfully.
+Environment combinations
+Dimension
+Required values
+Language
+English, Thai
+Theme
+Light, Dark, System
+System appearance
+Light, Dark, live OS change
+Viewport
+390px, 820px, 1440px
+Role
+Requester, Reviewer, Administrator; public where applicable
+Motion
+Normal, Reduced
+Error state
+Recoverable server error, applicable validation and forbidden states
+Use seeded, disposable test accounts and data. Production accounts are not required.
+16. Phase 4 — Synchronize documentation and evidence
+Update the feature documentation under:
+docs/features/pdf-report-design-localization/
+File
+Required update
+sts.md
+Map I17-ERR-01–10 to I17-AC10 and UI-20
+ui-contract.md
+Record support-ID rendering across affected surfaces
+verification.md
+Append remediation results, final CI evidence and manual OPS-05/06 results
+docs/specs/test.md
+Reference targeted regression cases
+docs/specs/traceability.md
+Connect implementation and test evidence
+apps/web/I18N_INVENTORY.md
+Record updated error handling
+ai_use.md
+Append actual assistance record
+Also resolve N01 and N02 in the same documentation update.
+Do not remove historical failed runs or previous review findings. Distinguish historical status from current status.
+Proposed commit
+docs(issue-17): synchronize acceptance and regression evidence
+17. Phase 5 — Migration and database verification
+New migration implementation: not applicable.
+Issue #17 explicitly prohibits introducing new schema migrations. B01 affects frontend error handling only.
+Existing migration compatibility must nevertheless remain verified.
+npm run db:test:migrate npm run test:initialization npm run db:test:seed npm run test:integration
+Expected results:
+Check
+Expected outcome
+Existing migrations
+Apply successfully
+Initialization
+Pass
+Seed
+Complete successfully
+Reporting queries
+Preserve existing behavior
+Authorization
+No regression
+Schema diff
+No new migration or schema changes
+Use the repository's guarded disposable database configuration. Never reset or reseed the production database.
+18. Phase 6 — Full verification
+Run the existing repository verification gates from the root.
+npm ci npm audit --omit=dev npm ls zod npm run check npm run test:initialization
+With the correctly configured disposable PostgreSQL database:
+RUN_BUILT_HTTP_SMOKE=1 npm run test:integration npm run test:release npm run test:e2e
+Use the existing platform-specific equivalent for the environment variable if running under PowerShell.
+Then check the final diff:
+git diff --check git status --short git diff --stat
+Record the actual number of tests, skipped tests, command exit codes, environment versions and verified commit SHA.
+The new regression suite should increase coverage. Do not require an exact predetermined total test count.
+19. Debugging and failure recovery
+Failure
+Investigate
+Required response
+Missing request ID
+API failure → state → presenter → JSX
+Locate the first layer discarding metadata
+Error remains English after locale switch
+Stored error state and translation context
+Retain semantic failure; translate at render time
+Locale switch triggers refetch
+useEffect dependencies
+Remove presentation-only dependencies where behavior permits
+Retry retains old error
+Success and retry state transitions
+Clear matching failure state
+Previous account data appears
+Session generation, abort guard and component ownership
+Preserve or restore existing isolation boundary
+Login error becomes overly detailed
+Error classification and formatting
+Retain safe classification; display only safe ID
+PostgreSQL tests fail
+Disposable DB configuration, migrations and fixtures
+Classify environment versus implementation failure
+Browser tests fail after locale switch
+Localized accessible names and locators
+Correct test locators without weakening behavior assertions
+Hosted CI fails
+Exact failing job and step logs
+Reproduce and fix; do not bypass the gate
+An unexpected business-rule change, API contract conflict or need for a database migration must stop the implementation packet. Those changes are outside the approved remediation scope.
+20. Commit and merge plan
+Current feature baseline
+f0f1c80 — hosted verification passed
+Commit 1 — B01
+Fix error-ID preservation and add regression tests
+Manual OPS-05 and OPS-06 — B02
+Complete evidence matrix and correct any reproduced mandatory failures
+Commit 2 — Documentation
+Synchronize tests, traceability, CI evidence and issue history
+Final-head CI and independent re-review — B03
+All required checks passed and @oangsa approval recorded
+Subsequent reviewed promotionfeature/17-...
+sprint-3-staging
+dev
+main
+Do not automatically merge or promote between branches. Each transition requires its own reviewed PR under the current repository rules.
+21. Verification performed and limitations
+I applied the available review-pr, planning-agent and plan-to-fix instructions. The following records the actual review coverage rather than claiming that every mandatory skill ran.
+Review pass
+Status
+Scrutinize
+Targeted flow and intent inspection; standalone skill unavailable
+Review-agent
+Targeted code-path and defect inspection; standalone skill unavailable
+Code-review — Standards
+Partial inspection against AGENTS.md
+Code-review — Spec
+Partial inspection against frozen and feature-level specifications
+Thermo-nuclear
+Targeted architecture inspection; standalone skill unavailable
+Review-pr
+Applied; complete clause-level coverage not achieved
+Planning-agent
+Applied to confirmed findings
+Plan-to-fix
+Ordered remediation prepared; execution not authorized
+GitHub Actions verification
+Independently checked
+Local application execution
+Not run
+Manual accessibility verification
+Not run
+Complete 206-file line-by-line audit
+Not completed
+The unavailable standalone skills and lack of exhaustive source/runtime inspection prevent me from declaring the full review or implementation handoff complete under your strict review process.
+22. Agent handoff summary
+PR #101 — Scoped remediation instructions
+Repository: oangsa/approval-system
+Issue: #17
+Reviewed baseline: f0f1c80d4332ba6c54063a852d8661e6e86b6013
+Authorization: Plan only until explicitly approved.
+Required work
+B01 — Error request-ID preservation
+Correct RequestTypeFilter, RequestEditPage, RevisionHistory, useRequestTypeSelection, RequestListPage and LoginForm so HTTP server failures retain and display their safe request IDs.
+Reuse the existing semantic error state, localization utilities and session guards. Preserve retry behavior, input values, operation state and API contracts.
+Add regression tests I17-ERR-01–10 as specified in the review plan. Demonstrate baseline failure and corrected passing behavior.
+B02 — Manual acceptance
+Complete OPS-05 and OPS-06 using the manual acceptance matrix. Record actual observed results, revision, reviewer and evidence. Do not fabricate sign-off or substitute screenshots for behavioral verification.
+B03 — Independent approval
+After remediation and final-head CI, request independent teammate re-review from @oangsa. Do not self-approve, merge or promote without authorization.
+Documentation
+Synchronize STS, UI contract, test specification, traceability, verification ledger, localization inventory and AI-use records.
+Record the completed hosted runs 47627880402 and 47627875310 as successful at the reviewed baseline. Disambiguate duplicate review-finding IDs by review round.
+Restrictions
+No database schema changes or new migrations.
+No backend authorization redesign.
+No changes to frozen decisions D17-01–04.
+No additional PDF or analytics features.
+No unrelated dependency upgrades; Issue #102 remains separate.
+No weakening or skipping tests.
+No commits, pushes or merges without applicable authorization.
+Verification
+Run the targeted regression suite, complete npm check, guarded database migration and initialization, PostgreSQL integration, release harness and Chromium E2E suite. Record actual outcomes.
+The final independent review must complete the unavailable review-skill passes and outstanding clause-level coverage before declaring the PR merge-ready.
+23. Final traceability audit
+Finding
+Owner
+Completion condition
+B01
+@kittipichcha
+Correct error handling and passing regression tests
+B02
+Feature owner and acceptance reviewer
+Completed manual OPS-05/06 evidence
+B03
+@oangsa
+Independent approval on the final reviewed revision
+N01
+Feature owner
+Current CI status recorded
+N02
+Feature owner
+Review-round identifiers disambiguated
+N03
+Feature owner
+Optional search clarification
+N04
+Issue #102 owner
+Separate security maintenance verification
+My recommendation: Fix the confirmed support-ID defect in one bounded implementation change, complete manual acceptance, synchronize the documentation and obtain independent re-review.
+Do not restart PDF, theme, localization or reporting architecture implementation. The inspected evidence does not justify that additional work.
+No repository files, issue comments, PR reviews, branches or commits were modified during this review.
+reflection/output: Verified baseline `f0f1c80d4332ba6c54063a852d8661e6e86b6013` on `feature/17-sprint-3-full-stack-pdf-reports-responsive-ui-dark-mode-i18n`, audited all `B01` error-rendering flows plus sibling surfaces across `apps/web/app`, and executed bounded remediation packets while preserving `D17-01`–`D17-04`, API/data contracts, and database migrations. Implemented `B01` (`RequestTypeFilter.tsx`, `RequestEditPage.tsx`, `RevisionHistory.tsx`, `useRequestTypeSelection.ts`, `RequestListPage.tsx`, `LoginForm.tsx`, plus sibling `RequestWizard.tsx`) with `RED`->`GREEN` regressions `I17-ERR-01`–`I17-ERR-10` across six component test suites (`107` files / `967` tests passed). During live Chromium `OPS-05`/`OPS-06` execution (`ops05-ops06.spec.ts`), `OPS-06.5` reproduced missing modal `Tab` focus-wrapping on `DecisionDialog.tsx` and five sibling `<dialog>` modals, hidden responsive branch inclusion and nested `<dialog>` synthetic `onCancel`/`Tab`/`onClick` bubbling in `CollectionDialog.tsx`, and non-stale cancel trigger unmounting in `EscalationsPage.tsx`/`ReassignDialog.tsx`; commissioned `revision: 2` and `revision: 3` fix packets exporting a single shared `trapDialogTab` + nested-dialog event isolation in `CollectionDialog.tsx` with `RED`->`GREEN` component regressions before pausing at a subagent quota limit.
+
+## Issue #17 assistance
+
+@kittipichcha
+prompt: continue
+reflection/output: Resumed after the quota reset, verified nested `CollectionDialog` `GREEN` tests (`decisionDialog.test.tsx` `11/11` and `policies.test.tsx` `9/9`), and completed the 7-stage `round4-verify.ps1` verification pipeline on the post-fix working tree against guarded disposable PostgreSQL 18 (`127.0.0.1:55439`, SQL `data_directory` verified): `npm ci`, `npm audit --omit=dev` (`0` production advisories, `zod@4.6.6`, `12` dev-only advisories tracked in Issue #102), `npm run check` (`typecheck`, `eslint`, `107` files / `975` passed tests, `@workflow/api` + `@workflow/web` + `@workflow/contracts` builds), `db:test:migrate` + `test:initialization` (`1/1`) + `db:test:seed` + `RUN_BUILT_HTTP_SMOKE=1 npm run test:integration` (`31` files / `323` passed tests), `npm run test:release` (`14/14`), fresh-DB `npm run test:e2e` (`84/84` Chromium tests), and fresh-DB live Chromium `ops05-ops06.spec.ts` (`12/12` groups `OPS-05.1`–`OPS-06.6` in `ops05-ops06-evidence.json` + 16 screenshots). Independently verified hosted CI runs `47627880402` and `47627875310` (`completed / success` on `f0f1c80`), synchronized `verification.md` (with `R1`–`R5` round-qualified finding IDs), `sts.md`, `ui-contract.md`, `plan.md`, `docs/specs/test.md`, `docs/specs/traceability.md`, `apps/web/I18N_INVENTORY.md`, and `ai_use.md`, and ran a read-only `review-pr` audit; left git commits, push, and GitHub PR/Issue updates uncommitted pending explicit owner authorization.
+
+## Issue #17 assistance
+
+@kittipichcha
+prompt: commit and push 
+reflection/output: With explicit owner authorization, staged and created three scoped atomic commits atop `f0f1c80d4332ba6c54063a852d8661e6e86b6013` on `feature/17-sprint-3-full-stack-pdf-reports-responsive-ui-dark-mode-i18n`: `7122472` (`fix(ui): preserve request IDs in localized error flows`), `7069db8` (`fix(ui): isolate modal dialog focus traps and cancel focus`), and `docs(issue-17): synchronize acceptance and regression evidence` (recording exact verified source revision `7069db8eff73acb6cc5f7567550edca957c5c5b5` and appending verbatim AI assistance records without modifying source or test files). Verified `git diff --cached --check` and zero remaining `apps/` code diff against the `round4-verify.ps1` verified tree, and pushed `feature/17-sprint-3-full-stack-pdf-reports-responsive-ui-dark-mode-i18n` to `origin`. No merge, self-approval, or unrequested GitHub PR/issue edit was performed.

@@ -81,13 +81,13 @@ test("two-stage parallel approval progresses through waiting and partial votes",
         await vote(peer!, slot(1, peerId), "Stage 2");
         await owner!.reload();
         await expect(owner!.getByRole("region", { name: "Stage 2" })).toContainText("active");
-        await vote(reviewer!, slot(2, reviewerId), "PENDING");
+        await vote(reviewer!, slot(2, reviewerId), "Pending approval");
         await owner!.reload();
         await expect(owner!.getByRole("region", { name: "Stage 2" })).toContainText("1 of 2 approved");
         await owner!.setViewportSize({ width: 390, height: 844 });
         expect(await owner!.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         await owner!.screenshot({ path: testInfo.outputPath("partial-mobile.png"), fullPage: true });
-        await vote(peer!, slot(2, peerId), "APPROVED");
+        await vote(peer!, slot(2, peerId), "Approved");
     }
     finally
     {

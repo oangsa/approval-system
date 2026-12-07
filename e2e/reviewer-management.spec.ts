@@ -56,7 +56,7 @@ test("E2E-07 persisted delegation/revoke, routing-only reassignment and stale or
         await expect(delegate.getByRole("row").filter({ hasText: request.requestNumber! })).toBeVisible();
         await page.getByRole("button", { name: "Revoke delegation", exact: true }).click();
         await page.getByRole("button", { name: "Confirm revoke", exact: true }).click();
-        await expect(page.getByText("REVOKED", { exact: true }).first()).toBeVisible();
+        await expect(page.getByRole("cell", { name: "Revoked", exact: true })).toBeVisible();
         await delegate.reload();
         await expect(delegate.getByText("No reviews match your filters.")).toBeVisible();
         await createGrant(page, item.delegate.displayName);

@@ -7,12 +7,12 @@ import {
     type Notification,
 } from "@workflow/contracts";
 import { notificationsApi, type INotificationRequestOptions } from "~/api/notifications";
-import { presentFailure } from "~/modules/requests/requestPresentation";
+import type { TranslationKey } from "~/lib/i18n";
 
 export interface INotificationDestination
 {
     to: string;
-    label: string;
+    label: TranslationKey;
 }
 
 /** Validates query shape and executes notification search for the active session. */
@@ -37,12 +37,6 @@ export async function markAllNotificationsRead(options?: INotificationRequestOpt
     return markAllReadResultSchema.parse(result);
 }
 
-/** Maps transport or server errors to safe copy without leaking private details. */
-export function notificationFailure(error: unknown, fallback = "Could not load notifications."): string
-{
-    return presentFailure(error, fallback).message;
-}
-
 /** Computes a safe UI navigation target based on notification kind and role boundaries. */
 export function notificationDestination(notification: Notification): INotificationDestination | null
 {
@@ -51,7 +45,7 @@ export function notificationDestination(notification: Notification): INotificati
         const to = notification.taskId
             ? `/admin/escalations?taskId=${encodeURIComponent(notification.taskId)}`
             : "/admin/escalations";
-        return { to, label: "Open escalations" };
+        return { to, label: "notification.openEscalations" };
     }
 
     if (
@@ -62,11 +56,11 @@ export function notificationDestination(notification: Notification): INotificati
     {
         if (notification.taskId)
         {
-            return { to: `/reviews/${encodeURIComponent(notification.taskId)}`, label: "Open review task" };
+            return { to: `/reviews/${encodeURIComponent(notification.taskId)}`, label: "notification.openReviewTask" };
         }
         if (notification.requestId)
         {
-            return { to: `/requests/${encodeURIComponent(notification.requestId)}`, label: "Open request" };
+            return { to: `/requests/${encodeURIComponent(notification.requestId)}`, label: "notification.openRequest" };
         }
         return null;
     }
@@ -78,7 +72,7 @@ export function notificationDestination(notification: Notification): INotificati
 
     if (notification.requestId)
     {
-        return { to: `/requests/${encodeURIComponent(notification.requestId)}`, label: "View request" };
+        return { to: `/requests/${encodeURIComponent(notification.requestId)}`, label: "notification.viewRequest" };
     }
 
     return null;

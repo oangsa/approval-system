@@ -82,7 +82,7 @@ export function createApplication(
                     if (request.method === "OPTIONS")
                     {
                         const method = request.headers.get("access-control-request-method")?.toUpperCase();
-                        const allowedReporting = Boolean(reporting && (method === "GET" && path === "/api/v1/dashboard" || method === "POST" && path === "/api/v1/reports/requests/search"));
+                        const allowedReporting = Boolean(reporting && ((method === "GET" && path === "/api/v1/dashboard") || (method === "POST" && (path === "/api/v1/reports/requests/search" || path === "/api/v1/reports/requests/pdf"))));
                         const allowedConfiguration = Boolean(configuration && /^(?:POST|PATCH)$/.test(method ?? "") && /^\/api\/v1\/(?:admin\/(?:approval-policies|reviewer-assignments|budget-policies)(?:\/|$)|reviewers\/eligible\/search$|departments\/search$)/.test(path));
                         const allowedDecision = Boolean(decisions && (method === "POST" && /^\/api\/v1\/approval-tasks\/[^/]+\/decisions$/.test(path) || method === "GET" && /^\/api\/v1\/requests\/[^/]+\/timeline$/.test(path)));
                         const allowedAssignment = Boolean(options?.assignments && method === "POST" && (path === "/api/v1/admin/approval-tasks/search" || /^\/api\/v1\/delegations(?:$|\/search$|\/eligible-reviewers\/search$|\/[^/]+\/revoke$)/.test(path) || /^\/api\/v1\/approval-tasks\/[^/]+\/reassign$/.test(path)));

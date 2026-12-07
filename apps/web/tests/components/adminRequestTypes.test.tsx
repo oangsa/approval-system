@@ -1,5 +1,7 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import userEvent, { PointerEventsCheckLevel } from "@testing-library/user-event";
+import { LanguageControl } from "../../app/components/preferences/LanguageControl";
+import { translate } from "../../app/lib/i18n";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import type { AdminRequestTypeDetail, AdminRequestTypeSummary, PublishedRequestType, RequestTypeDraftDto, UserRole } from "@workflow/contracts";
@@ -8,6 +10,7 @@ import { RequestTypeEditorPage } from "../../app/modules/admin/requestTypes/Requ
 import { RequestTypePreview } from "../../app/modules/admin/requestTypes/RequestTypePreview";
 import { requestTypeApi } from "../../app/api/requestTypes";
 import { ApiFailure } from "../../app/api/errors";
+import { PreferencesProvider } from "../../app/modules/preferences/preferencesContext";
 
 let currentRoles: UserRole[] = ["ADMINISTRATOR"];
 vi.mock("../../app/modules/auth/sessionContext", () => ({
@@ -137,14 +140,46 @@ test("UI-12 list page searches, disables with confirmation, and refreshes", asyn
     });
     vi.mocked(requestTypeApi.disable).mockResolvedValue({ ...summaryItem, isEnabled: false, version: 2 });
 
-    const user = userEvent.setup({ delay: null, pointerEventsCheck: PointerEventsCheckLevel.Never, skipHover: true });
+    const user = userEvent.setup();
     render(<RouterProvider router={createMemoryRouter([{ path: "/admin/request-types", Component: RequestTypesListPage }], { initialEntries: ["/admin/request-types"] })} />);
 
     expect(await screen.findAllByText("Procurement")).not.toHaveLength(0);
     await user.click(screen.getAllByRole("button", { name: "Disable" })[0]!);
     expect(screen.getByRole("dialog", { name: "Disable request type?" })).toBeVisible();
+    expect(screen.getByRole("dialog")).toHaveAccessibleName("Disable request type?");
     await user.click(screen.getByRole("button", { name: "Confirm disable" }));
     await waitFor(() => expect(requestTypeApi.disable).toHaveBeenCalledWith(typeId, { expectedVersion: 1 }, expect.any(String), 1));
+});
+
+test("Thai admin list localizes the confirmation and falls back to English metadata", async () =>
+{
+    vi.mocked(requestTypeApi.searchAdmin).mockResolvedValue({
+        items: [{ ...summaryItem, name: { en: "Procurement" } }],
+        pagination: { currentPage: 1, pageSize: 20, totalPages: 1, totalCount: 1, hasPrevious: false, hasNext: false },
+    });
+    const user = userEvent.setup();
+    render(<PreferencesProvider initialLanguage="th"><RouterProvider router={createMemoryRouter([{ path: "/admin/request-types", Component: RequestTypesListPage }], { initialEntries: ["/admin/request-types"] })} /></PreferencesProvider>);
+
+    expect(await screen.findAllByText("Procurement")).not.toHaveLength(0);
+    await user.click(screen.getAllByRole("button", { name: "ปิดใช้งาน" })[0]!);
+    expect(screen.getByRole("dialog", { name: "ปิดใช้งานประเภทคำขอนี้?" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "ยืนยันการปิดใช้งาน" })).toBeVisible();
+});
+
+test("Thai editor displays localized validation while preserving edits", async () =>
+{
+    vi.mocked(requestTypeApi.readAdmin).mockResolvedValue(detailItem);
+    vi.mocked(requestTypeApi.patchDraft).mockRejectedValue(new ApiFailure({ kind: "http", status: 422, code: "VALIDATION_ERROR", message: "Invalid", details: [{ field: "name.en", code: "REQUIRED", message: "Required" }] }));
+    const user = userEvent.setup();
+    render(<PreferencesProvider initialLanguage="th"><RouterProvider router={createMemoryRouter([{ path: "/admin/request-types/:id", Component: RequestTypeEditorPage }], { initialEntries: [`/admin/request-types/${typeId}`] })} /></PreferencesProvider>);
+
+    const metadata = await screen.findByRole("region", { name: "ข้อมูลประเภทคำขอ" });
+    const name = within(metadata).getByLabelText("ชื่อภาษาอังกฤษ (จำเป็น)");
+    await user.clear(name);
+    await user.type(name, "Edited");
+    await user.click(screen.getByRole("button", { name: "บันทึกฉบับร่าง" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("จำเป็นต้องกรอกข้อมูลในช่องนี้");
+    expect(name).toHaveValue("Edited");
 });
 
 test("UI-12 editor supports add/reorder, live shared-evaluator preview, 422/409 draft preservation, and publish confirmation", async () =>
@@ -172,7 +207,7 @@ test("UI-12 editor supports add/reorder, live shared-evaluator preview, 422/409 
         versionNumber: 2,
     } satisfies PublishedRequestType);
 
-    const user = userEvent.setup({ delay: null, pointerEventsCheck: PointerEventsCheckLevel.Never, skipHover: true });
+    const user = userEvent.setup();
     render(<RouterProvider router={createMemoryRouter([{ path: "/admin/request-types/:id", Component: RequestTypeEditorPage }], { initialEntries: [`/admin/request-types/${typeId}`] })} />);
 
     const nameInput = await screen.findByLabelText("English name (required)");
@@ -194,6 +229,7 @@ test("UI-12 editor supports add/reorder, live shared-evaluator preview, 422/409 
 
     // Edit name, hit 422 and 409 while preserving editable input, then succeed on save.
     await user.clear(nameInput);
+    await user.click(nameInput);
     await user.paste("Procurement Edited");
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Cyclic dependency");
@@ -214,51 +250,52 @@ test("UI-12 editor supports add/reorder, live shared-evaluator preview, 422/409 
     await waitFor(() => expect(requestTypeApi.publish).toHaveBeenCalledWith(typeId, { expectedVersion: 2 }, expect.any(String), 1));
 });
 
-test("UI-12 ConditionBuilder preserves IN typing, surfaces incompatible operators, and Disable keeps unsaved draft edits", async () =>
+const detailWithDecimalAndSelect: AdminRequestTypeDetail = {
+    ...detailItem,
+    draft: {
+        name: { en: "Procurement" },
+        monetary: true,
+        supportsLineItems: false,
+        fields: [
+            {
+                key: "amountCap",
+                kind: "DECIMAL",
+                label: { en: "Amount cap" },
+                required: false,
+            },
+            {
+                key: "category",
+                kind: "SELECT",
+                label: { en: "Category" },
+                required: true,
+                constraints: {
+                    options: [
+                        { value: "IT", label: { en: "IT" } },
+                        { value: "OTHER", label: { en: "Other" } },
+                    ],
+                },
+            },
+            {
+                key: "urgentFlag",
+                kind: "BOOLEAN",
+                label: { en: "Urgent?" },
+                required: false,
+            },
+            {
+                key: "note",
+                kind: "TEXT",
+                label: { en: "Note" },
+                required: false,
+                visibleWhen: {
+                    all: [{ fieldKey: "amountCap", operator: "GT", value: "100.00" }],
+                },
+            },
+        ],
+    },
+};
+
+test("UI-12 ConditionBuilder preserves IN typing and surfaces incompatible operators", async () =>
 {
-    const detailWithDecimalAndSelect: AdminRequestTypeDetail = {
-        ...detailItem,
-        draft: {
-            name: { en: "Procurement" },
-            monetary: true,
-            supportsLineItems: false,
-            fields: [
-                {
-                    key: "amountCap",
-                    kind: "DECIMAL",
-                    label: { en: "Amount cap" },
-                    required: false,
-                },
-                {
-                    key: "category",
-                    kind: "SELECT",
-                    label: { en: "Category" },
-                    required: true,
-                    constraints: {
-                        options: [
-                            { value: "IT", label: { en: "IT" } },
-                            { value: "OTHER", label: { en: "Other" } },
-                        ],
-                    },
-                },
-                {
-                    key: "urgentFlag",
-                    kind: "BOOLEAN",
-                    label: { en: "Urgent?" },
-                    required: false,
-                },
-                {
-                    key: "note",
-                    kind: "TEXT",
-                    label: { en: "Note" },
-                    required: false,
-                    visibleWhen: {
-                        all: [{ fieldKey: "amountCap", operator: "GT", value: "100.00" }],
-                    },
-                },
-            ],
-        },
-    };
     vi.mocked(requestTypeApi.readAdmin).mockResolvedValue(detailWithDecimalAndSelect);
     vi.mocked(requestTypeApi.disable).mockResolvedValue({ ...summaryItem, isEnabled: false, version: 2 });
     vi.mocked(requestTypeApi.patchDraft).mockResolvedValue({
@@ -275,75 +312,64 @@ test("UI-12 ConditionBuilder preserves IN typing, surfaces incompatible operator
         updatedAt: "2026-11-25T02:00:00.000Z",
     });
 
+    const user = userEvent.setup();
     render(<RouterProvider router={createMemoryRouter([{ path: "/admin/request-types/:id", Component: RequestTypeEditorPage }], { initialEntries: [`/admin/request-types/${typeId}`] })} />);
 
-    const nameInput = await waitFor(() =>
-    {
-        const element = document.getElementById("type-name-en") as HTMLInputElement | null;
-        expect(element).not.toBeNull();
-        return element!;
-    });
-    const header = screen.getByText("PROCURE configuration").closest("div")!.parentElement!;
+    await screen.findByLabelText("English name (required)");
 
     // Changing DECIMAL amountCap to TEXT surfaces GT (incompatible) instead of silently showing EQ.
     const amountKind = document.getElementById("fields[0].kind") as HTMLSelectElement;
-    fireEvent.change(amountKind, { target: { value: "TEXT" } });
+    await user.selectOptions(amountKind, "TEXT");
     const noteOperator = document.getElementById("fields[3].visibleWhen.all.0.operator") as HTMLSelectElement;
     expect(noteOperator.value).toBe("GT");
-    expect(within(noteOperator).getByText("GT (incompatible)")).toBeInTheDocument();
+    expect(within(noteOperator).getByRole("option", { name: "GT (incompatible)" })).toBeInTheDocument();
 
     // B04: typed IN membership controls for SELECT checkboxes, BOOLEAN checkboxes, and TEXT items preserving commas.
     const noteTarget = document.getElementById("fields[3].visibleWhen.all.0.field") as HTMLSelectElement;
-    fireEvent.change(noteTarget, { target: { value: "category" } });
-    fireEvent.change(noteOperator, { target: { value: "IN" } });
+    await user.selectOptions(noteTarget, "category");
+    await user.selectOptions(noteOperator, "IN");
     const itCheckbox = document.getElementById("fields[3].visibleWhen.all.0.value.opt.0") as HTMLInputElement;
     const otherCheckbox = document.getElementById("fields[3].visibleWhen.all.0.value.opt.1") as HTMLInputElement;
     expect(itCheckbox).toBeChecked();
     expect(otherCheckbox).not.toBeChecked();
-    fireEvent.click(otherCheckbox);
+    await user.click(otherCheckbox);
     expect(otherCheckbox).toBeChecked();
 
-    const noteSection = document.querySelector('section[aria-label="Field 4: Note"]') as HTMLElement;
-    expect(noteSection).not.toBeNull();
-    fireEvent.click(within(noteSection).getAllByText("Add AND rule")[1]!.closest("button")!);
+    const noteSection = screen.getByRole("region", { name: "Field 4: Note" });
+    await user.click(within(noteSection).getAllByRole("button", { name: "Add AND rule" })[1]!);
     const reqTarget = document.getElementById("fields[3].requiredWhen.all.0.field") as HTMLSelectElement;
     const reqOperator = document.getElementById("fields[3].requiredWhen.all.0.operator") as HTMLSelectElement;
-    fireEvent.change(reqTarget, { target: { value: "urgentFlag" } });
-    fireEvent.change(reqOperator, { target: { value: "IN" } });
+    await user.selectOptions(reqTarget, "urgentFlag");
+    await user.selectOptions(reqOperator, "IN");
     const trueCheckbox = document.getElementById("fields[3].requiredWhen.all.0.value.true") as HTMLInputElement;
     const falseCheckbox = document.getElementById("fields[3].requiredWhen.all.0.value.false") as HTMLInputElement;
     expect(trueCheckbox).toBeChecked();
-    fireEvent.click(falseCheckbox);
+    await user.click(falseCheckbox);
     expect(falseCheckbox).toBeChecked();
 
     // Also add a TEXT IN rule with comma-containing values via Add value.
-    fireEvent.click(within(noteSection).getAllByText("Add AND rule")[0]!.closest("button")!);
+    await user.click(within(noteSection).getAllByRole("button", { name: "Add AND rule" })[0]!);
     const textTarget = document.getElementById("fields[3].visibleWhen.all.1.field") as HTMLSelectElement;
     const textOperator = document.getElementById("fields[3].visibleWhen.all.1.operator") as HTMLSelectElement;
-    fireEvent.change(textTarget, { target: { value: "amountCap" } });
-    fireEvent.change(textOperator, { target: { value: "IN" } });
+    await user.selectOptions(textTarget, "amountCap");
+    await user.selectOptions(textOperator, "IN");
     const firstTextValue = document.getElementById("fields[3].visibleWhen.all.1.value") as HTMLInputElement;
-    fireEvent.change(firstTextValue, { target: { value: "Bangkok, Thailand" } });
-    fireEvent.click(within(noteSection).getByText("Add value").closest("button")!);
+    // Paste fixture words, but type the comma to verify IN values do not split while editing.
+    await user.click(firstTextValue);
+    await user.paste("Bangkok");
+    await user.type(firstTextValue, ",");
+    await user.paste(" Thailand");
+    await user.click(within(noteSection).getByRole("button", { name: "Add value" }));
     const secondTextValue = document.getElementById("fields[3].visibleWhen.all.1.value.1") as HTMLInputElement;
-    fireEvent.change(secondTextValue, { target: { value: "Chiang Mai, Thailand" } });
+    await user.click(secondTextValue);
+    await user.paste("Chiang Mai, Thailand");
 
-    // Disable preserves unsaved edits and updates version in place.
-    fireEvent.change(nameInput, { target: { value: "Unsaved Name" } });
-    fireEvent.click(within(header).getByText("Disable").closest("button")!);
-    const disableDialog = document.querySelector("dialog[open]") as HTMLElement;
-    expect(disableDialog).toHaveAccessibleName("Disable request type?");
-    fireEvent.click(within(disableDialog).getByText("Confirm disable").closest("button")!);
-    await waitFor(() => expect(requestTypeApi.disable).toHaveBeenCalledWith(typeId, { expectedVersion: 1 }, expect.any(String), 1));
-    expect(nameInput).toHaveValue("Unsaved Name");
-    expect(requestTypeApi.readAdmin).toHaveBeenCalledTimes(1);
-
-    fireEvent.click(within(header).getByText("Save draft").closest("button")!);
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
     await waitFor(() => expect(requestTypeApi.patchDraft).toHaveBeenCalledWith(
         typeId,
         expect.objectContaining({
-            expectedVersion: 2,
-            name: { en: "Unsaved Name" },
+            expectedVersion: 1,
+            name: { en: "Procurement" },
             fields: expect.arrayContaining([
                 expect.objectContaining({
                     key: "note",
@@ -362,9 +388,50 @@ test("UI-12 ConditionBuilder preserves IN typing, surfaces incompatible operator
     ));
 });
 
+test("UI-12 Disable keeps unsaved draft edits and updates the version", async () =>
+{
+    vi.mocked(requestTypeApi.readAdmin).mockResolvedValue(detailWithDecimalAndSelect);
+    vi.mocked(requestTypeApi.disable).mockResolvedValue({ ...summaryItem, isEnabled: false, version: 2 });
+    vi.mocked(requestTypeApi.patchDraft).mockResolvedValue({
+        ...summaryItem,
+        name: { en: "Unsaved Name" },
+        monetary: true,
+        supportsLineItems: false,
+        fields: detailWithDecimalAndSelect.draft!.fields,
+        version: 3,
+        publishedVersionId: versionId,
+        publishedVersionNumber: 1,
+        updatedAt: "2026-11-25T02:00:00.000Z",
+    });
+    const user = userEvent.setup();
+    render(<RouterProvider router={createMemoryRouter([{ path: "/admin/request-types/:id", Component: RequestTypeEditorPage }], { initialEntries: [`/admin/request-types/${typeId}`] })} />);
+    const nameInput = await screen.findByLabelText("English name (required)");
+    await user.clear(nameInput);
+    await user.click(nameInput);
+    await user.paste("Unsaved Name");
+    const noteOperator = document.getElementById("fields[3].visibleWhen.all.0.operator") as HTMLSelectElement;
+    await user.selectOptions(noteOperator, "GTE");
+    await user.click(screen.getByRole("button", { name: "Disable" }));
+    expect(screen.getByRole("dialog")).toHaveAccessibleName("Disable request type?");
+    await user.click(screen.getByRole("button", { name: "Confirm disable" }));
+    await waitFor(() => expect(requestTypeApi.disable).toHaveBeenCalledWith(typeId, { expectedVersion: 1 }, expect.any(String), 1));
+    expect(nameInput).toHaveValue("Unsaved Name");
+    expect(noteOperator).toHaveValue("GTE");
+    expect(requestTypeApi.readAdmin).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(requestTypeApi.patchDraft).toHaveBeenCalledWith(typeId, expect.objectContaining({
+        expectedVersion: 2,
+        name: { en: "Unsaved Name" },
+        fields: expect.arrayContaining([expect.objectContaining({
+            key: "note",
+            visibleWhen: { all: [{ fieldKey: "amountCap", operator: "GTE", value: "100.00" }] },
+        })]),
+    }), expect.any(String), 1));
+});
+
 test("B03 RequestTypePreview treats inherited Object.prototype field keys such as constructor as unset", async () =>
 {
-    const user = userEvent.setup({ delay: null, pointerEventsCheck: PointerEventsCheckLevel.Never, skipHover: true });
+    const user = userEvent.setup();
     render(
         <RequestTypePreview
             code="PROTO"
@@ -395,7 +462,7 @@ test("UI-12 list page Published only filter requires hasDraft=false and Reset fi
         pagination: { currentPage: 1, pageSize: 20, totalPages: 0, totalCount: 0, hasPrevious: false, hasNext: false },
     });
 
-    const user = userEvent.setup({ delay: null, pointerEventsCheck: PointerEventsCheckLevel.Never, skipHover: true });
+    const user = userEvent.setup();
     render(<RouterProvider router={createMemoryRouter([{ path: "/admin/request-types", Component: RequestTypesListPage }], { initialEntries: ["/admin/request-types"] })} />);
 
     await screen.findByText("No request types configured yet.");
@@ -418,4 +485,332 @@ test("UI-12 list page Published only filter requires hasDraft=false and Reset fi
         expect.any(AbortSignal),
         1,
     ));
+});
+
+test("language changes preserve unsaved admin fields without rereading the record", async () =>
+{
+    vi.mocked(requestTypeApi.readAdmin).mockResolvedValue(detailItem);
+    const user = userEvent.setup();
+    render(<PreferencesProvider initialLanguage="en"><LanguageControl /><RouterProvider router={createMemoryRouter([{ path: "/admin/request-types/:id", Component: RequestTypeEditorPage }], { initialEntries: [`/admin/request-types/${typeId}`] })} /></PreferencesProvider>);
+    const metadata = await screen.findByRole("region", { name: "Type metadata" });
+    const name = within(metadata).getByLabelText("English name (required)");
+    await user.clear(name);
+    await user.click(name);
+    await user.paste("Unsaved localized name");
+    await user.click(screen.getByRole("button", { name: "ไทย" }));
+    const translatedMetadata = await screen.findByRole("region", { name: "ข้อมูลประเภทคำขอ" });
+    expect(within(translatedMetadata).getByLabelText("ชื่อภาษาอังกฤษ (จำเป็น)")).toHaveValue("Unsaved localized name");
+    expect(requestTypeApi.readAdmin).toHaveBeenCalledTimes(1);
+});
+
+
+test("request type validation feedback follows language while retaining draft", async () =>
+{
+    const user = userEvent.setup();
+    render(<PreferencesProvider initialLanguage="en"><LanguageControl /><RouterProvider router={createMemoryRouter([{ path: "/admin/request-types/new", Component: RequestTypeEditorPage }], { initialEntries: ["/admin/request-types/new"] })} /></PreferencesProvider>);
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Fix the highlighted validation");
+    await user.click(screen.getByRole("button", { name: "ไทย" }));
+    expect(screen.getByRole("alert")).not.toHaveTextContent("Fix the highlighted validation");
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Fix the highlighted validation");
+});
+
+
+test("pending administrator success follows language and keeps edits", async () =>
+{
+    vi.mocked(requestTypeApi.readAdmin).mockResolvedValue(detailWithDecimalAndSelect);
+    let resolve!: (value: AdminRequestTypeSummary) => void;
+    vi.mocked(requestTypeApi.disable).mockReturnValue(new Promise((done) =>
+    {
+        resolve = done;
+    }));
+    const user = userEvent.setup();
+    render(<PreferencesProvider initialLanguage="en"><LanguageControl /><RouterProvider router={createMemoryRouter([{ path: "/admin/request-types/:id", Component: RequestTypeEditorPage }], { initialEntries: [`/admin/request-types/${typeId}`] })} /></PreferencesProvider>);
+    const name = await screen.findByLabelText("English name (required)");
+    await user.clear(name);
+    await user.type(name, "Retained edit");
+    await user.click(screen.getByRole("button", { name: "Disable" }));
+    await user.click(screen.getByRole("button", { name: "Confirm disable" }));
+    await user.click(screen.getByRole("button", { name: "ไทย" }));
+    resolve({ ...summaryItem, isEnabled: false, version: 2 });
+    expect(await screen.findByRole("status")).toHaveTextContent("ปิดใช้งาน");
+    expect(within(screen.getByRole("region", { name: "ข้อมูลประเภทคำขอ" })).getByLabelText("ชื่อภาษาอังกฤษ (จำเป็น)")).toHaveValue("Retained edit");
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect(screen.getByRole("status")).toHaveTextContent("disabled");
+    expect(requestTypeApi.disable).toHaveBeenCalledTimes(1);
+    expect(requestTypeApi.readAdmin).toHaveBeenCalledTimes(1);
+});
+
+
+test("created draft navigation feedback follows language", async () =>
+{
+    vi.mocked(requestTypeApi.readAdmin).mockResolvedValue(detailItem);
+    const user = userEvent.setup();
+    render(<PreferencesProvider initialLanguage="en"><LanguageControl /><RouterProvider router={createMemoryRouter([{ path: "/admin/request-types/:id", Component: RequestTypeEditorPage }], { initialEntries: [{ pathname: `/admin/request-types/${typeId}`, state: { statusMessage: { key: "admin.draftCreated" } } }] })} /></PreferencesProvider>);
+    expect(await screen.findByText("Draft created.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "ไทย" }));
+    expect(screen.getByRole("status")).toHaveTextContent("สร้างฉบับร่างแล้ว");
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Draft created.");
+    expect(requestTypeApi.readAdmin).toHaveBeenCalledTimes(1);
+});
+
+
+test("inline field validation follows language without clearing the configured field", async () =>
+{
+    const user = userEvent.setup();
+    render(<PreferencesProvider initialLanguage="en" detectClientLanguage={false}><LanguageControl /><RouterProvider router={createMemoryRouter([{ path: "/admin/request-types/new", Component: RequestTypeEditorPage }], { initialEntries: ["/admin/request-types/new"] })} /></PreferencesProvider>);
+    await user.click(screen.getByRole("button", { name: "Add field" }));
+    const key = screen.getByLabelText("Field key (required)");
+    await user.clear(key);
+    await user.type(key, "BAD!");
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    const fieldSection = key.closest<HTMLElement>("section")!;
+    expect(fieldSection).toHaveTextContent("Field key must start with a lowercase letter");
+    await user.click(screen.getByRole("button", { name: "ไทย" }));
+    expect(fieldSection).not.toHaveTextContent("Field key must start with a lowercase letter");
+    expect(within(fieldSection).getAllByText(/คีย์ฟิลด์ต้องขึ้นต้น/)).toHaveLength(2);
+    expect(key).toHaveValue("BAD!");
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect(within(fieldSection).getAllByText(/Field key must start with a lowercase letter/)).toHaveLength(2);
+    expect(requestTypeApi.create).not.toHaveBeenCalled();
+});
+
+
+test("IR-07A Thai admin list renders accessible sort buttons for Code and Name with initial code asc", async () =>
+{
+    vi.mocked(requestTypeApi.searchAdmin).mockResolvedValue({
+        items: [summaryItem],
+        pagination: { currentPage: 1, pageSize: 20, totalPages: 1, totalCount: 1, hasPrevious: false, hasNext: false },
+    });
+
+    render(<PreferencesProvider initialLanguage="th"><RouterProvider router={createMemoryRouter([{ path: "/admin/request-types", Component: RequestTypesListPage }], { initialEntries: ["/admin/request-types"] })} /></PreferencesProvider>);
+
+    expect(await screen.findAllByText("จัดซื้อ")).not.toHaveLength(0);
+    const codeButton = screen.getByRole("button", { name: "รหัส" });
+    const nameButton = screen.getByRole("button", { name: "ชื่อ" });
+    expect(codeButton.closest("th")).toHaveAttribute("aria-sort", "ascending");
+    expect(nameButton.closest("th")).toHaveAttribute("aria-sort", "none");
+});
+
+
+test("IR-07B Thai admin list toggles Code sort order and resets pageNumber to 1 from page 2", async () =>
+{
+    vi.mocked(requestTypeApi.searchAdmin).mockImplementation(async (query) => ({
+        items: [summaryItem],
+        pagination: {
+            currentPage: query.pageNumber ?? 1,
+            pageSize: query.pageSize ?? 20,
+            totalPages: 2,
+            totalCount: 25,
+            hasPrevious: (query.pageNumber ?? 1) > 1,
+            hasNext: (query.pageNumber ?? 1) < 2,
+        },
+    }));
+
+    const user = userEvent.setup();
+    render(<PreferencesProvider initialLanguage="th"><RouterProvider router={createMemoryRouter([{ path: "/admin/request-types", Component: RequestTypesListPage }], { initialEntries: ["/admin/request-types"] })} /></PreferencesProvider>);
+
+    expect(await screen.findAllByText("จัดซื้อ")).not.toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "ถัดไป" }));
+    await waitFor(() => expect(requestTypeApi.searchAdmin).toHaveBeenLastCalledWith(
+        expect.objectContaining({ pageNumber: 2, orderBy: "code asc" }),
+        expect.any(AbortSignal),
+        1,
+    ));
+
+    await user.click(screen.getByRole("button", { name: "รหัส" }));
+    await waitFor(() => expect(requestTypeApi.searchAdmin).toHaveBeenLastCalledWith(
+        expect.objectContaining({ pageNumber: 1, orderBy: "code desc" }),
+        expect.any(AbortSignal),
+        1,
+    ));
+    expect(screen.getByRole("button", { name: "รหัส" }).closest("th")).toHaveAttribute("aria-sort", "descending");
+
+    await user.click(screen.getByRole("button", { name: "รหัส" }));
+    await waitFor(() => expect(requestTypeApi.searchAdmin).toHaveBeenLastCalledWith(
+        expect.objectContaining({ pageNumber: 1, orderBy: "code asc" }),
+        expect.any(AbortSignal),
+        1,
+    ));
+    expect(screen.getByRole("button", { name: "รหัส" }).closest("th")).toHaveAttribute("aria-sort", "ascending");
+});
+
+
+test("IR-07C Thai admin list sends canonical name sort fields instead of Thai labels", async () =>
+{
+    vi.mocked(requestTypeApi.searchAdmin).mockResolvedValue({
+        items: [summaryItem],
+        pagination: { currentPage: 1, pageSize: 20, totalPages: 1, totalCount: 1, hasPrevious: false, hasNext: false },
+    });
+
+    const user = userEvent.setup();
+    render(<PreferencesProvider initialLanguage="th"><RouterProvider router={createMemoryRouter([{ path: "/admin/request-types", Component: RequestTypesListPage }], { initialEntries: ["/admin/request-types"] })} /></PreferencesProvider>);
+
+    expect(await screen.findAllByText("จัดซื้อ")).not.toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "ชื่อ" }));
+    await waitFor(() => expect(requestTypeApi.searchAdmin).toHaveBeenLastCalledWith(
+        expect.objectContaining({ orderBy: "name asc" }),
+        expect.any(AbortSignal),
+        1,
+    ));
+    expect(screen.getByRole("button", { name: "ชื่อ" }).closest("th")).toHaveAttribute("aria-sort", "ascending");
+
+    await user.click(screen.getByRole("button", { name: "ชื่อ" }));
+    await waitFor(() => expect(requestTypeApi.searchAdmin).toHaveBeenLastCalledWith(
+        expect.objectContaining({ orderBy: "name desc" }),
+        expect.any(AbortSignal),
+        1,
+    ));
+    expect(screen.getByRole("button", { name: "ชื่อ" }).closest("th")).toHaveAttribute("aria-sort", "descending");
+});
+
+
+test("IR-07D switching English -> Thai -> English preserves active Name sort and button accessibility", async () =>
+{
+    vi.mocked(requestTypeApi.searchAdmin).mockResolvedValue({
+        items: [summaryItem],
+        pagination: { currentPage: 1, pageSize: 20, totalPages: 1, totalCount: 1, hasPrevious: false, hasNext: false },
+    });
+
+    const user = userEvent.setup();
+    render(<PreferencesProvider initialLanguage="en"><LanguageControl /><RouterProvider router={createMemoryRouter([{ path: "/admin/request-types", Component: RequestTypesListPage }], { initialEntries: ["/admin/request-types"] })} /></PreferencesProvider>);
+
+    expect(await screen.findAllByText("Procurement")).not.toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "Name" }));
+    await waitFor(() => expect(requestTypeApi.searchAdmin).toHaveBeenLastCalledWith(
+        expect.objectContaining({ orderBy: "name asc" }),
+        expect.any(AbortSignal),
+        1,
+    ));
+    expect(screen.getByRole("button", { name: "Name" }).closest("th")).toHaveAttribute("aria-sort", "ascending");
+
+    await user.click(screen.getByRole("button", { name: "ไทย" }));
+    const thaiNameButton = await screen.findByRole("button", { name: "ชื่อ" });
+    expect(thaiNameButton.closest("th")).toHaveAttribute("aria-sort", "ascending");
+    expect(screen.getByRole("button", { name: "รหัส" }).closest("th")).toHaveAttribute("aria-sort", "none");
+
+    await user.click(screen.getByRole("button", { name: "English" }));
+    const englishNameButton = await screen.findByRole("button", { name: "Name" });
+    expect(englishNameButton.closest("th")).toHaveAttribute("aria-sort", "ascending");
+    expect(screen.getByRole("button", { name: "Code" }).closest("th")).toHaveAttribute("aria-sort", "none");
+    expect(requestTypeApi.searchAdmin).toHaveBeenLastCalledWith(
+        expect.objectContaining({ orderBy: "name asc" }),
+        expect.any(AbortSignal),
+        1,
+    );
+    expect(requestTypeApi.searchAdmin).toHaveBeenCalledTimes(2);
+});
+
+
+test("list-load failure translates across en -> th -> en without extra searchAdmin calls", async () =>
+{
+    vi.mocked(requestTypeApi.searchAdmin).mockRejectedValue(
+        new ApiFailure({ kind: "http", status: 503, code: "SERVICE_UNAVAILABLE", message: "Unavailable", requestId: "list-req-1" }),
+    );
+
+    const user = userEvent.setup();
+    render(<PreferencesProvider initialLanguage="en"><LanguageControl /><RouterProvider router={createMemoryRouter([{ path: "/admin/request-types", Component: RequestTypesListPage }], { initialEntries: ["/admin/request-types"] })} /></PreferencesProvider>);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(translate("en", "errors.SERVICE_UNAVAILABLE"));
+    expect(alert).toHaveTextContent("list-req-1");
+    expect(requestTypeApi.searchAdmin).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "ไทย" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(translate("th", "errors.SERVICE_UNAVAILABLE"));
+    expect(screen.getByRole("alert")).toHaveTextContent("list-req-1");
+    expect(requestTypeApi.searchAdmin).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(translate("en", "errors.SERVICE_UNAVAILABLE"));
+    expect(screen.getByRole("alert")).toHaveTextContent("list-req-1");
+    expect(requestTypeApi.searchAdmin).toHaveBeenCalledTimes(1);
+});
+
+
+test("toggle disable failure translates across en -> th -> en without extra API calls", async () =>
+{
+    vi.mocked(requestTypeApi.searchAdmin).mockResolvedValue({
+        items: [summaryItem],
+        pagination: { currentPage: 1, pageSize: 20, totalPages: 1, totalCount: 1, hasPrevious: false, hasNext: false },
+    });
+    vi.mocked(requestTypeApi.disable).mockRejectedValue(
+        new ApiFailure({ kind: "http", status: 503, code: "SERVICE_UNAVAILABLE", message: "Unavailable", requestId: "toggle-req-1" }),
+    );
+
+    const user = userEvent.setup();
+    render(<PreferencesProvider initialLanguage="en"><LanguageControl /><RouterProvider router={createMemoryRouter([{ path: "/admin/request-types", Component: RequestTypesListPage }], { initialEntries: ["/admin/request-types"] })} /></PreferencesProvider>);
+
+    expect(await screen.findAllByText("Procurement")).not.toHaveLength(0);
+    await user.click(screen.getAllByRole("button", { name: "Disable" })[0]!);
+    await user.click(screen.getByRole("button", { name: "Confirm disable" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(translate("en", "errors.SERVICE_UNAVAILABLE"));
+    expect(alert).toHaveTextContent("toggle-req-1");
+    expect(requestTypeApi.disable).toHaveBeenCalledTimes(1);
+    expect(requestTypeApi.searchAdmin).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "ไทย" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(translate("th", "errors.SERVICE_UNAVAILABLE"));
+    expect(screen.getByRole("alert")).toHaveTextContent("toggle-req-1");
+    expect(requestTypeApi.disable).toHaveBeenCalledTimes(1);
+    expect(requestTypeApi.searchAdmin).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(translate("en", "errors.SERVICE_UNAVAILABLE"));
+    expect(screen.getByRole("alert")).toHaveTextContent("toggle-req-1");
+    expect(requestTypeApi.disable).toHaveBeenCalledTimes(1);
+    expect(requestTypeApi.searchAdmin).toHaveBeenCalledTimes(1);
+});
+
+test("RequestTypesListPage toggleDialog traps Tab and Shift+Tab within dialog controls", async () =>
+{
+    vi.mocked(requestTypeApi.searchAdmin).mockResolvedValue({
+        items: [summaryItem],
+        pagination: { currentPage: 1, pageSize: 20, totalPages: 1, totalCount: 1, hasPrevious: false, hasNext: false },
+    });
+    const user = userEvent.setup();
+    render(<RouterProvider router={createMemoryRouter([{ path: "/admin/request-types", Component: RequestTypesListPage }], { initialEntries: ["/admin/request-types"] })} />);
+    expect(await screen.findAllByText("Procurement")).not.toHaveLength(0);
+    await user.click(screen.getAllByRole("button", { name: "Disable" })[0]!);
+    const dialog = screen.getByRole("dialog", { name: "Disable request type?" });
+    const cancel = within(dialog).getByRole("button", { name: "Cancel" });
+    const confirm = within(dialog).getByRole("button", { name: "Confirm disable" });
+    cancel.focus();
+    await user.tab({ shift: true });
+    expect(confirm).toHaveFocus();
+    await user.tab();
+    expect(cancel).toHaveFocus();
+});
+
+test("RequestTypeEditorPage publishDialog and toggleDialog trap Tab and Shift+Tab within dialog controls", async () =>
+{
+    vi.mocked(requestTypeApi.readAdmin).mockResolvedValue(detailItem);
+    const user = userEvent.setup();
+    render(<RouterProvider router={createMemoryRouter([{ path: "/admin/request-types/:id", Component: RequestTypeEditorPage }], { initialEntries: [`/admin/request-types/${typeId}`] })} />);
+    await screen.findByLabelText("English name (required)");
+
+    await user.click(screen.getByRole("button", { name: "Publish version" }));
+    const publishDialog = screen.getByRole("dialog", { name: "Publish immutable version 2?" });
+    const publishCancel = within(publishDialog).getByRole("button", { name: "Cancel" });
+    const publishConfirm = within(publishDialog).getByRole("button", { name: "Confirm publish" });
+    publishCancel.focus();
+    await user.tab({ shift: true });
+    expect(publishConfirm).toHaveFocus();
+    await user.tab();
+    expect(publishCancel).toHaveFocus();
+    await user.click(publishCancel);
+
+    await user.click(screen.getByRole("button", { name: "Disable" }));
+    const toggleDialog = screen.getByRole("dialog", { name: "Disable request type?" });
+    const toggleCancel = within(toggleDialog).getByRole("button", { name: "Cancel" });
+    const toggleConfirm = within(toggleDialog).getByRole("button", { name: "Confirm disable" });
+    toggleCancel.focus();
+    await user.tab({ shift: true });
+    expect(toggleConfirm).toHaveFocus();
+    await user.tab();
+    expect(toggleCancel).toHaveFocus();
 });

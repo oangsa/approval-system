@@ -1,3 +1,4 @@
+import { utcDateTimeSchema } from "./utcDateTime";
 import { z } from "zod";
 import { loginRequestSchema, userSummarySchema, userRoleSchema } from "./auth";
 
@@ -20,7 +21,7 @@ export const replaceDepartmentSchema = z.strictObject({ departmentId: id.nullabl
 export const createDepartmentSchema = z.strictObject({ code: z.string().trim().min(1).max(100).regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/).transform((value) => value.toUpperCase()), name: text });
 export const patchDepartmentSchema = z.strictObject({ name: text.optional(), isActive: z.boolean().optional(), expectedVersion: version }).refine((value) => value.name !== undefined || value.isActive !== undefined, "Choose a change");
 export const issueAdminGrantSchema = z.strictObject({ verificationAttestation: z.string().trim().min(1).max(2000), reason: z.string().trim().min(1).max(2000), expectedVersion: version });
-export const adminRecoveryGrantSchema = z.strictObject({ grantId: id, expiresAt: z.iso.datetime(), oneTimeCode: z.string().min(1).nullable() });
+export const adminRecoveryGrantSchema = z.strictObject({ grantId: id, expiresAt: utcDateTimeSchema, oneTimeCode: z.string().min(1).nullable() });
 export const accountSearchSchema = z.strictObject({
     pageNumber: z.number().int().min(1).max(10000).default(1),
     pageSize: z.number().int().min(1).max(100).default(20),

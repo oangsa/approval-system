@@ -1,3 +1,6 @@
+import { useI18n } from "~/lib/i18n";
+import { presentLocalizedFailure, type IMessageFailure } from "~/lib/i18n/errors";
+import { formatInstantBangkok } from "~/lib/i18n/formatters";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { AlertCircle, Download, FileText, LoaderCircle, MessageSquare, Send } from "lucide-react";
 import {
@@ -11,10 +14,14 @@ import {
 } from "@workflow/contracts";
 import { ActionButton } from "~/components/actions/ActionButton";
 import { useSession } from "~/modules/auth/sessionContext";
-import { formatInstant } from "~/modules/reviews/formatDue";
 import { addComment, downloadRequestAttachment, readAttachments, readComments, readRevisions } from "~/services/requestService";
 import { WorkingAttachmentsUploader } from "./WorkingAttachmentsUploader";
-import { formatFileSize, presentCollaborationFailure, presentFailure, type IViewError } from "./requestPresentation";
+import { formatFileSize } from "./requestPresentation";
+
+interface ICollaborationFailure extends IMessageFailure
+{
+    mode?: "collaboration";
+}
 
 export interface IDiscussionFilesPanelProps
 {
@@ -52,6 +59,7 @@ interface ISubmittedAttachmentsState
 
 export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
 {
+    const { t, locale } = useI18n();
     const { user, generation } = useSession();
     const signedIn = Boolean(user);
     const sessionScope = `${generation}:${user?.id ?? ""}:${detail.id}`;
@@ -66,25 +74,25 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
 
     const [commentPage, setCommentPage] = useState(1);
     const [commentAttempt, setCommentAttempt] = useState(0);
-    const [commentsState, setCommentsState] = useState<{ requestScope: string; data?: ICommentsState; error?: IViewError } | null>(null);
+    const [commentsState, setCommentsState] = useState<{ requestScope: string; data?: ICommentsState; error?: ICollaborationFailure } | null>(null);
 
     const [draftBody, setDraftBody] = useState("");
     const [submittingComment, setSubmittingComment] = useState(false);
-    const [commentSubmitError, setCommentSubmitError] = useState<IViewError | null>(null);
+    const [commentSubmitFailure, setCommentSubmitError] = useState<ICollaborationFailure | null>(null);
 
     const [workingAttempt, setWorkingAttempt] = useState(0);
-    const [workingState, setWorkingState] = useState<{ requestScope: string; data?: IWorkingAttachmentsState; error?: IViewError } | null>(null);
+    const [workingState, setWorkingState] = useState<{ requestScope: string; data?: IWorkingAttachmentsState; error?: ICollaborationFailure } | null>(null);
 
     const [revisionPage, setRevisionPage] = useState(1);
     const [revisionAttempt, setRevisionAttempt] = useState(0);
-    const [revisionsState, setRevisionsState] = useState<{ requestScope: string; data?: ISubmittedRevisionsState; error?: IViewError } | null>(null);
+    const [revisionsState, setRevisionsState] = useState<{ requestScope: string; data?: ISubmittedRevisionsState; error?: ICollaborationFailure } | null>(null);
     const [selectedRevisionId, setSelectedRevisionId] = useState<string | null>(null);
 
     const [submittedAttachmentAttempt, setSubmittedAttachmentAttempt] = useState(0);
-    const [submittedAttachmentsState, setSubmittedAttachmentsState] = useState<{ requestScope: string; data?: ISubmittedAttachmentsState; error?: IViewError } | null>(null);
+    const [submittedAttachmentsState, setSubmittedAttachmentsState] = useState<{ requestScope: string; data?: ISubmittedAttachmentsState; error?: ICollaborationFailure } | null>(null);
 
     const [downloadingId, setDownloadingId] = useState<string | null>(null);
-    const [downloadError, setDownloadError] = useState<IViewError | null>(null);
+    const [downloadFailure, setDownloadError] = useState<ICollaborationFailure | null>(null);
 
     const isOwnerAccount = Boolean(user && detail.requester.id === user.id);
     const isRequesterOwner = Boolean(user && isOwnerAccount && user.roles.includes("REQUESTER"));
@@ -158,7 +166,7 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
                 {
                     setCommentsState({
                         requestScope: commentsRequestScope,
-                        error: presentFailure(failure, "Could not load comments."),
+                        error: { key: "requests.loadCommentsError", cause: failure },
                     });
                 }
             });
@@ -193,7 +201,7 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
                 {
                     setWorkingState({
                         requestScope: workingRequestScope,
-                        error: presentFailure(failure, "Could not load working attachments."),
+                        error: { key: "requests.wLoadAttachments", cause: failure },
                     });
                 }
             });
@@ -225,7 +233,7 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
                 {
                     setRevisionsState({
                         requestScope: revisionsRequestScope,
-                        error: presentFailure(failure, "Could not load submitted revisions."),
+                        error: { key: "requests.loadRevisionsSubmittedError", cause: failure },
                     });
                 }
             });
@@ -296,7 +304,7 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
                 {
                     setSubmittedAttachmentsState({
                         requestScope: submittedAttachmentsRequestScope,
-                        error: presentFailure(failure, "Could not load submitted attachments."),
+                        error: { key: "requests.loadSubmittedFilesError", cause: failure },
                     });
                 }
             });
@@ -320,12 +328,7 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
         if (!parsed.success)
         {
             const trimmedLength = draftBody.trim().length;
-            setCommentSubmitError({
-                message: trimmedLength === 0
-                    ? "Enter a comment before posting."
-                    : `Comment must be ${MAX_COMMENT_BODY_LENGTH} characters or fewer.`,
-                terminal: false,
-            });
+            setCommentSubmitError({ key: trimmedLength === 0 ? "requests.commentRequired" : "requests.commentTooLong" });
             commentTextareaRef.current?.focus();
             return;
         }
@@ -388,7 +391,7 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
             {
                 return;
             }
-            setCommentSubmitError(presentCollaborationFailure(failure, "Could not post comment. Your message is preserved."));
+            setCommentSubmitError({ key: "requests.postCommentError", cause: failure, mode: "collaboration" });
         }
         finally
         {
@@ -421,7 +424,7 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
             {
                 return;
             }
-            setDownloadError(presentCollaborationFailure(failure, "Could not download attachment."));
+            setDownloadError({ key: "requests.downloadError", cause: failure, mode: "collaboration" });
         }
         finally
         {
@@ -475,59 +478,69 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
         });
     }
 
-    const commentListError = currentComments?.error;
+    function present(error: ICollaborationFailure | null | undefined)
+    {
+        if (!error) return null;
+        const fallback = error.key === "requests.commentTooLong"
+            ? t("requests.commentTooLong", { max: MAX_COMMENT_BODY_LENGTH })
+            : t(error.key);
+        return presentLocalizedFailure(error.cause, fallback, locale, error.mode);
+    }
+    const commentSubmitError = present(commentSubmitFailure);
+    const downloadError = present(downloadFailure);
+    const commentListError = present(currentComments?.error);
     const canPostComment = Boolean(loadedComments) && !commentListError?.terminal && (isRequesterOwner || isCurrentReviewerParticipant);
-    const workingListError = currentWorking?.error;
-    const revisionsError = currentRevisions?.error;
-    const submittedListError = currentSubmittedAttachments?.error;
-    const activeRevisionLabel = activeRevision ? `Revision ${activeRevision.revisionNumber}` : null;
+    const workingListError = present(currentWorking?.error);
+    const revisionsError = present(currentRevisions?.error);
+    const submittedListError = present(currentSubmittedAttachments?.error);
+    const activeRevisionLabel = activeRevision ? t("requests.revision", { number: activeRevision.revisionNumber }) : null;
 
     return <div className="space-y-8 rounded-xl border bg-card p-5 sm:p-8">
-        <section aria-label="Discussion" className="space-y-4">
+        <section aria-label={t("requests.discussionTitle")} className="space-y-4">
             <div className="space-y-1">
                 <h2 className="flex items-center gap-2 text-lg font-semibold">
                     <MessageSquare aria-hidden="true" className="size-5 text-primary" />
-                    Discussion
+                    {t("requests.discussionTitle")}
                 </h2>
                 <p className="rounded-md bg-muted/60 px-3 py-2 text-sm text-muted-foreground">
-                    Comments are for business discussion only and do not record formal approval decisions.
+                    {t("requests.discussionNotice")}
                 </p>
             </div>
 
             {commentListError ? <div role="alert" className="space-y-2 rounded-md border border-destructive/60 bg-destructive/5 p-4 text-sm text-destructive">
                 <p>{commentListError.message}</p>
-                {commentListError.requestId && <p className="text-xs text-muted-foreground">Request ID: <span className="select-all">{commentListError.requestId}</span></p>}
-                {!commentListError.terminal && <ActionButton type="button" size="small" onClick={() => setCommentAttempt((value) => value + 1)}>Retry comments</ActionButton>}
+                {commentListError.requestId && <p className="text-xs text-muted-foreground">{t("requests.requestId", { id: commentListError.requestId })}</p>}
+                {!commentListError.terminal && <ActionButton type="button" size="small" onClick={() => setCommentAttempt((value) => value + 1)}>{t("requests.retryComments")}</ActionButton>}
             </div> : !loadedComments ? <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
                 <LoaderCircle aria-hidden="true" className="size-4 text-primary motion-safe:animate-spin" />
-                Loading comments…
+                {t("requests.loadingComments")}
             </p> : <>
-                {loadedComments.items.length === 0 ? <p className="text-sm text-muted-foreground">No comments yet.</p> : <ol aria-label="Comments list" className="space-y-3">
+                {loadedComments.items.length === 0 ? <p className="text-sm text-muted-foreground">{t("requests.noComments")}</p> : <ol aria-label={t("requests.commentsList")} className="space-y-3">
                     {loadedComments.items.map((comment) => <li key={comment.id} className="space-y-1.5 rounded-lg border bg-background p-4">
                         <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
                             <span className="font-semibold">{comment.author.displayName}</span>
-                            <time dateTime={comment.createdAt} className="text-xs text-muted-foreground">{formatInstant(comment.createdAt)}</time>
+                            <time dateTime={comment.createdAt} className="text-xs text-muted-foreground">{formatInstantBangkok(comment.createdAt, locale)}</time>
                         </div>
                         <p className="text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere">{comment.body}</p>
                     </li>)}
                 </ol>}
 
-                {loadedComments.pagination.totalPages > 1 && <nav aria-label="Comment pages" className="flex flex-wrap items-center gap-3 pt-1 text-sm">
+                {loadedComments.pagination.totalPages > 1 && <nav aria-label={t("requests.commentPages")} className="flex flex-wrap items-center gap-3 pt-1 text-sm">
                     <ActionButton type="button" size="small" disabled={!loadedComments.pagination.hasPrevious} onClick={() => setCommentPage((value) => Math.max(1, value - 1))}>
-                        Previous comments
+                        {t("requests.previousComments")}
                     </ActionButton>
                     <span className="tabular-nums text-muted-foreground">
-                        Page {loadedComments.pagination.currentPage} of {loadedComments.pagination.totalPages} ({loadedComments.pagination.totalCount} total)
+                        {t("requests.pageTotal", { current: loadedComments.pagination.currentPage, pages: loadedComments.pagination.totalPages, total: loadedComments.pagination.totalCount })}
                     </span>
                     <ActionButton type="button" size="small" disabled={!loadedComments.pagination.hasNext} onClick={() => setCommentPage((value) => value + 1)}>
-                        Next comments
+                        {t("requests.nextComments")}
                     </ActionButton>
                 </nav>}
             </>}
 
             {canPostComment && <form onSubmit={(event) => void handleCommentSubmit(event)} className="space-y-3 border-t pt-4">
                 <div className="space-y-1.5">
-                    <label htmlFor={commentInputId} className="block text-sm font-medium">Add a comment</label>
+                    <label htmlFor={commentInputId} className="block text-sm font-medium">{t("requests.addComment")}</label>
                     <textarea
                         ref={commentTextareaRef}
                         id={commentInputId}
@@ -545,16 +558,16 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
                         }}
                         aria-invalid={Boolean(commentSubmitError)}
                         aria-describedby={commentSubmitError ? `${commentCounterId} ${commentErrorId}` : commentCounterId}
-                        placeholder="Write a comment for request participants…"
+                        placeholder={t("requests.commentPlaceholder")}
                         className="w-full rounded-md border bg-background px-3 py-2 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
                     />
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <p id={commentCounterId} className="text-xs tabular-nums text-muted-foreground">
-                            {draftBody.trim().length} / {MAX_COMMENT_BODY_LENGTH} characters
+                            {t("requests.characters", { count: draftBody.trim().length, max: MAX_COMMENT_BODY_LENGTH })}
                         </p>
                         <ActionButton type="submit" variant="primary" disabled={submittingComment}>
                             <Send aria-hidden="true" className="size-4" />
-                            {submittingComment ? "Posting…" : "Post comment"}
+                            {submittingComment ? t("requests.posting") : t("requests.postComment")}
                         </ActionButton>
                     </div>
                 </div>
@@ -562,63 +575,63 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
                     <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                     <div>
                         <p>{commentSubmitError.message}</p>
-                        {commentSubmitError.requestId && <p className="text-xs text-muted-foreground">Request ID: <span className="select-all">{commentSubmitError.requestId}</span></p>}
+                        {commentSubmitError.requestId && <p className="text-xs text-muted-foreground">{t("requests.requestId", { id: commentSubmitError.requestId })}</p>}
                     </div>
                 </div>}
             </form>}
         </section>
 
-        <section aria-label="Files" className="space-y-6 border-t pt-6">
-            <h2 className="text-lg font-semibold">Files</h2>
+        <section aria-label={t("requests.files")} className="space-y-6 border-t pt-6">
+            <h2 className="text-lg font-semibold">{t("requests.files")}</h2>
 
             {canViewWorking && <WorkingAttachmentsUploader
                 requestId={detail.id}
                 workingRevisionId={workingRevisionId}
                 attachments={workingAttachments}
                 loading={!currentWorking?.data && !workingListError}
-                loadError={workingListError ? (workingListError.requestId ? `${workingListError.message} Request ID: ${workingListError.requestId}` : workingListError.message) : ""}
+                loadError={workingListError ? (workingListError.requestId ? `${workingListError.message} ${t("requests.requestId", { id: workingListError.requestId })}` : workingListError.message) : ""}
                 canEdit={canEditWorking}
-                heading="Working Revision Files"
+                heading={t("requests.workingFiles")}
                 onUploaded={handleWorkingUploaded}
                 onDeleted={handleWorkingDeleted}
                 onReconciled={handleWorkingReconciled}
                 onReload={workingListError?.terminal ? undefined : () => setWorkingAttempt((value) => value + 1)}
             />}
 
-            {(!canViewWorking || hasSubmittedRevisions) && <section aria-label="Submitted Revision Evidence" className="space-y-3">
-                <h3 className="text-base font-semibold">Submitted Revision Evidence</h3>
+            {(!canViewWorking || hasSubmittedRevisions) && <section aria-label={t("requests.submittedEvidence")} className="space-y-3">
+                <h3 className="text-base font-semibold">{t("requests.submittedEvidence")}</h3>
                 {downloadError && <div role="alert" className="flex items-start gap-2 rounded-md border border-destructive/60 bg-destructive/5 p-3 text-sm text-destructive">
                     <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                     <div>
                         <p>{downloadError.message}</p>
-                        {downloadError.requestId && <p className="text-xs text-muted-foreground">Request ID: <span className="select-all">{downloadError.requestId}</span></p>}
+                        {downloadError.requestId && <p className="text-xs text-muted-foreground">{t("requests.requestId", { id: downloadError.requestId })}</p>}
                     </div>
                 </div>}
 
-                {!hasSubmittedRevisions ? <p className="text-sm text-muted-foreground">No submitted files attached.</p> : revisionsError ? <div role="alert" className="space-y-2 rounded-md border border-destructive/60 bg-destructive/5 p-4 text-sm text-destructive">
+                {!hasSubmittedRevisions ? <p className="text-sm text-muted-foreground">{t("requests.noSubmittedFiles")}</p> : revisionsError ? <div role="alert" className="space-y-2 rounded-md border border-destructive/60 bg-destructive/5 p-4 text-sm text-destructive">
                     <p>{revisionsError.message}</p>
-                    {revisionsError.requestId && <p className="text-xs text-muted-foreground">Request ID: <span className="select-all">{revisionsError.requestId}</span></p>}
-                    {!revisionsError.terminal && <ActionButton type="button" size="small" onClick={() => setRevisionAttempt((value) => value + 1)}>Retry revisions</ActionButton>}
+                    {revisionsError.requestId && <p className="text-xs text-muted-foreground">{t("requests.requestId", { id: revisionsError.requestId })}</p>}
+                    {!revisionsError.terminal && <ActionButton type="button" size="small" onClick={() => setRevisionAttempt((value) => value + 1)}>{t("requests.retryRevisions")}</ActionButton>}
                 </div> : !loadedRevisions ? <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
                     <LoaderCircle aria-hidden="true" className="size-4 text-primary motion-safe:animate-spin" />
-                    Loading submitted revisions…
-                </p> : loadedRevisions.items.length === 0 ? <p className="text-sm text-muted-foreground">No submitted files attached.</p> : <div className="space-y-4">
+                    {t("requests.loadingSubmittedRevisions")}
+                </p> : loadedRevisions.items.length === 0 ? <p className="text-sm text-muted-foreground">{t("requests.noSubmittedFiles")}</p> : <div className="space-y-4">
                     <div className="flex flex-wrap items-end justify-between gap-3">
                         <label className="block space-y-1 text-sm">
-                            <span className="font-medium">Submitted revision</span>
+                            <span className="font-medium">{t("requests.submittedRevision")}</span>
                             <select
-                                aria-label="Submitted revision"
+                                aria-label={t("requests.submittedRevision")}
                                 value={activeRevisionId ?? ""}
                                 onChange={(event) => setSelectedRevisionId(event.target.value)}
                                 className="block rounded-md border bg-background px-3 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             >
                                 {loadedRevisions.items.map((revision) => <option key={revision.id} value={revision.id}>
-                                    Revision {revision.revisionNumber}
+                                    {t("requests.revision", { number: revision.revisionNumber })}
                                 </option>)}
                             </select>
                         </label>
 
-                        {loadedRevisions.pagination.totalPages > 1 && <nav aria-label="Submitted revision pages" className="flex flex-wrap items-center gap-2 text-sm">
+                        {loadedRevisions.pagination.totalPages > 1 && <nav aria-label={t("requests.submittedRevisionPages")} className="flex flex-wrap items-center gap-2 text-sm">
                             <ActionButton
                                 type="button"
                                 size="small"
@@ -629,10 +642,10 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
                                     setRevisionPage((value) => Math.max(1, value - 1));
                                 }}
                             >
-                                Previous revisions
+                                {t("requests.previousRevisions")}
                             </ActionButton>
                             <span className="tabular-nums text-muted-foreground">
-                                Revision page {loadedRevisions.pagination.currentPage} of {loadedRevisions.pagination.totalPages}
+                                {t("requests.revisionPage", { current: loadedRevisions.pagination.currentPage, total: loadedRevisions.pagination.totalPages })}
                             </span>
                             <ActionButton
                                 type="button"
@@ -644,21 +657,21 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
                                     setRevisionPage((value) => value + 1);
                                 }}
                             >
-                                Next revisions
+                                {t("requests.nextRevisions")}
                             </ActionButton>
                         </nav>}
                     </div>
 
                     {activeRevisionLabel && (submittedListError ? <div role="alert" className="space-y-2 rounded-md border border-destructive/60 bg-destructive/5 p-4 text-sm text-destructive">
                         <p>{submittedListError.message}</p>
-                        {submittedListError.requestId && <p className="text-xs text-muted-foreground">Request ID: <span className="select-all">{submittedListError.requestId}</span></p>}
-                        {!submittedListError.terminal && <ActionButton type="button" size="small" onClick={() => setSubmittedAttachmentAttempt((value) => value + 1)}>Retry files</ActionButton>}
+                        {submittedListError.requestId && <p className="text-xs text-muted-foreground">{t("requests.requestId", { id: submittedListError.requestId })}</p>}
+                        {!submittedListError.terminal && <ActionButton type="button" size="small" onClick={() => setSubmittedAttachmentAttempt((value) => value + 1)}>{t("requests.retryFiles")}</ActionButton>}
                     </div> : !loadedSubmittedAttachments ? <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
                         <LoaderCircle aria-hidden="true" className="size-4 text-primary motion-safe:animate-spin" />
-                        Loading attachments…
+                        {t("requests.loadingAttachments")}
                     </p> : <div className="space-y-2">
                         <h4 className="text-sm font-medium text-muted-foreground">{activeRevisionLabel}</h4>
-                        {loadedSubmittedAttachments.length === 0 ? <p className="text-sm text-muted-foreground">No files attached to {activeRevisionLabel}.</p> : <ul aria-label={`${activeRevisionLabel} attachments`} className="divide-y rounded-lg border">
+                        {loadedSubmittedAttachments.length === 0 ? <p className="text-sm text-muted-foreground">{t("requests.noFilesForRevision", { revision: activeRevisionLabel })}</p> : <ul aria-label={t("requests.revisionAttachments", { revision: activeRevisionLabel })} className="divide-y rounded-lg border">
                             {loadedSubmittedAttachments.map((attachment) => <li key={attachment.id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
                                 <div className="flex min-w-0 items-center gap-2.5">
                                     <FileText aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
@@ -669,7 +682,7 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
                                 </div>
                                 <ActionButton type="button" size="small" disabled={downloadingId === attachment.id} onClick={() => void handleDownload(attachment)}>
                                     <Download aria-hidden="true" className="size-3.5" />
-                                    {downloadingId === attachment.id ? "Downloading…" : "Download"}
+                                    {downloadingId === attachment.id ? t("requests.downloading") : t("requests.download")}
                                 </ActionButton>
                             </li>)}
                         </ul>}
