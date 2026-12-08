@@ -78,7 +78,7 @@ test("E2E-12 collaboration comments, private attachments, non-decision invariant
         const primaryAttachment = attachmentSchema.parse(await primaryUploadResponse.json());
         expect(primaryAttachment.fileName).toBe("cycle1-evidence.pdf");
 
-        await expect(owner.getByRole("status")).toContainText("Draft saved");
+        await expect(owner.getByRole("status").filter({ hasText: "Draft saved" })).toContainText("Draft saved");
         await expect(owner.getByText("1 / 10 files", { exact: true })).toBeVisible();
 
         const workingList = owner.getByRole("list", { name: "Working attachments" });
