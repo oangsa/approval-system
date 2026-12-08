@@ -1,7 +1,7 @@
 import { paginationSchema, refreshResponseSchema } from "@workflow/contracts";
-import { ApiFailure } from "./errors";
+import { parseContentDispositionFileName, triggerBrowserDownload } from "~/lib/download";
+import { ApiFailure, parseErrorEnvelope } from "./errors";
 import { currentGeneration, endSession, readAccessToken, writeAccessToken } from "./tokenStore";
-import { parseErrorEnvelope } from "./errors";
 
 export interface IHttpOptions extends Omit<RequestInit, "body">
 {
@@ -9,9 +9,51 @@ export interface IHttpOptions extends Omit<RequestInit, "body">
     generation?: number;
 }
 
+export interface IBinaryHttpOptions extends IHttpOptions
+{
+    expectedContentType?: string | readonly string[];
+    fallbackFileName?: string;
+    defaultFileName?: string;
+    accept?: string;
+}
+
+export interface IBinaryHttpResult
+{
+    blob: Blob;
+    fileName: string;
+    contentType: string;
+    requestId: string | null;
+}
+
+function parseJsonSafely(text: string): unknown
+{
+    if (!text)
+    {
+        return undefined;
+    }
+    try
+    {
+        return JSON.parse(text);
+    }
+    catch
+    {
+        return undefined;
+    }
+}
+
+function matchesExpectedContentType(actualMediaType: string, expected: string | readonly string[]): boolean
+{
+    const list = typeof expected === "string" ? [expected] : expected;
+    return list.some((candidate) => candidate.trim().toLowerCase() === actualMediaType);
+}
+
+export function apiBaseUrl(): string
+{
+    return import.meta.env.VITE_API_BASE_URL || "/api";
+}
 function baseUrl(): string
 {
- return import.meta.env.VITE_API_BASE_URL || "/api";
+    return apiBaseUrl();
 }
 export function abortFailure(): ApiFailure
 {
@@ -45,6 +87,7 @@ function enqueue<T>(work: () => Promise<T>): Promise<T>
     return result;
 }
 const authPaths = new Set(["/v1/auth/login", "/v1/auth/refresh", "/v1/auth/logout", "/v1/auth/logout-all"]);
+const recoveryCookiePaths = new Set(["/v1/auth/password/change", "/v1/auth/recovery/password", "/v1/auth/recovery/admin-grants/redeem"]);
 let refreshInFlight: { generation: number; promise: Promise<boolean> } | null = null;
 
 export function refreshAccessToken(generation = currentGeneration()): Promise<boolean>
@@ -89,15 +132,21 @@ async function send(path: string, options: IHttpOptions, generation: number, all
     const requestHeaders = new Headers(headers);
     requestHeaders.set("Accept", "application/json");
     if (body !== undefined) requestHeaders.set("Content-Type", "application/json");
-    const token = readAccessToken();
-    if (!requestHeaders.has("Authorization") && token?.generation === generation) requestHeaders.set("Authorization", `Bearer ${token.token}`);
-    const eligible = allowRefresh && !authPaths.has(path) && requestHeaders.has("Authorization");
     let response: Response;
     let payload: unknown;
     try
     {
-        response = await fetch(`${baseUrl()}${path}`, { ...init, headers: requestHeaders, credentials: "include", body: body === undefined ? undefined : JSON.stringify(body) });
-        payload = await readBody(response);
+        const perform = async () =>
+        {
+            if (!capturedRevocation && generation !== currentGeneration()) throw abortFailure();
+            const token = readAccessToken();
+            if (!requestHeaders.has("Authorization") && token?.generation === generation) requestHeaders.set("Authorization", `Bearer ${token.token}`);
+            const received = await fetch(`${baseUrl()}${path}`, { ...init, headers: requestHeaders, credentials: "include", body: body === undefined ? undefined : JSON.stringify(body) });
+            return { response: received, payload: await readBody(received) };
+        };
+        // Release the cookie turn before refresh/retry can enqueue its own turn.
+        const received = recoveryCookiePaths.has(path) ? await enqueue(perform) : await perform();
+        response = received.response; payload = received.payload;
     }
     catch (cause)
     {
@@ -106,6 +155,7 @@ async function send(path: string, options: IHttpOptions, generation: number, all
     }
     if (!capturedRevocation && generation !== currentGeneration()) throw abortFailure();
     if (response.ok) return { payload, response };
+    const eligible = allowRefresh && !authPaths.has(path) && requestHeaders.has("Authorization");
     if (response.status === 401 && eligible)
     {
         if (await refreshAccessToken(generation)) return send(path, options, generation, false);
@@ -143,4 +193,178 @@ export function revokeSession(token: string | null, retryGeneration?: number): P
 export async function httpFor<T>(path: string, schema: { parse(value: unknown): T }, options: IHttpOptions = {}): Promise<T>
 {
     return schema.parse(await http(path, options));
+}
+
+async function sendBinary(path: string, options: IBinaryHttpOptions, generation: number, allowRefresh: boolean): Promise<IBinaryHttpResult>
+{
+    if (options.signal?.aborted || generation !== currentGeneration())
+    {
+        throw abortFailure();
+    }
+
+    const {
+        body,
+        generation: ignoredGeneration,
+        expectedContentType,
+        fallbackFileName,
+        defaultFileName,
+        accept,
+        headers,
+        ...init
+    } = options;
+    void ignoredGeneration;
+
+    const requestHeaders = new Headers(headers);
+    if (accept && !requestHeaders.has("Accept"))
+    {
+        requestHeaders.set("Accept", accept);
+    }
+    if (body !== undefined && !requestHeaders.has("Content-Type"))
+    {
+        requestHeaders.set("Content-Type", "application/json");
+    }
+
+    const token = readAccessToken();
+    if (!requestHeaders.has("Authorization") && token?.generation === generation)
+    {
+        requestHeaders.set("Authorization", `Bearer ${token.token}`);
+    }
+
+    const eligible = allowRefresh && !authPaths.has(path) && requestHeaders.has("Authorization");
+    let response: Response;
+    try
+    {
+        response = await fetch(`${baseUrl()}${path}`, {
+            ...init,
+            headers: requestHeaders,
+            credentials: "include",
+            body: body === undefined ? undefined : JSON.stringify(body),
+        });
+    }
+    catch (cause)
+    {
+        if (options.signal?.aborted || generation !== currentGeneration())
+        {
+            throw abortFailure();
+        }
+        throw new ApiFailure({ kind: "network", message: "Network request failed", cause });
+    }
+
+    if (options.signal?.aborted || generation !== currentGeneration())
+    {
+        throw abortFailure();
+    }
+
+    if (!response.ok)
+    {
+        const errorText = await response.text().catch(() => "");
+        if (options.signal?.aborted || generation !== currentGeneration())
+        {
+            throw abortFailure();
+        }
+        const errorBody = parseJsonSafely(errorText);
+
+        if (response.status === 401 && eligible)
+        {
+            if (await refreshAccessToken(generation))
+            {
+                return sendBinary(path, options, generation, false);
+            }
+            if (generation !== currentGeneration())
+            {
+                throw failureFor(response, errorBody);
+            }
+        }
+        else if (response.status === 401 && !allowRefresh && !authPaths.has(path) && requestHeaders.has("Authorization"))
+        {
+            endSession(generation);
+        }
+
+        throw failureFor(response, errorBody);
+    }
+
+    const rawContentType = response.headers.get("Content-Type") ?? "";
+    const mediaType = rawContentType.split(";")[0]?.trim().toLowerCase() ?? "";
+    if (expectedContentType !== undefined && !matchesExpectedContentType(mediaType, expectedContentType))
+    {
+        throw new ApiFailure({
+            kind: "malformed",
+            status: response.status,
+            code: "INVALID_BINARY_RESPONSE",
+            message: `Unexpected response content type: ${mediaType || "unknown"}`,
+            requestId: response.headers.get("x-request-id") ?? undefined,
+        });
+    }
+
+    let blob: Blob;
+    try
+    {
+        if (typeof response.blob === "function")
+        {
+            blob = await response.blob();
+        }
+        else
+        {
+            const buffer = await response.arrayBuffer();
+            blob = new Blob([buffer], { type: mediaType || "application/octet-stream" });
+        }
+    }
+    catch (cause)
+    {
+        if (options.signal?.aborted || generation !== currentGeneration())
+        {
+            throw abortFailure();
+        }
+        throw new ApiFailure({ kind: "network", message: "Network request failed", cause });
+    }
+
+    if (options.signal?.aborted || generation !== currentGeneration())
+    {
+        throw abortFailure();
+    }
+
+    const fileName = parseContentDispositionFileName(
+        response.headers.get("Content-Disposition"),
+        fallbackFileName,
+        defaultFileName,
+    );
+
+    return {
+        blob,
+        fileName,
+        contentType: mediaType || blob.type || "application/octet-stream",
+        requestId: response.headers.get("x-request-id"),
+    };
+}
+
+export async function httpBinary(path: string, options: IBinaryHttpOptions = {}): Promise<IBinaryHttpResult>
+{
+    const generation = options.generation ?? currentGeneration();
+    if (authPaths.has(path))
+    {
+        return enqueue(() => sendBinary(path, options, generation, false));
+    }
+    return sendBinary(path, options, generation, true);
+}
+
+export async function httpBinaryDownload(path: string, options: IBinaryHttpOptions = {}): Promise<IBinaryHttpResult>
+{
+    const generation = options.generation ?? currentGeneration();
+    const result = await httpBinary(path, { ...options, generation });
+    if (options.signal?.aborted || generation !== currentGeneration())
+    {
+        throw abortFailure();
+    }
+    triggerBrowserDownload(result.blob, result.fileName);
+    return result;
+}
+
+/** JSON DTOs retain their frozen shape; individual editable resources carry ETag versions. */
+export async function httpVersionedFor<T>(path: string, schema: { parse(value: unknown): T }, options: IHttpOptions = {})
+{
+    const { payload, response } = await httpResponse(path, options);
+    const match = /^"(\d+)"$/.exec(response.headers.get("ETag") ?? "");
+    const version = match ? Number(match[1]) : NaN;
+    if (!Number.isSafeInteger(version) || version < 0) throw new ApiFailure({ kind: "malformed", message: "Resource version is missing. Refresh before editing." });
+    return { data: schema.parse(payload), version };
 }

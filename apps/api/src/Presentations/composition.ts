@@ -1,3 +1,6 @@
+import { AccountService } from "../Applications/Accounts/AccountService";
+import { AccountUnitOfWork } from "../Infrastructures/Database/Repositories/AccountRepository";
+import { RecoverySecrets } from "../Infrastructures/Security/RecoverySecrets";
 import { randomBytes } from "node:crypto";
 import { Login } from "../Applications/Identity/Login";
 import { RefreshSession } from "../Applications/Identity/RefreshSession";
@@ -25,6 +28,7 @@ export interface IIdentityHttpDependencies
     allowedOrigins: readonly string[];
     cookieSecure: boolean;
     clock: IClock;
+    accounts?: AccountService;
 }
 
 export async function createIdentityComposition(environment: ReturnType<typeof readEnvironment>, database: Database): Promise<IIdentityHttpDependencies>
@@ -37,6 +41,7 @@ export async function createIdentityComposition(environment: ReturnType<typeof r
     const refreshTokens = new RefreshTokenProvider();
     const dummyHash = await passwords.Hash(randomBytes(32).toString("base64url"));
     return {
+        accounts: new AccountService(new AccountUnitOfWork(database.connection), passwords, new RecoverySecrets(), new LoginThrottle(clock), clock),
         login: new Login(repository, unit, passwords, tokens, refreshTokens, new LoginThrottle(clock), clock, dummyHash),
         refresh: new RefreshSession(repository, unit, tokens, refreshTokens, clock),
         authenticate: new Authenticate(tokens, repository, clock),

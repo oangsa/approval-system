@@ -1,3 +1,5 @@
+import { formatInstantBangkok } from "../../app/lib/i18n/formatters";
+import { PreferencesProvider } from "../../app/modules/preferences/preferencesContext";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
@@ -123,7 +125,7 @@ test.each([[403, "You do not have access to this content."], [404, "This request
     const envelope = { statusCode: status, code: status === 403 ? "FORBIDDEN" : "NOT_FOUND", message, error: message, requestId: "4d8b2e15-7c3a-4f5b-8e6d-1b2a9c0f7e42" };
     server.use(http.get(`http://localhost/api/v1/requests/${id}`, () => HttpResponse.json(envelope, { status })));
     render(<MemoryRouter initialEntries={[`/requests/${id}`]}><Routes><Route path="/requests/:id" element={<RequestDetailPage />} /></Routes></MemoryRouter>);
-    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(await screen.findByRole("alert")).toHaveTextContent(status === 404 ? "The requested item is unavailable." : message);
     expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Request result" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 1, name: "Saved request" })).not.toBeInTheDocument();
@@ -133,12 +135,19 @@ test.each([[403, "You do not have access to this content."], [404, "This request
 test("detail tabs support keyboard navigation and keep the header visible", async () =>
 {
     vi.stubEnv("VITE_API_BASE_URL", "http://localhost/api");
-    server.use(http.get(`http://localhost/api/v1/requests/${id}`, () => HttpResponse.json(detail)), http.get(`http://localhost/api/v1/request-types/${id}/versions/${versionId}`, () => HttpResponse.json(definition)));
+    const emptyPage = { headers: { "X-Pagination": JSON.stringify({ currentPage: 1, pageSize: 20, totalPages: 0, totalCount: 0, hasPrevious: false, hasNext: false }) } };
+    server.use(
+        http.get(`http://localhost/api/v1/requests/${id}`, () => HttpResponse.json(detail)),
+        http.get(`http://localhost/api/v1/request-types/${id}/versions/${versionId}`, () => HttpResponse.json(definition)),
+        http.get(`http://localhost/api/v1/requests/${id}/approvers`, () => HttpResponse.json([])),
+        http.get(`http://localhost/api/v1/requests/${id}/comments`, () => HttpResponse.json([], emptyPage)),
+        http.get(`http://localhost/api/v1/requests/${id}/attachments`, () => HttpResponse.json([], emptyPage)),
+    );
     render(<MemoryRouter initialEntries={[`/requests/${id}`]}><Routes><Route path="/requests/:id" element={<RequestDetailPage />} /></Routes></MemoryRouter>);
     const overview = await screen.findByRole("tab", { name: "Overview" });
     const dateOptions = { year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" } as const;
-    const bangkokDate = new Intl.DateTimeFormat(undefined, { ...dateOptions, timeZone: "Asia/Bangkok" }).format(new Date(detail.updatedAt));
-    const utcDate = new Intl.DateTimeFormat(undefined, { ...dateOptions, timeZone: "UTC" }).format(new Date(detail.updatedAt));
+    const bangkokDate = formatInstantBangkok(detail.updatedAt, "en");
+    const utcDate = new Intl.DateTimeFormat("en-GB-u-ca-gregory", { ...dateOptions, timeZone: "UTC" }).format(new Date(detail.updatedAt));
     expect(bangkokDate).not.toBe(utcDate);
     expect(screen.getByText(bangkokDate, { selector: "time" })).toBeVisible();
     overview.focus();
@@ -212,14 +221,13 @@ test("B07 detail withdrawal restores focus to Withdraw on cancel and moves focus
     await user.click(withdraw);
     await user.click(screen.getByRole("button", { name: "Confirm withdrawal" }));
     const status = await screen.findByText("Withdrawn");
-    await waitFor(() => expect(status).toHaveFocus());
+    await waitFor(() => expect(status.closest('[tabindex="-1"]')).toHaveFocus());
     expect(screen.queryByRole("button", { name: "Withdraw" })).not.toBeInTheDocument();
 });
 
-test("RequestDetailTabs uses browser locale for type name with English fallback", async () =>
+test("RequestDetailTabs uses the active locale for type name with English fallback", async () =>
 {
     vi.stubEnv("VITE_API_BASE_URL", "http://localhost/api");
-    const langsSpy = vi.spyOn(navigator, "languages", "get").mockReturnValue(["th-TH", "en-US"]);
     const localizedDef: PublishedRequestType = {
         ...definition,
         name: { en: "Operations", th: "งานปฏิบัติการ" },
@@ -228,15 +236,15 @@ test("RequestDetailTabs uses browser locale for type name with English fallback"
         http.get(`http://localhost/api/v1/requests/${id}`, () => HttpResponse.json(detail)),
         http.get(`http://localhost/api/v1/request-types/${id}/versions/${versionId}`, () => HttpResponse.json(localizedDef)),
     );
-    const { unmount } = render(<MemoryRouter initialEntries={[`/requests/${id}`]}><Routes><Route path="/requests/:id" element={<RequestDetailPage />} /></Routes></MemoryRouter>);
+    const { unmount } = render(<PreferencesProvider initialLanguage="th"><MemoryRouter initialEntries={[`/requests/${id}`]}><Routes><Route path="/requests/:id" element={<RequestDetailPage />} /></Routes></MemoryRouter></PreferencesProvider>);
     expect(await screen.findByText("งานปฏิบัติการ")).toBeVisible();
+    expect(screen.getByRole("tab", { name: "ภาพรวม" })).toBeVisible();
     unmount();
 
-    langsSpy.mockReturnValue(["th-TH"]);
     server.use(
         http.get(`http://localhost/api/v1/request-types/${id}/versions/${versionId}`, () => HttpResponse.json(definition)),
     );
-    render(<MemoryRouter initialEntries={[`/requests/${id}`]}><Routes><Route path="/requests/:id" element={<RequestDetailPage />} /></Routes></MemoryRouter>);
+    render(<PreferencesProvider initialLanguage="th"><MemoryRouter initialEntries={[`/requests/${id}`]}><Routes><Route path="/requests/:id" element={<RequestDetailPage />} /></Routes></MemoryRouter></PreferencesProvider>);
     expect(await screen.findByText("Operations", { selector: "dd" })).toBeVisible();
 });
 

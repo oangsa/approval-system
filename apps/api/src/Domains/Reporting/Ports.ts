@@ -2,6 +2,18 @@ import type { DashboardDTO, IPageResult, ReportAggregateRow, ReportSearch } from
 import type { IReportingScope } from "./ReportingRules";
 import type { IActor } from "../Identity/Identity";
 
+export interface IReportPdfDocumentInput
+{
+    query: ReportSearch;
+    result: IPageResult<ReportAggregateRow>;
+    generatedAt: Date;
+}
+
+export interface IReportPdfRenderer
+{
+    Render(input: IReportPdfDocumentInput): Promise<Uint8Array>;
+}
+
 export interface IReportingRepository
 {
     CurrentActor(actor: IActor, now: Date): Promise<IActor>;

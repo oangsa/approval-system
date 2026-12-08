@@ -34,7 +34,7 @@ async function pending()
     {
         await tx.insert(users).values([ownerId, reviewerId].map((id) => ({ id, email: `${id}@example.test`, displayName: id, passwordHash: "not-for-login" })));
         await tx.insert(userRoles).values([{ userId: ownerId, roleCode: "REQUESTER" }, { userId: reviewerId, roleCode: "REVIEWER" }]);
-        await tx.insert(departments).values({ id: departmentId, code: departmentId, name: "Operations" });
+        await tx.insert(departments).values({ id: departmentId, code: departmentId, name: `Operations ${departmentId}` });
         await tx.insert(departmentMemberships).values({ userId: ownerId, departmentId, isPrimary: true });
         await tx.insert(requestTypes).values({ id: typeId, code: definition.code });
         await tx.insert(requestTypeVersions).values({ id: versionId, typeId, versionNumber: 1, definition });

@@ -4,7 +4,7 @@ Owner requested implementation on 2026-11-13 after reviewing `sprint-1-staging` 
 
 ## References and boundaries
 
-Use only the local AXONS frontend at `/run/media/oangsa/CE666BB9666BA0C7/Code/Repos/AXONS-PROJ/axons-frontend/` and [Maintenance Tracking System](https://github.com/oangsa/maintenance-tracking-system) as design references. Adapt AXONS' grouped criteria/operator/date controls and Maintenance's sidebar/header/footer and collection composition to existing Tailwind, neutral semantic tokens, Lucide and base primitives. No Ant Design, Less, new dependency, business navigation, fake metrics or new API is adopted. Approval System frozen product/API/UI and shared styling/search/lookup guidelines govern behavior.
+Use [Maintenance Tracking System](https://github.com/oangsa/maintenance-tracking-system) as the design reference. Adapt its sidebar/header/footer and collection composition to existing Tailwind, neutral semantic tokens, Lucide and base primitives. Keep grouped criteria/operator/date controls consistent with the existing Approval System filter patterns. No Ant Design, Less, new dependency, business navigation, fake metrics or new API is adopted. Approval System frozen product/API/UI and shared styling/search/lookup guidelines govern behavior.
 
 ## Design and acceptance
 

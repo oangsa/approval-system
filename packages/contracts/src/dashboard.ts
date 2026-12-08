@@ -1,3 +1,4 @@
+import { utcDateTimeSchema } from "./utcDateTime";
 import { z } from "zod";
 import { approvalTaskSchema } from "./approvalTasks";
 import { userRoleSchema } from "./auth";
@@ -11,7 +12,7 @@ const reviewerSummary = { pendingReviews: count, overdueTasks: count };
 const requester = { recentRequests: z.array(requestSummarySchema).max(5) };
 const reviewer = {
     pendingTasks: z.array(approvalTaskSchema).max(5),
-    recentDecisions: z.array(z.strictObject({ id: z.uuid(), decision: decisionTypeSchema, decidedAt: z.iso.datetime(), taskId: z.uuid(), requestId: z.uuid(), cycleId: z.uuid(), revisionId: z.uuid() })).max(5),
+    recentDecisions: z.array(z.strictObject({ id: z.uuid(), decision: decisionTypeSchema, decidedAt: utcDateTimeSchema, taskId: z.uuid(), requestId: z.uuid(), cycleId: z.uuid(), revisionId: z.uuid() })).max(5),
 };
 const administration = { administration: z.strictObject({
     statusCounts: z.array(reportAggregateRowSchema),
@@ -19,7 +20,7 @@ const administration = { administration: z.strictObject({
     escalation: z.strictObject({ actionableTasks: count, overdueTasks: count }),
 }) };
 const roles = (...expected: z.infer<typeof userRoleSchema>[]) => z.array(userRoleSchema).length(expected.length).refine((value) => new Set(value).size === expected.length && expected.every((role) => value.includes(role)));
-const base = { generatedAt: z.iso.datetime() };
+const base = { generatedAt: utcDateTimeSchema, unreadNotifications: count };
 export const dashboardSchema = z.union([
     z.strictObject({ ...base, roleContext: roles("REQUESTER"), summary: z.strictObject(requesterSummary), ...requester }),
     z.strictObject({ ...base, roleContext: roles("REVIEWER"), summary: z.strictObject(reviewerSummary), ...reviewer }),

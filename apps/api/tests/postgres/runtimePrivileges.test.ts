@@ -17,7 +17,7 @@ import { RequestTypeRepository } from "../../src/Infrastructures/Database/Reposi
 
 const database = createTestDatabase();
 afterAll(() => database.Close());
-test("scoped runtime grants support submission/decision without schema or account administration", async () =>
+test("scoped runtime grants support workflow and identity operations without schema ownership", async () =>
 {
     await expect(database.connection.transaction(async (tx) =>
     {
@@ -29,15 +29,95 @@ test("scoped runtime grants support submission/decision without schema or accoun
         // This reviewed file contains only GRANT statements and line comments.
         for (const statement of grants.split(";").filter((value) => value.trim())) await tx.execute(sql.raw(statement));
         await tx.execute(sql`SET LOCAL ROLE approval_runtime`);
-        const permissions = await tx.execute<{ schemaCreate: boolean; passwordUpdate: boolean; auditUpdate: boolean; assignmentKeyUpdate: boolean; routingUpdate: boolean; migrationAccess: boolean }>(sql`
-            SELECT has_schema_privilege(current_user, 'public', 'CREATE') AS "schemaCreate",
+        const permissions = await tx.execute<{ schemaCreate: boolean; passwordUpdate: boolean; auditUpdate: boolean; assignmentKeyUpdate: boolean; routingUpdate: boolean; migrationAccess: boolean; emailUpdate: boolean; proofHashUpdate: boolean; proofConsume: boolean }>(sql`
+            SELECT has_column_privilege(current_user, 'public.users', 'email', 'UPDATE') AS "emailUpdate",
+                has_column_privilege(current_user, 'public.account_recovery_proofs', 'secret_hash', 'UPDATE') AS "proofHashUpdate",
+                has_column_privilege(current_user, 'public.account_recovery_proofs', 'consumed_at', 'UPDATE') AS "proofConsume",
+                has_schema_privilege(current_user, 'public', 'CREATE') AS "schemaCreate",
                 has_column_privilege(current_user, 'public.users', 'password_hash', 'UPDATE') AS "passwordUpdate",
                 has_table_privilege(current_user, 'public.audit_events', 'UPDATE') AS "auditUpdate",
                 has_column_privilege(current_user, 'public.reviewer_assignment_rules', 'assignment_key', 'UPDATE') AS "assignmentKeyUpdate",
                 has_column_privilege(current_user, 'public.reviewer_assignment_rules', 'reviewer_id', 'UPDATE') AS "routingUpdate",
                 has_schema_privilege(current_user, 'drizzle', 'USAGE') AS "migrationAccess"
         `);
-        expect(permissions[0]).toEqual({ schemaCreate: false, passwordUpdate: false, auditUpdate: false, assignmentKeyUpdate: false, routingUpdate: true, migrationAccess: false });
+        expect(permissions[0]).toEqual({ schemaCreate: false, passwordUpdate: true, auditUpdate: false, assignmentKeyUpdate: false, routingUpdate: true, migrationAccess: false, emailUpdate: false, proofHashUpdate: false, proofConsume: true });
+        const collaborationPermissions = await tx.execute<{
+            commentInsert: boolean;
+            commentUpdate: boolean;
+            commentDelete: boolean;
+            attachmentDelete: boolean;
+            attachmentUpdate: boolean;
+            reservationStatusUpdate: boolean;
+            reservationKeyUpdate: boolean;
+            reservationDelete: boolean;
+            cleanupStatusUpdate: boolean;
+            cleanupKeyUpdate: boolean;
+            cleanupDelete: boolean;
+            notificationSelect: boolean;
+            notificationInsert: boolean;
+            notificationReadAtUpdate: boolean;
+            notificationTitleUpdate: boolean;
+            notificationRecipientUpdate: boolean;
+            notificationKeyUpdate: boolean;
+            notificationDelete: boolean;
+            scheduledJobSelect: boolean;
+            scheduledJobInsert: boolean;
+            scheduledJobUpdate: boolean;
+            scheduledJobDelete: boolean;
+            slotDueAtUpdate: boolean;
+            outboxProcessedAtUpdate: boolean;
+        }>(sql`
+            SELECT has_table_privilege(current_user, 'public.request_comments', 'INSERT') AS "commentInsert",
+                has_table_privilege(current_user, 'public.request_comments', 'UPDATE') AS "commentUpdate",
+                has_table_privilege(current_user, 'public.request_comments', 'DELETE') AS "commentDelete",
+                has_table_privilege(current_user, 'public.attachments', 'DELETE') AS "attachmentDelete",
+                has_table_privilege(current_user, 'public.attachments', 'UPDATE') AS "attachmentUpdate",
+                has_column_privilege(current_user, 'public.attachment_upload_reservations', 'status', 'UPDATE') AS "reservationStatusUpdate",
+                has_column_privilege(current_user, 'public.attachment_upload_reservations', 'storage_key', 'UPDATE') AS "reservationKeyUpdate",
+                has_table_privilege(current_user, 'public.attachment_upload_reservations', 'DELETE') AS "reservationDelete",
+                has_column_privilege(current_user, 'public.attachment_cleanup_jobs', 'status', 'UPDATE') AS "cleanupStatusUpdate",
+                has_column_privilege(current_user, 'public.attachment_cleanup_jobs', 'storage_key', 'UPDATE') AS "cleanupKeyUpdate",
+                has_table_privilege(current_user, 'public.attachment_cleanup_jobs', 'DELETE') AS "cleanupDelete",
+                has_table_privilege(current_user, 'public.notifications', 'SELECT') AS "notificationSelect",
+                has_table_privilege(current_user, 'public.notifications', 'INSERT') AS "notificationInsert",
+                has_column_privilege(current_user, 'public.notifications', 'read_at', 'UPDATE') AS "notificationReadAtUpdate",
+                has_column_privilege(current_user, 'public.notifications', 'title', 'UPDATE') AS "notificationTitleUpdate",
+                has_column_privilege(current_user, 'public.notifications', 'recipient_id', 'UPDATE') AS "notificationRecipientUpdate",
+                has_column_privilege(current_user, 'public.notifications', 'logical_event_key', 'UPDATE') AS "notificationKeyUpdate",
+                has_table_privilege(current_user, 'public.notifications', 'DELETE') AS "notificationDelete",
+                has_table_privilege(current_user, 'public.scheduled_job_events', 'SELECT') AS "scheduledJobSelect",
+                has_table_privilege(current_user, 'public.scheduled_job_events', 'INSERT') AS "scheduledJobInsert",
+                has_table_privilege(current_user, 'public.scheduled_job_events', 'UPDATE') AS "scheduledJobUpdate",
+                has_table_privilege(current_user, 'public.scheduled_job_events', 'DELETE') AS "scheduledJobDelete",
+                has_column_privilege(current_user, 'public.approval_slots', 'due_at', 'UPDATE') AS "slotDueAtUpdate",
+                has_column_privilege(current_user, 'public.outbox_events', 'processed_at', 'UPDATE') AS "outboxProcessedAtUpdate"
+        `);
+        expect(collaborationPermissions[0]).toEqual({
+            commentInsert: true,
+            commentUpdate: false,
+            commentDelete: false,
+            attachmentDelete: true,
+            attachmentUpdate: false,
+            reservationStatusUpdate: true,
+            reservationKeyUpdate: false,
+            reservationDelete: false,
+            cleanupStatusUpdate: true,
+            cleanupKeyUpdate: false,
+            cleanupDelete: false,
+            notificationSelect: true,
+            notificationInsert: true,
+            notificationReadAtUpdate: true,
+            notificationTitleUpdate: false,
+            notificationRecipientUpdate: false,
+            notificationKeyUpdate: false,
+            notificationDelete: false,
+            scheduledJobSelect: true,
+            scheduledJobInsert: true,
+            scheduledJobUpdate: false,
+            scheduledJobDelete: false,
+            slotDueAtUpdate: true,
+            outboxProcessedAtUpdate: true,
+        });
         const identities = new IdentityRepository(tx);
         const actors = [];
         for (const fixture of [fixtureUsers[0]!, fixtureUsers[2]!])
@@ -50,6 +130,53 @@ test("scoped runtime grants support submission/decision without schema or accoun
         const reviewer = actors[1]!;
         const requests = new RequestService({ Run: async (operation) => operation(new RequestRepository(tx)) });
         const draft = await requests.Mutate(requester, "create", null, { typeId: seededTypeId, formDefinitionVersionId: seededVersionId, title: "Runtime privilege fixture", justification: "Verify restricted database access", priority: "MEDIUM", fields: { category: "OPERATIONS" } }, randomUUID());
+        const commentId = randomUUID();
+        await tx.execute(sql`INSERT INTO public.request_comments (id, request_id, author_id, body) VALUES (${commentId}, ${draft.id}, ${requester.account.id}, 'Runtime comment')`);
+        const commentRows = await tx.execute<{ id: string }>(sql`SELECT id FROM public.request_comments WHERE id = ${commentId}`);
+        expect(commentRows).toHaveLength(1);
+        await expect(tx.transaction(async (nested) => nested.execute(sql`UPDATE public.request_comments SET body = 'Edited' WHERE id = ${commentId}`))).rejects.toThrow();
+        await expect(tx.transaction(async (nested) => nested.execute(sql`DELETE FROM public.request_comments WHERE id = ${commentId}`))).rejects.toThrow();
+
+        const workingRevisionId = draft.workingRevision!.id;
+        const reservationId = randomUUID();
+        const attachmentId = randomUUID();
+        const storageKey = `requests/${draft.id}/revisions/${workingRevisionId}/${attachmentId}/test.pdf`;
+        const sha256 = "a".repeat(64);
+        await tx.execute(sql`
+            INSERT INTO public.attachment_upload_reservations (
+                id, attachment_id, request_id, revision_id, uploaded_by, storage_key, file_name, media_type, size_bytes, sha256, status, expires_at
+            ) VALUES (
+                ${reservationId}, ${attachmentId}, ${draft.id}, ${workingRevisionId}, ${requester.account.id}, ${storageKey}, 'test.pdf', 'application/pdf', 128, ${sha256}, 'UPLOADING', now() + interval '5 minutes'
+            )
+        `);
+        await tx.execute(sql`UPDATE public.attachment_upload_reservations SET status = 'FINALIZED', updated_at = now(), finalized_at = now() WHERE id = ${reservationId}`);
+        await expect(tx.transaction(async (nested) => nested.execute(sql`UPDATE public.attachment_upload_reservations SET storage_key = 'tampered' WHERE id = ${reservationId}`))).rejects.toThrow();
+        await expect(tx.transaction(async (nested) => nested.execute(sql`DELETE FROM public.attachment_upload_reservations WHERE id = ${reservationId}`))).rejects.toThrow();
+
+        await tx.execute(sql`
+            INSERT INTO public.attachments (
+                id, request_id, revision_id, uploaded_by, file_name, media_type, size_bytes, storage_key, sha256
+            ) VALUES (
+                ${attachmentId}, ${draft.id}, ${workingRevisionId}, ${requester.account.id}, 'test.pdf', 'application/pdf', 128, ${storageKey}, ${sha256}
+            )
+        `);
+        const attachmentRows = await tx.execute<{ id: string }>(sql`SELECT id FROM public.attachments WHERE id = ${attachmentId}`);
+        expect(attachmentRows).toHaveLength(1);
+        await expect(tx.transaction(async (nested) => nested.execute(sql`UPDATE public.attachments SET file_name = 'renamed.pdf' WHERE id = ${attachmentId}`))).rejects.toThrow();
+        await expect(tx.transaction(async (nested) => nested.execute(sql`ALTER TABLE public.attachments DISABLE TRIGGER immutable_attachment`))).rejects.toThrow();
+        await tx.execute(sql`DELETE FROM public.attachments WHERE id = ${attachmentId}`);
+
+        const cleanupJobId = randomUUID();
+        await tx.execute(sql`
+            INSERT INTO public.attachment_cleanup_jobs (
+                id, reservation_id, attachment_id, storage_key, reason, status
+            ) VALUES (
+                ${cleanupJobId}, ${reservationId}, ${attachmentId}, ${storageKey}, 'WORKING_DELETED', 'PENDING'
+            )
+        `);
+        await tx.execute(sql`UPDATE public.attachment_cleanup_jobs SET status = 'SUCCEEDED', attempt_count = 1, completed_at = now(), updated_at = now() WHERE id = ${cleanupJobId}`);
+        await expect(tx.transaction(async (nested) => nested.execute(sql`UPDATE public.attachment_cleanup_jobs SET storage_key = 'tampered' WHERE id = ${cleanupJobId}`))).rejects.toThrow();
+        await expect(tx.transaction(async (nested) => nested.execute(sql`DELETE FROM public.attachment_cleanup_jobs WHERE id = ${cleanupJobId}`))).rejects.toThrow();
         const submitted = await requests.Mutate(requester, "submit", draft.id, { expectedVersion: 0 }, randomUUID());
         expect(submitted.status).toBe("PENDING");
         const updatedStages = await tx.execute<{ activatedAt: Date }>(sql`
@@ -59,8 +186,51 @@ test("scoped runtime grants support submission/decision without schema or accoun
         expect(updatedStages).toHaveLength(1);
         expect(updatedStages[0]!.activatedAt).not.toBeNull();
         const decisions = new DecisionService({ Run: async (operation) => operation(new DecisionRepository(tx)) });
-        const decision = await decisions.Decide(reviewer, submitted.currentApprovers[0]!.slotId, { decision: "APPROVE", expectedVersion: 0 }, randomUUID());
+        const slotId = submitted.currentApprovers[0]!.slotId;
+        const decision = await decisions.Decide(reviewer, slotId, { decision: "APPROVE", expectedVersion: 0 }, randomUUID());
         expect(decision.requestStatus).toBe("APPROVED");
+
+        const notificationId = randomUUID();
+        await tx.execute(sql`
+            INSERT INTO public.notifications (
+                id, recipient_id, logical_event_key, kind, title, message, request_id, task_id
+            ) VALUES (
+                ${notificationId}, ${requester.account.id}, ${`runtime-probe:${notificationId}`}, 'TASK_ASSIGNED', 'Runtime notification', 'Verify narrow notification privileges.', ${submitted.id}, ${slotId}
+            )
+        `);
+        const readAtRows = await tx.execute<{ readAt: string }>(sql`
+            UPDATE public.notifications SET read_at = COALESCE(read_at, now()) WHERE id = ${notificationId} RETURNING read_at AS "readAt"
+        `);
+        expect(Number.isFinite(new Date(readAtRows[0]!.readAt).getTime())).toBe(true);
+        const repeatedReadRows = await tx.execute<{ readAt: string }>(sql`
+            UPDATE public.notifications SET read_at = COALESCE(read_at, now() + interval '5 minutes') WHERE id = ${notificationId} RETURNING read_at AS "readAt"
+        `);
+        expect(new Date(repeatedReadRows[0]!.readAt).toISOString()).toBe(new Date(readAtRows[0]!.readAt).toISOString());
+        await expect(tx.transaction(async (nested) => nested.execute(sql`UPDATE public.notifications SET read_at = now() + interval '10 minutes' WHERE id = ${notificationId}`))).rejects.toThrow();
+        await expect(tx.transaction(async (nested) => nested.execute(sql`UPDATE public.notifications SET title = 'Tampered' WHERE id = ${notificationId}`))).rejects.toThrow();
+        await expect(tx.transaction(async (nested) => nested.execute(sql`DELETE FROM public.notifications WHERE id = ${notificationId}`))).rejects.toThrow();
+        await expect(tx.transaction(async (nested) => nested.execute(sql`ALTER TABLE public.notifications DISABLE TRIGGER immutable_notification`))).rejects.toThrow();
+
+        const scheduledJobId = randomUUID();
+        await tx.execute(sql`
+            INSERT INTO public.scheduled_job_events (
+                id, logical_event_key, event_type, task_id, recipient_id, due_at
+            ) VALUES (
+                ${scheduledJobId}, ${`runtime-sla:${scheduledJobId}`}, 'TASK_OVERDUE_REMINDER', ${slotId}, ${reviewer.account.id}, now()
+            )
+        `);
+        await expect(tx.transaction(async (nested) => nested.execute(sql`UPDATE public.scheduled_job_events SET processed_at = now() WHERE id = ${scheduledJobId}`))).rejects.toThrow();
+        await expect(tx.transaction(async (nested) => nested.execute(sql`DELETE FROM public.scheduled_job_events WHERE id = ${scheduledJobId}`))).rejects.toThrow();
+
+        const outboxId = randomUUID();
+        await tx.execute(sql`
+            INSERT INTO public.outbox_events (id, event_key, event_type, payload)
+            VALUES (${outboxId}, ${`runtime-outbox:${outboxId}`}, 'RUNTIME_PROBE', '{"ok":true}'::jsonb)
+        `);
+        const processedOutbox = await tx.execute<{ processedAt: string }>(sql`
+            UPDATE public.outbox_events SET processed_at = now() WHERE id = ${outboxId} RETURNING processed_at AS "processedAt"
+        `);
+        expect(Number.isFinite(new Date(processedOutbox[0]!.processedAt).getTime())).toBe(true);
 
         const adminId = randomUUID();
         const adminFamilyId = randomUUID();

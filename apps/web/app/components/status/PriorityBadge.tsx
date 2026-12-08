@@ -1,6 +1,7 @@
 import { AlertTriangle, ArrowDown, ArrowUp, Minus } from "lucide-react";
 import type { RequestSummary } from "@workflow/contracts";
 import { requestPriorityLabel } from "~/modules/requests/requestPresentation";
+import { useLocale } from "~/lib/i18n";
 
 const priorityIcons = {
     LOW: ArrowDown,
@@ -23,9 +24,10 @@ export interface IPriorityBadgeProps
 
 export function PriorityBadge({ priority }: IPriorityBadgeProps)
 {
+    const locale = useLocale();
     const Icon = priorityIcons[priority];
     return <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-medium ${priorityTones[priority]}`}>
         <Icon aria-hidden="true" className="size-3.5 shrink-0" />
-        <span>{requestPriorityLabel(priority)}</span>
+        <span>{requestPriorityLabel(priority, locale)}</span>
     </span>;
 }

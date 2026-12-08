@@ -10,6 +10,9 @@ import { ApiFailure } from "../../app/api/errors";
 
 vi.mock("../../app/services/approvalTaskService", () => ({ searchApprovalTasks: vi.fn() }));
 vi.mock("../../app/api/requests", () => ({ requestApi: { read: vi.fn() } }));
+vi.mock("../../app/components/collections/CollectionDialog", () => ({
+    CollectionDialog: ({ children }: { children: import("react").ReactNode }) => <div role="dialog">{children}</div>,
+}));
 interface ICollectionProps
 {
     items: ApprovalTask[];
@@ -208,7 +211,7 @@ test("recovers from a rejected filter query with a default retry", async () =>
     vi.mocked(searchApprovalTasks).mockRejectedValueOnce(new ApiFailure({ kind: "http", status: 422, code: "VALIDATION_ERROR", message: "invalid" })).mockResolvedValue(page);
     vi.mocked(requestApi.read).mockRejectedValue(new Error("denied"));
     render(<MemoryRouter initialEntries={["/reviews?stage=2"]}><ReviewQueuePage /></MemoryRouter>);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Some filters could not be applied. Adjust them and try again.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Check the highlighted fields and try again.");
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(searchApprovalTasks).toHaveBeenLastCalledWith(expect.objectContaining({ pageNumber: 1, pageSize: 20, search: [], orderBy: "dueAt asc" }), expect.any(AbortSignal), 0));
     expect(screen.getByLabelText("Stage")).toHaveValue("");
@@ -243,4 +246,23 @@ test("due dates and removable chips reset the server page", async () =>
     await waitFor(() => expect(searchApprovalTasks).toHaveBeenLastCalledWith(expect.objectContaining({ pageNumber: 1, pageSize: 50, search: [{ name: "dueAt", condition: "GREATEROREQUAL", value: "2026-10-31T17:00:00.000Z" }] }), expect.any(AbortSignal), 0));
     fireEvent.click(screen.getByRole("button", { name: "Remove Due from: 2026-11-01" }));
     await waitFor(() => expect(searchApprovalTasks).toHaveBeenLastCalledWith(expect.objectContaining({ pageNumber: 1, pageSize: 50, search: [] }), expect.any(AbortSignal), 0));
+});
+
+test("queue refresh preserves the confirmed tasks and an account switch clears them", async () =>
+{
+    vi.mocked(searchApprovalTasks).mockResolvedValue(page);
+    vi.mocked(requestApi.read).mockResolvedValue(detail("Review", "REQ-14"));
+    const view = show();
+    await screen.findByText("REQ-14");
+    expect(screen.getByText("Delegated for Reviewer")).toBeVisible();
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Approve selected" }));
+    fireEvent.focus(window);
+    await waitFor(() => expect(searchApprovalTasks).toHaveBeenCalledTimes(2));
+    expect(screen.getByText("Approve 1 selected tasks?")).toBeInTheDocument();
+    session.user.id = task.assignedReviewer.id;
+    session.generation++;
+    view.rerender(<MemoryRouter><ReviewQueuePage /></MemoryRouter>);
+    expect(await screen.findByText("Direct assignment · Reviewer")).toBeVisible();
+    expect(screen.queryByText("Approve 1 selected tasks?")).not.toBeInTheDocument();
 });

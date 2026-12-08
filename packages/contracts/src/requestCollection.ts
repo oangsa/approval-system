@@ -1,3 +1,4 @@
+import { utcDateTimeSchema } from "./utcDateTime";
 import { z } from "zod";
 import { prioritySchema, requestStatusSchema } from "./requests";
 import { paginationSchema } from "./requestSearch";
@@ -7,7 +8,7 @@ const filterSchema = z.union([
     z.strictObject({ name: z.literal("status"), condition: z.enum(["EQUAL", "NOTEQUAL"]), value: requestStatusSchema }),
     z.strictObject({ name: z.literal("typeId"), condition: z.literal("EQUAL"), value: z.uuid() }),
     z.strictObject({ name: z.literal("priority"), condition: z.literal("EQUAL"), value: prioritySchema }),
-    z.strictObject({ name: z.enum(["createdAt", "updatedAt", "submittedAt"]), condition: z.enum(["EQUAL", "NOTEQUAL", "GREATER", "LESSER", "GREATEROREQUAL", "LESSEROREQUAL"]), value: z.iso.datetime() }),
+    z.strictObject({ name: z.enum(["createdAt", "updatedAt", "submittedAt"]), condition: z.enum(["EQUAL", "NOTEQUAL", "GREATER", "LESSER", "GREATEROREQUAL", "LESSEROREQUAL"]), value: utcDateTimeSchema }),
     z.strictObject({ name: z.literal("submittedAt"), condition: z.enum(["ISNULL", "ISNOTNULL"]) }),
     z.strictObject({ name: z.literal("requestNumber"), condition: z.enum(["EQUAL", "CONTAINS", "STARTWITH", "ENDWITH"]), value: text(100) }),
     z.strictObject({ name: z.literal("title"), condition: z.enum(["EQUAL", "CONTAINS", "STARTWITH", "ENDWITH"]), value: text(200) }),
