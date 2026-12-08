@@ -17,7 +17,7 @@ test("E2E-01 wizard incomplete save, Back/Next preservation, conditional validat
     await expect(page.getByRole("button", { name: "Save Draft" })).toBeDisabled();
     await page.getByLabel("Request type (required)", { exact: true }).selectOption({ label: "General request" });
     await page.getByRole("button", { name: "Save Draft" }).click();
-    await expect(page.getByRole("status")).toContainText("Draft saved");
+    await expect(page.getByRole("status").filter({ hasText: "Draft saved" })).toContainText("Draft saved");
     await page.getByRole("button", { name: "Next", exact: true }).click();
     await page.getByRole("button", { name: "Next", exact: true }).click();
     await expect(page.getByLabel("Title", { exact: false })).toBeFocused();
