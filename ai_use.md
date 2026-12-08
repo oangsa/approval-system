@@ -6867,3 +6867,21 @@ reflection/output: Resumed after the quota reset, verified nested `CollectionDia
 @kittipichcha
 prompt: commit and push 
 reflection/output: With explicit owner authorization, staged and created three scoped atomic commits atop `f0f1c80d4332ba6c54063a852d8661e6e86b6013` on `feature/17-sprint-3-full-stack-pdf-reports-responsive-ui-dark-mode-i18n`: `7122472` (`fix(ui): preserve request IDs in localized error flows`), `7069db8` (`fix(ui): isolate modal dialog focus traps and cancel focus`), and `docs(issue-17): synchronize acceptance and regression evidence` (recording exact verified source revision `7069db8eff73acb6cc5f7567550edca957c5c5b5` and appending verbatim AI assistance records without modifying source or test files). Verified `git diff --cached --check` and zero remaining `apps/` code diff against the `round4-verify.ps1` verified tree, and pushed `feature/17-sprint-3-full-stack-pdf-reports-responsive-ui-dark-mode-i18n` to `origin`. No merge, self-approval, or unrequested GitHub PR/issue edit was performed.
+
+## Issue #17 assistance
+
+@kittipichcha
+prompt: @[approval-system#104:chore(release): promote Sprint 3 release candidate from dev to main] fix this pr CI for me
+reflection/output: Applied the four-step `debug-mantra` discipline to PR #104 (`dev` -> `main`, `e8749c6`). Inspected failed `Verification` (`verify`) run `47817317335` (`E2E-12` strict-mode violation at `e2e/comments-private-attachments.spec.ts:81:49`, where `owner.getByRole("status")` resolved simultaneously to `"Draft saved..."` and `"Loading attachments…"` during post-auto-draft attachment loading) and cross-referenced `protect-main` ruleset `27084320` (requiring `verify`) plus Issue #15 commit `10bbb9e` (`test(requests): stabilize draft save status assertions`). Built a deterministic 2.6s local Playwright reproduction confirming Playwright fails immediately on strict-mode collisions without retrying, verified `.filter({ hasText: "Draft saved" })` under a 250ms `GET /attachments` overlap, applied the 4-line scoped status locator fix across all remaining unfiltered `RequestWizard` draft-save assertions (`e2e/comments-private-attachments.spec.ts`, `e2e/configurable-forms.spec.ts`, `e2e/requests.spec.ts`), verified `npm run lint` and `npm run typecheck`, and launched Playwright verification across the three modified E2E suites against guarded disposable PostgreSQL (`127.0.0.1:55439`).
+
+## Issue #17 assistance
+
+@kittipichcha
+prompt: continue
+reflection/output: Confirmed all 6 browser tests across `e2e/comments-private-attachments.spec.ts`, `e2e/configurable-forms.spec.ts`, and `e2e/requests.spec.ts` passed (`6/6` in Chromium on a freshly migrated and seeded disposable PostgreSQL test database, with clean cluster shutdown), verified `.github/workflows/deploy.yml` also runs `ci.yml` on `push` to `main` before production release, appended AI assistance records to `ai_use.md` without altering existing uncommitted edits, and stopped prior to committing, pushing, or opening promotion PRs (`fix/...` -> `sprint-3-staging` -> `dev`) pending explicit owner authorization.
+
+## Issue #17 assistance
+
+@kittipichcha
+prompt: yep I allow 
+reflection/output: With explicit owner authorization, created isolated branch `fix/pr-104-wizard-draft-save-status` from `origin/sprint-3-staging` (`d73b57b`), staged and committed two scoped atomic commits (`test(requests): scope wizard draft save status assertions` and `docs(ai-use): record PR 104 CI remediation assistance`) while leaving uncommitted `feature/17-...` documentation notes in the primary working tree untouched, pushed `fix/pr-104-wizard-draft-save-status` to `origin`, and opened the promotion pull request targeting `sprint-3-staging` toward `dev` / PR #104.

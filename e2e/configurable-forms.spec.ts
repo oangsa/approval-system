@@ -148,7 +148,7 @@ test("E2E-03 and E2E-08 admin configures conditional line-item type, previews, p
 
         // Save incomplete draft while conditionally required reason is unset, then confirm server rejects submit & invalid whitespace patch without DB mutation.
         await page.getByRole("button", { name: "Save Draft", exact: true }).click();
-        await expect(page.getByRole("status")).toContainText("Draft saved");
+        await expect(page.getByRole("status").filter({ hasText: "Draft saved" })).toContainText("Draft saved");
         const resumeHref = await page.getByRole("link", { name: "Resume saved draft" }).getAttribute("href");
         const draftId = resumeHref!.split("/")[2]!;
 
@@ -197,7 +197,7 @@ test("E2E-03 and E2E-08 admin configures conditional line-item type, previews, p
         await expect(page.getByText("Subtotal: THB 0.20")).toBeVisible();
         await expect(page.getByText("Estimated total: THB 1,000.30")).toBeVisible();
         await page.getByRole("button", { name: "Save Draft", exact: true }).click();
-        await expect(page.getByRole("status")).toContainText("Draft saved");
+        await expect(page.getByRole("status").filter({ hasText: "Draft saved" })).toContainText("Draft saved");
 
         // Admin branches and publishes v2 before first submit -> requester hits FORM_DEFINITION_CHANGED and reviews.
         const adminDetailResp = await page.request.get(`${apiUrl.origin}/api/v1/request-types/${createdTypeId}?view=admin`, {
