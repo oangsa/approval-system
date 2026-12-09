@@ -6885,3 +6885,70 @@ reflection/output: Confirmed all 6 browser tests across `e2e/comments-private-at
 @kittipichcha
 prompt: yep I allow 
 reflection/output: With explicit owner authorization, created isolated branch `fix/pr-104-wizard-draft-save-status` from `origin/sprint-3-staging` (`d73b57b`), staged and committed two scoped atomic commits (`test(requests): scope wizard draft save status assertions` and `docs(ai-use): record PR 104 CI remediation assistance`) while leaving uncommitted `feature/17-...` documentation notes in the primary working tree untouched, pushed `fix/pr-104-wizard-draft-save-status` to `origin`, and opened the promotion pull request targeting `sprint-3-staging` toward `dev` / PR #104.
+
+## Issue #15 assistance
+
+@oangsa
+prompt: for error, it happened on prod, idk why
+reflection/output: Reproduced HTTP 500 for the Dashboard and Notifications endpoints after a successful production login. Reproduced PostgreSQL insufficient privileges locally by removing approval_runtime's notifications grants in a rolled-back test. Added a migration restoring the existing narrowly scoped grants and verified both reads against disposable PostgreSQL. The production database error and post-release behavior remain unverified.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: Do not change UI libs because it will be too much
+reflection/output: Kept the current UI libraries and dependency lockfile. Served Inter locally with its license and refined the authenticated shell and shared controls.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: but be able to add more like react-motion for animation
+reflection/output: Used existing Tailwind utilities for subtle press, navigation and dialog transitions with reduced-motion support.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: can you open the server locally for me to test UI?
+reflection/output: Started the configured loopback development stack after applying migrations and running the local seed. Verified HTTP 200 for the sign-in page, API health, requester sign-in, Dashboard and Notifications. Left the servers running for manual testing. Browser automation could not open the page because its browser host was unavailable.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: Font not loaded, please see how I load the font in RoLauncher-Web
+reflection/output: Checked the fonts Chromium used for each sign-in heading and reproduced the Thai system-font fallback. Adopted the two Fontsource variable fonts through the root layout, updated the UI typography specification, and added a browser regression that checks which fonts render the glyphs. Verified Inter and Noto Sans Thai on the running local server.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: [Image #1] maybe we have to change pagination
+[Image #2] just copy from RoLauncher-Web
+reflection/output: Aligned the rows-per-page selector and compact page navigation in the shared collection footer. Adopted the single language switch and light/dark button in the desktop header. The existing preference state still supplies all three theme choices in Settings and both language choices on mobile.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: $kien-thai refine all thai words, lease be formal, simple, and easy to understand
+reflection/output: Reviewed 1,308 Thai catalog entries and refined 494 for clear, formal wording and consistent terminology. Updated assertions and the notification accessibility example to match. Verified that translation keys, interpolation placeholders, and English catalog content match the original. Ran all 975 Vitest tests and three targeted Chromium tests covering first-visit language, report errors, and the approval dialog using fresh disposable PostgreSQL fixtures.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: can you open the server locally for me to test UI?
+reflection/output: Kept the healthy local API running, started the React Router development server on port 5173, and opened the sign-in page in the default browser. Verified the Thai sign-in page, signed in as the configured development requester in a separate Chromium session, and checked the Thai dashboard and notifications. Left the server running for manual testing.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: [Image #1]why does this still be the saem?
+reflection/output: Reproduced the unchanged Thai brand subtitle on the public sign-in page while confirming that the revised form copy was already live. Updated the shared subtitle to match the Thai product name, verified that it fits at 320px and 1535px, and confirmed that the compact language switch appears in the signed-in header. The header browser tests and 35 focused web tests passed.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: I mean the theme and language toggle
+reflection/output: Reused the compact language switch on the public landing, sign-in, registration, and recovery pages. Replaced the public row of theme buttons with one accessible icon control that offers System, Light, and Dark. Verified the live header at 320px and 1535px, keyboard theme selection, and persistence after reload. Four targeted Chromium tests passed.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: $caveman commit, push, and open pr to sprint-3-staging; request @kittipicha for review
+reflection/output: Prepared the Issue #15 notification migration and Issue #17 web changes as separate scoped commits for a pull request into sprint-3-staging. The workspace check passed all 975 Vitest tests and the disposable PostgreSQL suite passed all 323 integration tests. GitHub returned 404 for kittipicha and confirmed kittipichcha as the repository collaborator.
