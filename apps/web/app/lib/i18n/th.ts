@@ -86,6 +86,8 @@ export const th = {
     "preferences.theme.system": "ตามระบบ",
     "preferences.theme.light": "สว่าง",
     "preferences.theme.dark": "มืด",
+    "preferences.theme.switchToLight": "เปลี่ยนเป็นธีมสว่าง",
+    "preferences.theme.switchToDark": "เปลี่ยนเป็นธีมมืด",
     "preferences.language.label": "ภาษา",
     "preferences.language.en": "English",
     "preferences.language.th": "ไทย",

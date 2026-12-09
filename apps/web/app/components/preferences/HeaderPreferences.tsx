@@ -25,6 +25,6 @@ export function HeaderPreferences({ variant = "authenticated" }: IHeaderPreferen
             <Languages aria-hidden="true" className="size-3.5" />
             <span>{language === "en" ? "EN / ไทย" : "ไทย / EN"}</span>
         </ActionButton>
-        <ThemeControl variant="select" className={isPublic ? undefined : "size-9"} />
+        <ThemeControl variant="toggle" className={isPublic ? undefined : "size-9"} />
     </div>;
 }

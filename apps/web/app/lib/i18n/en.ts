@@ -85,6 +85,8 @@ export const en = {
     "preferences.theme.system": "System",
     "preferences.theme.light": "Light",
     "preferences.theme.dark": "Dark",
+    "preferences.theme.switchToLight": "Switch to light mode",
+    "preferences.theme.switchToDark": "Switch to dark mode",
     "preferences.language.label": "Language",
     "preferences.language.en": "English",
     "preferences.language.th": "ไทย",

@@ -264,7 +264,7 @@ describe("PreferencesProvider, ThemeControl, and LanguageControl (FT-051, FT-052
             </MemoryRouter>,
         );
 
-        expect(screen.getByRole("combobox", { name: "Theme" })).toHaveValue("system");
+        expect(screen.getByRole("button", { name: "Switch to dark mode" })).toBeVisible();
         const thai = screen.getByRole("button", { name: "ไทย" });
         expect(thai).toHaveTextContent("EN / ไทย");
         await user.click(thai);
@@ -281,11 +281,14 @@ describe("PreferencesProvider, ThemeControl, and LanguageControl (FT-051, FT-052
         );
 
         expect(screen.getByRole("button", { name: "ไทย" })).toHaveTextContent("EN / ไทย");
-        const theme = screen.getByRole("combobox", { name: "Theme" });
-        await user.selectOptions(theme, "dark");
+        const theme = screen.getByRole("button", { name: "Switch to dark mode" });
+        await user.click(theme);
         expect(document.documentElement.classList.contains("dark")).toBe(true);
-        await user.selectOptions(theme, "system");
+        expect(theme).toHaveAccessibleName("Switch to light mode");
+        expect(theme).toHaveFocus();
+        await user.keyboard("[Space]");
         expect(document.documentElement.classList.contains("dark")).toBe(false);
+        expect(theme).toHaveAccessibleName("Switch to dark mode");
     });
 
     test("changing theme or language preserves cookies across signOut and never stores non-preference values", async () =>

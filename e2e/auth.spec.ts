@@ -316,14 +316,16 @@ test("English and Thai headings use the bundled variable fonts", async ({ page, 
     }
 });
 
-test("the responsive header fits and retains language and account controls", async ({ page }) =>
+test("the responsive header fits and retains language, theme and account controls", async ({ page }) =>
 {
+    await page.emulateMedia({ colorScheme: "light" });
     await signIn(page, requester);
     await page.goto("/requests");
     const header = page.locator("header");
     const account = header.getByRole("button", { name: "Requester A" });
     const menu = header.getByRole("button", { name: "Open navigation menu" });
     const panel = page.locator("#account-details");
+    const html = page.locator("html");
 
     for (const width of [320, 390])
     {
@@ -353,6 +355,10 @@ test("the responsive header fits and retains language and account controls", asy
         // Return to English before checking the navigation and account disclosure names.
         await account.click();
         await panel.getByRole("button", { name: "English", exact: true }).click();
+        await panel.getByRole("button", { name: "Switch to dark mode", exact: true }).click();
+        await expect(html).toHaveAttribute("data-theme", "dark");
+        await panel.getByRole("button", { name: "Switch to light mode", exact: true }).click();
+        await expect(html).toHaveAttribute("data-theme", "light");
         await page.keyboard.press("Escape");
         await menu.click();
         await expect(page.getByRole("dialog", { name: "Navigation menu" })).toBeVisible();
@@ -375,23 +381,16 @@ test("the responsive header fits and retains language and account controls", asy
     await header.getByRole("button", { name: "English", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
 
-    const theme = header.getByRole("combobox", { name: "Theme", exact: true });
-    const html = page.locator("html");
-    await expect(theme.locator("option")).toHaveText(["System", "Light", "Dark"]);
-    for (const mode of ["light", "dark", "system"] as const)
+    for (const mode of ["dark", "light"] as const)
     {
         await page.emulateMedia({ colorScheme: mode === "light" ? "dark" : "light" });
-        await theme.selectOption(mode);
+        await header.getByRole("button", { name: `Switch to ${mode} mode`, exact: true }).click();
         await expect(html).toHaveAttribute("data-theme", mode);
         await page.reload();
-        await expect(theme).toHaveValue(mode);
+        await expect(header.getByRole("button", { name: mode === "dark" ? "Switch to light mode" : "Switch to dark mode", exact: true })).toBeVisible();
         await expect(html).toHaveAttribute("data-theme", mode);
         expect((await page.context().cookies()).find((cookie) => cookie.name === "workflow_theme")?.value).toBe(mode);
         if (mode === "dark") await expect(html).toHaveClass(/\bdark\b/);
         else await expect(html).not.toHaveClass(/\bdark\b/);
     }
-    await page.emulateMedia({ colorScheme: "dark" });
-    await expect(html).toHaveClass(/\bdark\b/);
-    await page.emulateMedia({ colorScheme: "light" });
-    await expect(html).not.toHaveClass(/\bdark\b/);
 });
