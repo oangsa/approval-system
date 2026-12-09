@@ -84,13 +84,13 @@ test("public account copy switches immediately while preserving an in-progress r
 
     fireEvent.click(screen.getByRole("button", { name: "ไทย" }));
     expect(screen.getByRole("heading", { name: "สร้างบัญชี" })).toBeVisible();
-    expect(document.title).toBe("สร้างบัญชี · ระบบเวิร์กโฟลว์และการอนุมัติ");
+    expect(document.title).toBe("สร้างบัญชี · ระบบจัดการคำขอและการอนุมัติ");
     expect(screen.getByLabelText("ชื่อที่แสดง")).toHaveValue("Synthetic user");
     expect(screen.getByLabelText("อีเมล")).toHaveValue("synthetic@example.test");
     expect(screen.getByRole("alert")).toHaveTextContent("รหัสผ่านทั้งสองช่องต้องตรงกัน");
     fireEvent.change(screen.getByLabelText("ยืนยันรหัสผ่าน"), { target: { value: "Synthetic-password-42!" } });
-    fireEvent.click(screen.getByRole("button", { name: "สมัครบัญชี" }));
-    expect(await screen.findByRole("region", { name: "รหัสลับที่แสดงครั้งเดียว" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "สร้างบัญชี" }));
+    expect(await screen.findByRole("region", { name: "รหัสที่แสดงเพียงครั้งเดียว" })).toBeVisible();
     expect(screen.getByRole("button", { name: "ดำเนินการต่อ" })).toBeDisabled();
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: "English" }));

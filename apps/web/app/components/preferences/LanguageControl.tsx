@@ -12,7 +12,7 @@ export interface ILanguageControlProps
 
 const LANGUAGE_OPTIONS: ReadonlyArray<{ value: LanguagePreference; shortLabel: string; labelKey: TranslationKey }> = [
     { value: "en", shortLabel: "EN", labelKey: "preferences.language.en" },
-    { value: "th", shortLabel: "TH", labelKey: "preferences.language.th" },
+    { value: "th", shortLabel: "ไทย", labelKey: "preferences.language.th" },
 ];
 
 export function LanguageControl({ variant = "full", className }: ILanguageControlProps)
@@ -25,7 +25,7 @@ export function LanguageControl({ variant = "full", className }: ILanguageContro
         <div
             role="group"
             aria-label={t("preferences.language.label")}
-            className={cn("inline-flex items-center gap-0.5 rounded-md border bg-background p-0.5", className)}
+            className={cn("inline-flex items-center gap-0.5 rounded-lg border bg-card/70 p-0.5", className)}
         >
             <span className="inline-flex items-center px-1.5 text-muted-foreground" aria-hidden="true">
                 <Languages className="size-3.5" />
@@ -43,8 +43,8 @@ export function LanguageControl({ variant = "full", className }: ILanguageContro
                         title={label}
                         onClick={() => setLanguage(value)}
                         className={cn(
-                            "inline-flex items-center justify-center rounded-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
-                            compact ? "min-h-9 px-2 text-xs" : "min-h-10 px-3 py-1.5 text-sm",
+                            "inline-flex items-center justify-center rounded-sm font-medium motion-safe:transition-[color,background-color,scale] motion-safe:duration-150 motion-safe:active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
+                            compact ? "h-8 min-w-8 px-1.5 text-xs" : "min-h-10 px-3 py-1.5 text-sm",
                             selected
                                 ? "bg-primary text-primary-foreground shadow-xs"
                                 : "text-muted-foreground hover:bg-secondary hover:text-foreground",

@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { type ApprovalPolicyDTO, type AssignmentRuleDTO, type BudgetPolicyDTO, type IPageResult } from "@workflow/contracts";
 import { ActionButton, actionStyles } from "~/components/actions/ActionButton";
+import { CollectionFilterButton, CollectionFilterChips, CollectionFilterEditor } from "~/components/collections/CollectionFilterControls";
+import { CollectionSearchField } from "~/components/collections/CollectionSearchField";
 import { CollectionDialog } from "~/components/collections/CollectionDialog";
 import { RequestCollection } from "~/components/collections/RequestCollection";
 import { fieldClassName } from "~/components/forms/FieldRenderer";
@@ -18,6 +20,13 @@ import { ConfigurationLookup } from "./ConfigurationLookup";
 export type AdminConfigurationKind = "approval-policies" | "reviewer-assignments" | "budget-policies";
 type Row = ApprovalPolicyDTO | AssignmentRuleDTO | BudgetPolicyDTO;
 interface IConfigurationListPageProps { kind: AdminConfigurationKind; }
+interface IConfigurationFilters
+{
+    active: string;
+    departmentId: string | null;
+    typeId: string | null;
+}
+const emptyFilters: IConfigurationFilters = { active: "all", departmentId: null, typeId: null };
 
 export function ConfigurationListPage({ kind }: IConfigurationListPageProps)
 {
@@ -27,9 +36,9 @@ export function ConfigurationListPage({ kind }: IConfigurationListPageProps)
     const admin = !!user?.roles.includes("ADMINISTRATOR");
     const [input, setInput] = useState("");
     const [term, setTerm] = useState("");
-    const [active, setActive] = useState("all");
-    const [departmentId, setDepartmentId] = useState<string | null>(null);
-    const [typeId, setTypeId] = useState<string | null>(null);
+    const [filters, setFilters] = useState(emptyFilters);
+    const [filtersOpen, setFiltersOpen] = useState(false);
+    const { active, departmentId, typeId } = filters;
     const [orderBy, setOrderBy] = useState(kind === "approval-policies" ? "code asc" : kind === "reviewer-assignments" ? "key asc" : "maxAmount asc");
     const [page, setPage] = useState(1);
     const [retry, setRetry] = useState(0);
@@ -40,12 +49,15 @@ export function ConfigurationListPage({ kind }: IConfigurationListPageProps)
     const [notice, setNotice] = useState(false);
     useEffect(() =>
     {
+        const trimmed = input.trim();
+        if (trimmed === term) return;
         const timer = setTimeout(() =>
         {
-            setTerm(input.trim()); setPage(1);
+            setTerm(trimmed);
+            setPage(1);
         }, 300);
         return () => clearTimeout(timer);
-    }, [input]);
+    }, [input, term]);
     useEffect(() =>
     {
         if (!admin) return;
@@ -88,24 +100,55 @@ export function ConfigurationListPage({ kind }: IConfigurationListPageProps)
     {
         return "stages" in item ? <Link className={actionStyles({ size: "small" })} to={`/admin/approval-policies/${item.id}`}>{t("admin.openPolicy")}</Link> : <ActionButton type="button" size="small" onClick={() => setEditor(item)}>{t("admin.editItem", { item: "key" in item ? item.key : t("admin.ceiling") })}</ActionButton>;
     }
+    function applyFilters(next: IConfigurationFilters)
+    {
+        setFilters(next);
+        setPage(1);
+    }
+    function clearAll()
+    {
+        setInput("");
+        setTerm("");
+        applyFilters(emptyFilters);
+    }
+    const chips = [
+        ...(active === "all" ? [] : [{ key: "active", label: t(active === "active" ? "admin.active" : "admin.inactive") } as const]),
+        ...(departmentId ? [{ key: "departmentId", label: <>{t("admin.department")}: <ConfigurationReference kind="departments" id={departmentId} /></> } as const] : []),
+        ...(typeId ? [{ key: "typeId", label: <>{t("admin.requestType")}: <ConfigurationReference kind="types" id={typeId} /></> } as const] : []),
+    ];
     return <div className="min-w-0 space-y-6 wrap-anywhere">
         <PageHeader title={titles[kind]} description={kind === "budget-policies" ? t("admin.budgetDescription") : t("admin.configDescription")} actions={kind === "approval-policies" ? <Link className={actionStyles({ variant: "primary" })} to="/admin/approval-policies/new">{t("admin.newPolicy")}</Link> : <ActionButton type="button" variant="primary" onClick={() => setEditor("new")}>{kind === "reviewer-assignments" ? t("admin.newAssignment") : t("admin.newCeiling")}</ActionButton>} />
         {notice && <p role="status" className="text-sm">{t("admin.configurationSaved")}</p>}
-        <section className="flex flex-wrap gap-4 rounded-xl border bg-card p-4">
-            {kind !== "budget-policies" && <label className="grid gap-2 text-sm">{kind === "approval-policies" ? t("admin.searchCode") : t("admin.searchKey")}<Input value={input} onChange={(event) => setInput(event.target.value)} /></label>}
-            <label className="grid gap-2 text-sm">{t("admin.status")}<select className={fieldClassName} value={active} onChange={(event) =>
-            {
-                setActive(event.target.value); setPage(1);
-            }}><option value="all">{t("admin.allStatuses")}</option><option value="active">{t("admin.active")}</option><option value="inactive">{t("admin.inactive")}</option></select></label>
-            <ConfigurationLookup kind="departments" label={t("admin.departmentFilter")} optional values={departmentId ? [departmentId] : []} onChange={(ids) =>
-            {
-                setDepartmentId(ids[0] ?? null); setPage(1);
-            }} />
-            {kind !== "reviewer-assignments" && <ConfigurationLookup kind="types" label={t("admin.requestTypeFilter")} optional emptyLabel={t("admin.allTypes")} values={typeId ? [typeId] : []} onChange={(ids) =>
-            {
-                setTypeId(ids[0] ?? null); setPage(1);
-            }} />}
+        <section aria-label={t("admin.searchFilters")} className="space-y-3 rounded-lg border bg-card p-4">
+            <div className="flex flex-wrap items-end gap-3">
+                {kind !== "budget-policies" && <CollectionSearchField label={t(kind === "approval-policies" ? "admin.searchCode" : "admin.searchKey")} maxLength={100} value={input} onChange={(event) => setInput(event.target.value)} />}
+                <CollectionFilterButton count={chips.length} open={filtersOpen} onOpen={() => setFiltersOpen(true)} />
+            </div>
+            <CollectionFilterChips onClear={clearAll} chips={[
+                ...(term ? [{ key: "search", label: `${t("requests.search")}: ${term}`, onRemove: () =>
+                {
+                    setInput("");
+                    setTerm("");
+                    setPage(1);
+                } }] : []),
+                ...chips.map((chip) => ({ ...chip, onRemove: () => applyFilters({ ...filters, [chip.key]: emptyFilters[chip.key] }) })),
+            ]} />
         </section>
+        {filtersOpen && <CollectionFilterEditor value={filters} empty={emptyFilters} onClose={() => setFiltersOpen(false)} onApply={(next) =>
+        {
+            applyFilters(next);
+            setFiltersOpen(false);
+        }}>{(draft, setDraft) => <>
+            <label className="grid content-start gap-2 text-sm">{t("admin.status")}
+                <select className={fieldClassName} value={draft.active} onChange={(event) => setDraft({ ...draft, active: event.target.value })}>
+                    <option value="all">{t("admin.allStatuses")}</option>
+                    <option value="active">{t("admin.active")}</option>
+                    <option value="inactive">{t("admin.inactive")}</option>
+                </select>
+            </label>
+            <ConfigurationLookup kind="departments" label={t("admin.departmentFilter")} optional values={draft.departmentId ? [draft.departmentId] : []} onChange={(ids) => setDraft({ ...draft, departmentId: ids[0] ?? null })} />
+            {kind !== "reviewer-assignments" && <ConfigurationLookup kind="types" label={t("admin.requestTypeFilter")} optional emptyLabel={t("admin.allTypes")} values={draft.typeId ? [draft.typeId] : []} onChange={(ids) => setDraft({ ...draft, typeId: ids[0] ?? null })} />}
+        </>}</CollectionFilterEditor>}
         {kind === "approval-policies" && <p className="text-sm text-muted-foreground">{t("admin.priorityHint")}</p>}
         <RequestCollection items={result?.items ?? []} pagination={result?.pagination ?? null} loading={loading} error={error ? configurationError(error.cause, t("admin.policyFailed"), locale) : ""} onRetry={() => setRetry((value) => value + 1)} columns={[t("admin.configuration"), t("admin.routing"), t("admin.state"), t("admin.actions")]} emptyMessage={t("admin.noConfiguration")} onPageChange={setPage}
             sort={{

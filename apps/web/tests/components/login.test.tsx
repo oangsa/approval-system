@@ -242,7 +242,7 @@ test("I17-ERR-06/07/09: login 503 shows safe message and requestId, translates w
     expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
 
     await user.click(screen.getByRole("button", { name: "ไทย" }));
-    expect(alert).toHaveTextContent("บริการไม่พร้อมใช้งานชั่วคราว กรุณาลองใหม่อีกครั้ง");
+    expect(alert).toHaveTextContent("บริการขัดข้องชั่วคราว โปรดลองอีกครั้ง");
     expect(alert).toHaveTextContent(`รหัสอ้างอิง: ${requestId}`);
     expect(onSubmit).toHaveBeenCalledTimes(1);
 

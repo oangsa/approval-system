@@ -145,7 +145,7 @@ test("I17-ERR-03/07/09: revision list 503 shows safe message and requestId, tran
     expect(alert).not.toHaveTextContent("ECONNREFUSED");
 
     fireEvent.click(screen.getByRole("button", { name: "ไทย" }));
-    expect(alert).toHaveTextContent("บริการไม่พร้อมใช้งานชั่วคราว กรุณาลองใหม่อีกครั้ง");
+    expect(alert).toHaveTextContent("บริการขัดข้องชั่วคราว โปรดลองอีกครั้ง");
     expect(alert).toHaveTextContent(`รหัสอ้างอิง: ${requestId}`);
     expect(readRevisions).toHaveBeenCalledTimes(1);
 
@@ -191,7 +191,7 @@ test("I17-ERR-04/07/09: revision snapshot 500 removes stale snapshot, shows requ
     expect(screen.queryByRole("region", { name: "Revision snapshot" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "ไทย" }));
-    expect(alert).toHaveTextContent("เกิดข้อผิดพลาดที่ไม่คาดคิด กรุณาลองใหม่อีกครั้ง");
+    expect(alert).toHaveTextContent("เกิดข้อผิดพลาดในระบบ โปรดลองอีกครั้ง");
     expect(alert).toHaveTextContent(`รหัสอ้างอิง: ${requestId}`);
     expect(readRevision).toHaveBeenCalledTimes(2);
 

@@ -17,7 +17,7 @@ describe("validation localization", () =>
         const code = firstIssue(requestTypeCodeSchema, "1bad");
         const key = firstIssue(requestFieldSchema.shape.key, "Bad-key");
         expect(formatZodIssue(code, "en")).toBe(code.message);
-        expect(formatZodIssue(code, "th")).toContain("ยัติภังค์");
+        expect(formatZodIssue(code, "th")).toContain("ขีดกลาง");
         expect(formatZodIssue(key, "th")).toContain("ตัวพิมพ์เล็ก");
         expect(formatZodIssue(key, "th")).toContain("ขีดล่าง");
     });
@@ -47,7 +47,7 @@ describe("validation localization", () =>
         const range = { field: "fields.detail", code: "OUT_OF_RANGE", message: "Text length is outside the allowed range." };
         expect(formatFieldIssue(range, "en", field)).toBe(range.message);
         expect(formatFieldIssue(range, "th", field)).toContain("ขั้นต่ำ 3, สูงสุด 20");
-        for (const [kind, expected] of [["DATE", "YYYY-MM-DD"], ["DECIMAL", "6 ตำแหน่ง"], ["SELECT", "ตัวเลือก"]] as const)
+        for (const [kind, expected] of [["DATE", "YYYY-MM-DD"], ["DECIMAL", "6 ตำแหน่ง"], ["SELECT", "จากรายการ"]] as const)
         {
             expect(formatFieldIssue({ ...range, code: "INVALID_VALUE" }, "th", { ...field, kind })).toContain(expected);
         }

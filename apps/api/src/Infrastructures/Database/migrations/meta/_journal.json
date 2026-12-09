@@ -169,6 +169,13 @@
       "when": 1796301741258,
       "tag": "0023_notifications-immutability-and-sla-backfill",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796789784791,
+      "tag": "0024_notification-runtime-grants",
+      "breakpoints": true
     }
   ]
 }

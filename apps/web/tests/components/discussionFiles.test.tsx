@@ -971,9 +971,9 @@ test("comment required and maximum length validation follows Thai and the shared
     fireEvent.click(screen.getByRole("button", { name: "Post comment" }));
     expect(screen.getByText("Enter a comment before posting.")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "ไทย" }));
-    expect(screen.getByText("กรุณาเขียนความคิดเห็นก่อนส่ง")).toBeVisible();
+    expect(screen.getByText("โปรดเขียนความคิดเห็นก่อนส่ง")).toBeVisible();
     fireEvent.change(input, { target: { value: "a".repeat(MAX_COMMENT_BODY_LENGTH + 1) } });
     fireEvent.click(screen.getByRole("button", { name: "ส่งความคิดเห็น" }));
-    expect(screen.getByText(`ความคิดเห็นต้องมีความยาวไม่เกิน ${MAX_COMMENT_BODY_LENGTH} ตัวอักษร`)).toBeVisible();
+    expect(screen.getByText(`ความคิดเห็นต้องมีไม่เกิน ${MAX_COMMENT_BODY_LENGTH} ตัวอักษร`)).toBeVisible();
     expect(post).not.toHaveBeenCalled();
 });

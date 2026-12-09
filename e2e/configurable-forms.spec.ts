@@ -14,6 +14,32 @@ async function signIn(page: Page, email: string)
     return accessToken;
 }
 
+test("request type filters apply server-side and discard canceled edits", async ({ page }) =>
+{
+    await signIn(page, "admin@example.test");
+    await page.goto("/admin/request-types");
+    const filterButton = page.getByRole("button", { name: /^Filters/ });
+    const dialog = page.getByRole("dialog", { name: "Advanced filters" });
+    const status = dialog.getByRole("combobox", { name: "Status", exact: true });
+    const searchResponse = () => page.waitForResponse((response) =>
+        response.url().endsWith("/request-types/search?view=admin") && response.ok());
+
+    await filterButton.click();
+    await status.selectOption("disabled");
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(filterButton).toBeFocused();
+    await filterButton.click();
+    await expect(status).toHaveValue("all");
+    await status.selectOption("enabled");
+    const filtered = searchResponse();
+    await dialog.getByRole("button", { name: "Apply filters", exact: true }).click();
+    expect((await filtered).request().postDataJSON()).toMatchObject({ pageNumber: 1, search: [{ name: "isEnabled", condition: "EQUAL", value: true }] });
+
+    const cleared = searchResponse();
+    await page.getByRole("button", { name: "Remove Enabled", exact: true }).click();
+    expect((await cleared).request().postDataJSON()).toMatchObject({ pageNumber: 1, search: [] });
+});
+
 test("E2E-03 and E2E-08 admin configures conditional line-item type, previews, publishes, and requester submits with priority", async ({ page, request }) =>
 {
     const suffix = randomUUID().slice(0, 8).toUpperCase();

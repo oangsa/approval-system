@@ -338,10 +338,10 @@ test("report labels and filter accessibility switch languages without changing t
     expect(screen.getByRole("button", { name: "Remove Created from filter" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "ไทย" }));
     expect(screen.getByText("อนุมัติแล้ว", { selector: "td" })).toBeVisible();
-    expect(screen.getByText("ไม่มีแผนก", { selector: "td" })).toBeVisible();
+    expect(screen.getByText("ไม่ได้ระบุแผนก", { selector: "td" })).toBeVisible();
     expect(screen.getByText("Finance")).toBeVisible();
     expect(screen.getByText("Fallback")).toBeVisible();
-    expect(screen.getByRole("button", { name: "นำตัวกรอง สร้างตั้งแต่ ออก" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "นำตัวกรอง วันที่สร้างตั้งแต่ ออก" })).toBeVisible();
     expect(screen.getByRole("button", { name: "นำตัวกรอง แผนก ออก" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "ดาวน์โหลดหน้านี้เป็น PDF" }));
     const expectedQuery = search.mock.calls[0]?.[0];

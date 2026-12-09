@@ -164,7 +164,7 @@ test("Thai review task falls back to English configured type name", async () =>
     vi.mocked(readApprovalTaskResult).mockResolvedValueOnce(taskFixture());
     render(<PreferencesProvider initialLanguage="th" detectClientLanguage={false}><MemoryRouter initialEntries={["/reviews/task"]}><Routes><Route path="/reviews/:taskId" element={<ReviewTaskPage />} /></Routes></MemoryRouter></PreferencesProvider>);
     expect(await screen.findByText("Operations")).toBeVisible();
-    expect(screen.getByRole("heading", { name: "ตรวจสอบงาน" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "งานอนุมัติ" })).toBeVisible();
 });
 
 test("IR-08A: switching UI language does not refetch task or unmount DecisionActions and typed reason", async () =>
@@ -185,8 +185,8 @@ test("IR-08A: switching UI language does not refetch task or unmount DecisionAct
     fireEvent.change(screen.getByLabelText("Decision reason"), { target: { value: "Looks good" } });
 
     fireEvent.click(screen.getByRole("button", { name: "ไทย" }));
-    expect(screen.getByRole("heading", { name: "ตรวจสอบงาน" })).toBeVisible();
-    expect(screen.getByRole("region", { name: "การตัดสินใจ" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "งานอนุมัติ" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "บันทึกผลการพิจารณา" })).toBeVisible();
     expect(screen.getByLabelText("Decision reason")).toHaveValue("Looks good");
 
     fireEvent.click(screen.getByRole("button", { name: "English" }));
@@ -215,8 +215,8 @@ test("IR-08B: 503 task-load failure translates error alert on language change wi
     expect(alert).toHaveTextContent(`Request ID: ${requestId}`);
 
     fireEvent.click(screen.getByRole("button", { name: "ไทย" }));
-    expect(alert).toHaveTextContent("โหลดงานนี้ไม่ได้ โปรดลองอีกครั้ง");
-    expect(alert).toHaveTextContent(`รหัสคำขอ: ${requestId}`);
+    expect(alert).toHaveTextContent("โหลดงานนี้ไม่สำเร็จ โปรดลองอีกครั้ง");
+    expect(alert).toHaveTextContent(`รหัสอ้างอิง: ${requestId}`);
     expect(readApprovalTaskResult).toHaveBeenCalledTimes(1);
 });
 
@@ -260,7 +260,7 @@ test("IR-08C: recorded APPROVE confirmation stays visible and translates on lang
     expect(status).toHaveTextContent("Decision recorded. Request status: Approved.");
 
     fireEvent.click(screen.getByRole("button", { name: "ไทย" }));
-    expect(status).toHaveTextContent("บันทึกการตัดสินใจแล้ว สถานะคำขอ: อนุมัติแล้ว");
+    expect(status).toHaveTextContent("บันทึกผลการพิจารณาแล้ว สถานะคำขอ: อนุมัติแล้ว");
     expect(status).toHaveTextContent("ไม่มีขั้นตอนที่กำลังดำเนินการ");
     expect(screen.queryByRole("region", { name: "สรุปงาน" })).not.toBeInTheDocument();
     expect(readApprovalTaskResult).toHaveBeenCalledTimes(1);
@@ -366,7 +366,7 @@ test("IR-08F: locale change while decision submission is pending avoids duplicat
         resolveSubmit(decisionResult);
     });
 
-    expect(await screen.findByRole("status")).toHaveTextContent("บันทึกการตัดสินใจแล้ว");
+    expect(await screen.findByRole("status")).toHaveTextContent("บันทึกผลการพิจารณาแล้ว");
     expect(submitSpy).toHaveBeenCalledTimes(1);
     expect(readApprovalTaskResult).toHaveBeenCalledTimes(1);
 });

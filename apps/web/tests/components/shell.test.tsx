@@ -293,14 +293,14 @@ test("language selector persists the explicit choice", () =>
     );
     try
     {
-        const thai = within(screen.getByRole("group", { name: "Language" })).getByRole("button", { name: "ไทย" });
+        const thai = screen.getByRole("button", { name: "ไทย" });
+        expect(thai).toHaveTextContent("EN / ไทย");
         fireEvent.click(thai);
-        expect(thai).toHaveAttribute("aria-pressed", "true");
         expect(parseCookieHeader(document.cookie)[LANGUAGE_COOKIE_NAME]).toBe("th");
         expect(document.documentElement).toHaveAttribute("lang", "th");
-        const english = within(screen.getByRole("group", { name: "ภาษา" })).getByRole("button", { name: "English" });
+        const english = screen.getByRole("button", { name: "English" });
+        expect(english).toHaveTextContent("ไทย / EN");
         fireEvent.click(english);
-        expect(english).toHaveAttribute("aria-pressed", "true");
         expect(parseCookieHeader(document.cookie)[LANGUAGE_COOKIE_NAME]).toBe("en");
         expect(document.documentElement).toHaveAttribute("lang", "en");
     }

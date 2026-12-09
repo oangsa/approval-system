@@ -3,8 +3,7 @@ import type { MetaArgs } from "react-router";
 import { routeLocale } from "~/lib/i18n/routeLocale";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { ProductIdentity } from "~/components/layout/ProductIdentity";
-import { LanguageControl } from "~/components/preferences/LanguageControl";
-import { ThemeControl } from "~/components/preferences/ThemeControl";
+import { HeaderPreferences } from "~/components/preferences/HeaderPreferences";
 import { translate, useI18n } from "~/lib/i18n";
 import { LoginForm } from "~/modules/auth/LoginForm";
 import { useSession } from "~/modules/auth/sessionContext";
@@ -40,10 +39,7 @@ export default function LoginRoute()
                     <Link to="/" aria-label={t("landing.homeAria")} className="flex min-w-0 items-center gap-3 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                         <ProductIdentity />
                     </Link>
-                    <div className="flex flex-wrap items-center gap-2">
-                        <LanguageControl variant="compact" />
-                        <ThemeControl variant="compact" />
-                    </div>
+                    <HeaderPreferences variant="public" />
                 </div>
             </header>
             <main className="flex flex-1 items-center justify-center p-6">
