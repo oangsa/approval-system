@@ -97,7 +97,7 @@ export function CollectionDialog({ title, description, children, onClose, closeL
             if (event.target !== event.currentTarget) return;
             event.stopPropagation();
             onClose();
-        }} className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-3xl overflow-y-auto overscroll-contain rounded-xl border bg-background p-0 text-foreground shadow-xl backdrop:bg-foreground/40 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150">
+        }} className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-3xl overflow-y-auto overscroll-contain rounded-xl border bg-background p-0 text-foreground shadow-xl backdrop:bg-black/45 motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-[0.98] motion-safe:duration-150">
         <div className="flex items-start justify-between gap-4 border-b p-4 sm:px-6 sm:py-5">
             <div><h2 id={`${id}-title`} className="text-lg font-semibold">{title}</h2><p id={`${id}-description`} className="mt-1 max-w-xl text-sm leading-relaxed text-muted-foreground">{description}</p></div>
             <ActionButton variant="ghost" size="icon" type="button" onClick={onClose} aria-label={closeLabel ?? t("collection.closeFilters")}><X aria-hidden="true" className="size-4" /></ActionButton>

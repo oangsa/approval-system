@@ -14,6 +14,11 @@ import { RequestService } from "../../src/Applications/Requests/RequestService";
 import { RequestTypeService } from "../../src/Applications/RequestTypes/RequestTypeService";
 import { DecisionService } from "../../src/Applications/Approvals/DecisionService";
 import { RequestTypeRepository } from "../../src/Infrastructures/Database/Repositories/RequestTypeRepository";
+import { notificationSearchSchema } from "@workflow/contracts";
+import { NotificationService } from "../../src/Applications/Notifications/NotificationService";
+import { ReportingService } from "../../src/Applications/Reporting/ReportingService";
+import { NotificationRepository } from "../../src/Infrastructures/Database/Repositories/NotificationRepository";
+import { ReportingRepository } from "../../src/Infrastructures/Database/Repositories/ReportingRepository";
 
 const database = createTestDatabase();
 afterAll(() => database.Close());
@@ -198,6 +203,23 @@ test("scoped runtime grants support workflow and identity operations without sch
                 ${notificationId}, ${requester.account.id}, ${`runtime-probe:${notificationId}`}, 'TASK_ASSIGNED', 'Runtime notification', 'Verify narrow notification privileges.', ${submitted.id}, ${slotId}
             )
         `);
+        const inbox = new NotificationService({ Run: (operation) => tx.transaction((nested) => operation(new NotificationRepository(nested))) });
+        const reporting = new ReportingService({ Run: (operation) => tx.transaction((nested) => operation(new ReportingRepository(nested))) });
+        const unread = notificationSearchSchema.parse({ search: [{ name: "readAt", condition: "ISNULL" }] });
+        const dashboardBefore = await reporting.Dashboard(requester);
+        expect((await inbox.Search(requester, unread)).items.map(({ id }) => id)).toContain(notificationId);
+        await tx.execute(sql`RESET ROLE`);
+        await tx.execute(sql`REVOKE SELECT, INSERT, UPDATE (read_at) ON public.notifications FROM approval_runtime`);
+        await tx.execute(sql`SET LOCAL ROLE approval_runtime`);
+        await expect(inbox.Search(requester, unread)).rejects.toMatchObject({ cause: { code: "42501", message: "permission denied for table notifications" } });
+        await expect(reporting.Dashboard(requester)).rejects.toMatchObject({ cause: { code: "42501", message: "permission denied for table notifications" } });
+        await tx.execute(sql`RESET ROLE`);
+        const notificationGrants = readFileSync(new URL("../../src/Infrastructures/Database/migrations/0024_notification-runtime-grants.sql", import.meta.url), "utf8");
+        await tx.execute(sql.raw(notificationGrants));
+        await tx.execute(sql`SET LOCAL ROLE approval_runtime`);
+        expect(await reporting.Dashboard(requester)).toMatchObject({ unreadNotifications: dashboardBefore.unreadNotifications });
+        expect((await inbox.Search(requester, unread)).items.map(({ id }) => id)).toContain(notificationId);
+
         const readAtRows = await tx.execute<{ readAt: string }>(sql`
             UPDATE public.notifications SET read_at = COALESCE(read_at, now()) WHERE id = ${notificationId} RETURNING read_at AS "readAt"
         `);

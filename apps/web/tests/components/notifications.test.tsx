@@ -284,7 +284,7 @@ test("distinct empty and error retry states on NotificationsPage", async () =>
     expect(alert).toHaveTextContent("The service is temporarily unavailable. Try again. Request ID: notifications-support");
     const requests = search.mock.calls.length;
     fireEvent.click(screen.getByRole("button", { name: "Switch language" }));
-    expect(alert).toHaveTextContent("บริการไม่พร้อมใช้งานชั่วคราว");
+    expect(alert).toHaveTextContent("บริการขัดข้องชั่วคราว");
     expect(alert).toHaveTextContent("รหัสอ้างอิง: notifications-support");
     expect(search).toHaveBeenCalledTimes(requests);
 

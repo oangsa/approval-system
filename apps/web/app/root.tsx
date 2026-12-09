@@ -4,6 +4,8 @@ import { useI18n } from "~/lib/i18n";
 import { SessionProvider } from "~/modules/auth/sessionContext";
 import { DEFAULT_PREFERENCES, resolveSsrPreferenceResolution } from "~/modules/preferences/preferences";
 import { PreferencesProvider, usePreferences } from "~/modules/preferences/preferencesContext";
+import "@fontsource-variable/inter";
+import "@fontsource-variable/noto-sans-thai";
 import "./app.css";
 
 interface ILayoutProps

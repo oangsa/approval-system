@@ -2,8 +2,7 @@ import { ArrowDown, ArrowRight, Check, CircleDot, ClipboardList, FileCheck2, Git
 import { Link } from "react-router";
 import { actionStyles } from "~/components/actions/ActionButton";
 import { ProductIdentity } from "~/components/layout/ProductIdentity";
-import { LanguageControl } from "~/components/preferences/LanguageControl";
-import { ThemeControl } from "~/components/preferences/ThemeControl";
+import { HeaderPreferences } from "~/components/preferences/HeaderPreferences";
 import { useI18n, type TranslationKey } from "~/lib/i18n";
 
 const focusClass = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-4 focus-visible:ring-offset-background";
@@ -26,10 +25,7 @@ export function LandingPage()
                         <ProductIdentity />
                     </Link>
                     <div className="flex flex-wrap items-center gap-3 sm:gap-4">
-                        <div className="flex items-center gap-2">
-                            <LanguageControl variant="compact" />
-                            <ThemeControl variant="compact" />
-                        </div>
+                        <HeaderPreferences variant="public" />
                         <nav aria-label={t("landing.mainNavAria")} className="flex items-center gap-4 sm:gap-6">
                             <a href="#how-it-works" className={`hidden rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground motion-reduce:transition-none sm:inline-flex ${focusClass}`}>{t("landing.howItWorks")}</a>
                             <Link to="/auth/login" className={actionStyles()}>{t("landing.signIn")}<ArrowRight className="size-4" aria-hidden="true" /></Link>

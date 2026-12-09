@@ -392,7 +392,7 @@ test("I17-ERR-05/07/09: type selection 503 shows safe message and requestId, tra
     expect(status).not.toHaveTextContent("SELECT * FROM");
 
     fireEvent.click(screen.getByRole("button", { name: "ไทย" }));
-    expect(status).toHaveTextContent("บริการไม่พร้อมใช้งานชั่วคราว กรุณาลองใหม่อีกครั้ง");
+    expect(status).toHaveTextContent("บริการขัดข้องชั่วคราว โปรดลองอีกครั้ง");
     expect(status).toHaveTextContent(`รหัสอ้างอิง: ${requestId}`);
     expect(read).toHaveBeenCalledTimes(1);
 

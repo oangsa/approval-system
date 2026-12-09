@@ -1,3 +1,4 @@
+import { CollectionSearchField } from "~/components/collections/CollectionSearchField";
 import { useEffect, useRef, useState } from "react";
 import type { DepartmentSummary } from "@workflow/contracts";
 import { createDepartmentSchema, patchDepartmentSchema } from "@workflow/contracts";
@@ -122,17 +123,18 @@ function DepartmentsContent()
         {!admin ? <p role="alert">{t("account.adminRequired")}</p> : <><form className="flex flex-wrap items-end gap-3" onSubmit={(event) =>
         {
             event.preventDefault(); setTerm(draft.trim()); setPage(1);
-        }}><label className="grid gap-1 text-sm">{t("account.departments.search")}<Input value={draft} onChange={(event) => setDraft(event.target.value)} /></label><ActionButton type="submit">{t("admin.search")}</ActionButton><label className="grid gap-1 text-sm">{t("account.departments.status")}<select className="min-h-11 rounded-md border bg-background p-2" value={enabled} onChange={(event) =>
+        }}><CollectionSearchField label={t("account.departments.search")} value={draft} onChange={(event) => setDraft(event.target.value)} /><ActionButton type="submit">{t("admin.search")}</ActionButton><label className="grid gap-1 text-sm">{t("account.departments.status")}<select className="min-h-11 rounded-md border bg-background p-2" value={enabled} onChange={(event) =>
         {
             setEnabled(event.target.value); setPage(1);
         }}><option value="">{t("admin.allStatuses")}</option><option value="true">{t("admin.active")}</option><option value="false">{t("admin.inactive")}</option></select></label><ActionButton type="button" onClick={() => setRefresh((value) => value + 1)}>{t("account.refresh")}</ActionButton></form>
             {readError && <p role="alert">{readError}</p>}<RequestCollection items={items} pagination={current?.result?.pagination ?? null} loading={!current} error={formatAccountProblem(current?.problem, locale)} loadingMessage={t("account.departments.loading")} onRetry={() => setRefresh((value) => value + 1)} columns={[t("admin.department"), t("admin.code"), t("admin.status"), t("admin.actions")]} emptyMessage={t("account.departments.empty")} onPageChange={setPage} sort={{ orderBy: sort, fields: { [t("admin.department")]: "name", [t("admin.code")]: "code" }, onChange: (value) =>
             {
                 setSort(value); setPage(1);
-            }}} paginationOptions={<label className="flex items-center gap-2 text-sm">{t("admin.rowsPerPage")}<select className="min-h-11 rounded-md border bg-background p-2" value={size} onChange={(event) =>
+            }}} pageSize={{ value: size, options: [10, 20, 50, 100], onChange: (value) =>
             {
-                setSize(Number(event.target.value)); setPage(1);
-            }}>{[10, 20, 50, 100].map((value) => <option key={value}>{value}</option>)}</select></label>} renderDesktopRow={(item) => <><td className="p-3">{item.name}</td><td className="p-3">{item.code}</td><td className="p-3">{item.isActive ? t("admin.active") : t("admin.inactive")}</td><td className="p-3"><ActionButton onClick={() => void edit(item.id)}>{t("admin.editItem", { item: item.code })}</ActionButton></td></>} renderMobileCard={(item) => <div className="space-y-2"><p className="font-medium">{item.name}</p><p>{item.code} · {item.isActive ? t("admin.active") : t("admin.inactive")}</p><ActionButton onClick={() => void edit(item.id)}>{t("admin.editItem", { item: item.code })}</ActionButton></div>} />
+                setSize(Number(value));
+                setPage(1);
+            } }} renderDesktopRow={(item) => <><td className="p-3">{item.name}</td><td className="p-3">{item.code}</td><td className="p-3">{item.isActive ? t("admin.active") : t("admin.inactive")}</td><td className="p-3"><ActionButton onClick={() => void edit(item.id)}>{t("admin.editItem", { item: item.code })}</ActionButton></td></>} renderMobileCard={(item) => <div className="space-y-2"><p className="font-medium">{item.name}</p><p>{item.code} · {item.isActive ? t("admin.active") : t("admin.inactive")}</p><ActionButton onClick={() => void edit(item.id)}>{t("admin.editItem", { item: item.code })}</ActionButton></div>} />
         </>}{admin && editor && <DepartmentDialog initial={editor === "new" ? null : editor} onClose={() => setEditor(null)} onSaved={() =>
         {
             setEditor(null); setRefresh((value) => value + 1);

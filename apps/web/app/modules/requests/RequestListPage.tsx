@@ -4,15 +4,15 @@ import { formatInstantBangkok } from "~/lib/i18n/formatters";
 import { resolveLocalizedText } from "@workflow/contracts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { Filter, Plus, Search, X } from "lucide-react";
+import { Plus } from "lucide-react";
 import type { RequestSummary } from "@workflow/contracts";
 import { searchRequests } from "~/services/requestService";
 import { RequestCollection } from "~/components/collections/RequestCollection";
 import type { IRequestCollectionProps } from "~/components/collections/RequestCollection";
 import { ActionButton, actionStyles } from "~/components/actions/ActionButton";
 import { PageHeader } from "~/components/layout/PageHeader";
-import { fieldClassName } from "~/components/forms/FieldRenderer";
-import { Input } from "~/components/ui/input";
+import { CollectionSearchField } from "~/components/collections/CollectionSearchField";
+import { CollectionFilterButton, CollectionFilterChips } from "~/components/collections/CollectionFilterControls";
 import { useSession } from "~/modules/auth/sessionContext";
 import { RequestOwnerActions } from "./RequestOwnerActions";
 import { RequestStatus } from "./RequestResult";
@@ -139,27 +139,22 @@ function RequesterListContent({ generation, userId }: IRequesterListContentProps
         <PageHeader title={t("requests.myRequests")} description={t("requests.listDescription")} actions={<Link className={actionStyles({ variant: "primary" })} to="/requests/new"><Plus aria-hidden="true" className="size-4" />{t("requests.newRequest")}</Link>} />
         <section aria-label={t("requests.searchFilters")} className="space-y-4 rounded-lg border bg-card p-4">
             <div className="flex flex-wrap items-end gap-3">
-                <div className="grid min-w-0 flex-1 basis-48 gap-1.5 text-sm font-medium">
-                    <label htmlFor="request-list-search">{t("requests.search")}</label>
-                    <span className="relative">
-                        <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-3.5 size-4 text-muted-foreground" />
-                        <Input ref={searchInput} id="request-list-search" className="min-h-11 pl-9" value={input} maxLength={100} onChange={(event) => setInput(event.target.value)} placeholder={t("requests.searchPlaceholder")} />
-                    </span>
-                </div>
-                <ActionButton type="button" aria-haspopup="dialog" aria-expanded={dialogOpen} onClick={() => setDialogOpen(true)}>
-                    <Filter aria-hidden="true" className="size-4" />{t("requests.filters")}{chips.length > 0 && <span className="rounded bg-secondary px-1.5 text-xs">{chips.length}</span>}
-                </ActionButton>
+                <CollectionSearchField ref={searchInput} id="request-list-search" label={t("requests.search")} value={input} maxLength={100} onChange={(event) => setInput(event.target.value)} placeholder={t("requests.searchPlaceholder")} />
+                <CollectionFilterButton count={chips.length} open={dialogOpen} onOpen={() => setDialogOpen(true)} />
             </div>
-            {filtered && <div className="flex flex-wrap items-center gap-2 border-t pt-4">{term && <ActionButton type="button" size="small" className="max-w-full bg-muted/40" aria-label={t("requests.removeSearch")} onClick={() =>
-            {
-                setInput("");
-                update("search", "");
-            }}><span className="truncate">{t("requests.search")}: {term}</span><X aria-hidden="true" className="size-3 shrink-0" /></ActionButton>}{chips.map((chip) => <ActionButton key={chip.key} type="button" size="small" className="max-w-full bg-muted/40" aria-label={t("requests.remove", { label: chip.label })} onClick={() =>
-            {
-                const next = { ...filters };
-                for (const key of chip.remove) next[key] = emptyRequestFilters[key];
-                setParams(writeRequestFilters(params, next));
-            }}><span className="truncate">{chip.label}</span><X aria-hidden="true" className="size-3 shrink-0" /></ActionButton>)}<ActionButton type="button" variant="ghost" size="small" className="underline underline-offset-4" onClick={clearFilters}>{t("requests.clearAll")}</ActionButton></div>}
+            <CollectionFilterChips onClear={clearFilters} chips={[
+                ...(term ? [{ key: "search", label: `${t("requests.search")}: ${term}`, onRemove: () =>
+                {
+                    setInput("");
+                    update("search", "");
+                } }] : []),
+                ...chips.map((chip) => ({ key: chip.key, label: chip.label, onRemove: () =>
+                {
+                    const next = { ...filters };
+                    for (const key of chip.remove) next[key] = emptyRequestFilters[key];
+                    setParams(writeRequestFilters(params, next));
+                } })),
+            ]} />
             {typeState.failure && <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"><p>{typeState.failure.message}</p>{typeState.failure.requestId && <p>{t("collection.requestId")} <span className="select-all">{typeState.failure.requestId}</span></p>}{!typeState.failure.terminal && <ActionButton size="small" type="button" onClick={typeState.retry}>{t("requests.retryType")}</ActionButton>}</div>}
         </section>
         {dialogOpen && <RequestFiltersDialog filters={filters} generation={generation} selectedType={typeState.selection} onResolveType={typeState.remember} onClose={() => setDialogOpen(false)} onApply={(draft) =>
@@ -167,11 +162,6 @@ function RequesterListContent({ generation, userId }: IRequesterListContentProps
             setParams(writeRequestFilters(params, draft));
             setDialogOpen(false);
         }} />}
-        {criteria.error ? <div role="alert" className="space-y-3 rounded-lg border p-6"><p>{localizeRequestFilterFailure(criteria, locale)}</p><ActionButton type="button" className="min-h-11 border px-4" onClick={clearFilters}>{t("requests.clearInvalid")}</ActionButton></div> : <RequestCollection items={visible?.items ?? []} pagination={visible?.pagination ?? null} loading={!visible && !visibleError} error={visibleError?.message ?? ""} requestId={visibleError?.requestId} onRetry={visibleError?.terminal ? undefined : () => setAttempt((value) => value + 1)} emptyMessage={filtered ? t("requests.noMatches") : t("requests.noRequests")} emptyAction={filtered ? <ActionButton type="button" className="min-h-11 border px-4 hover:bg-secondary" onClick={clearFilters}>{t("requests.clearFilters")}</ActionButton> : <p className="text-sm text-muted-foreground">{t("requests.startFirst")}</p>} columns={[t("requests.request"), t("requests.numberShort"), t("requests.type"), t("requests.priority"), t("requests.department"), t("requests.status"), t("requests.updated"), t("requests.actions")]} mobileSortHeader sort={{ orderBy: criteria.query!.orderBy, fields: { [t("requests.request")]: "title", [t("requests.numberShort")]: "requestNumber", [t("requests.updated")]: "updatedAt" }, onChange: (sort) => update("sort", sort) }} paginationOptions={<div className="flex flex-wrap items-center gap-2">
-            <label htmlFor="request-list-size" className="text-muted-foreground">{t("requests.rowsPerPage")}</label>
-            <select id="request-list-size" className={`${fieldClassName} min-h-11 w-auto`} value={criteria.query!.pageSize} onChange={(event) => update("pageSize", event.target.value)}>
-                {pageSizes.map((value) => <option key={value} value={value}>{value}</option>)}
-            </select>
-        </div>} onPageChange={(next) => update("page", String(next))} renderDesktopRow={(item) => <><td className="max-w-sm p-3">{link(item)}</td><td className="whitespace-nowrap p-3 text-muted-foreground">{item.requestNumber ?? t("requests.draft")}</td><td className="p-3">{requestTypeLabel(item.typeCode)}</td><td className="p-3"><PriorityBadge priority={item.priority} /></td><td className="p-3">{item.department?.name ?? t("requests.noDepartment")}</td><td className="p-3"><RequestStatus status={item.status} /></td><td className="whitespace-nowrap p-3 text-muted-foreground">{dateLabel(item)}</td><td className="p-3"><RequestOwnerActions key={`${scope}:${item.id}`} detail={item} onChanged={() => setAttempt((value) => value + 1)} onUnavailable={() => setAttempt((value) => value + 1)} onFocusFallback={() => searchInput.current?.focus()} /></td></>} renderMobileCard={(item) => <div className="space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-medium text-muted-foreground">{item.requestNumber ?? t("requests.draft")}</p><RequestStatus status={item.status} /></div>{link(item)}<p className="text-sm">{requestTypeLabel(item.typeCode)}</p><p className="text-sm text-muted-foreground">{requestPriorityLabel(item.priority, locale)} · {item.department?.name ?? t("requests.noDepartment")}</p><p className="border-t pt-3 text-xs text-muted-foreground">{t("requests.updatedAt", { date: dateLabel(item) })}</p><RequestOwnerActions key={`${scope}:${item.id}`} detail={item} onChanged={() => setAttempt((value) => value + 1)} onUnavailable={() => setAttempt((value) => value + 1)} onFocusFallback={() => searchInput.current?.focus()} /></div>} />}
+        {criteria.error ? <div role="alert" className="space-y-3 rounded-lg border p-6"><p>{localizeRequestFilterFailure(criteria, locale)}</p><ActionButton type="button" className="min-h-11 border px-4" onClick={clearFilters}>{t("requests.clearInvalid")}</ActionButton></div> : <RequestCollection items={visible?.items ?? []} pagination={visible?.pagination ?? null} loading={!visible && !visibleError} error={visibleError?.message ?? ""} requestId={visibleError?.requestId} onRetry={visibleError?.terminal ? undefined : () => setAttempt((value) => value + 1)} emptyMessage={filtered ? t("requests.noMatches") : t("requests.noRequests")} emptyAction={filtered ? <ActionButton type="button" className="min-h-11 border px-4 hover:bg-secondary" onClick={clearFilters}>{t("requests.clearFilters")}</ActionButton> : <p className="text-sm text-muted-foreground">{t("requests.startFirst")}</p>} columns={[t("requests.request"), t("requests.numberShort"), t("requests.type"), t("requests.priority"), t("requests.department"), t("requests.status"), t("requests.updated"), t("requests.actions")]} mobileSortHeader sort={{ orderBy: criteria.query!.orderBy, fields: { [t("requests.request")]: "title", [t("requests.numberShort")]: "requestNumber", [t("requests.updated")]: "updatedAt" }, onChange: (sort) => update("sort", sort) }} pageSize={{ value: criteria.query!.pageSize, options: pageSizes, onChange: (value) => update("pageSize", value) }} onPageChange={(next) => update("page", String(next))} renderDesktopRow={(item) => <><td className="max-w-sm p-3">{link(item)}</td><td className="whitespace-nowrap p-3 text-muted-foreground">{item.requestNumber ?? t("requests.draft")}</td><td className="p-3">{requestTypeLabel(item.typeCode)}</td><td className="p-3"><PriorityBadge priority={item.priority} /></td><td className="p-3">{item.department?.name ?? t("requests.noDepartment")}</td><td className="p-3"><RequestStatus status={item.status} /></td><td className="whitespace-nowrap p-3 text-muted-foreground">{dateLabel(item)}</td><td className="p-3"><RequestOwnerActions key={`${scope}:${item.id}`} detail={item} onChanged={() => setAttempt((value) => value + 1)} onUnavailable={() => setAttempt((value) => value + 1)} onFocusFallback={() => searchInput.current?.focus()} /></td></>} renderMobileCard={(item) => <div className="space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-medium text-muted-foreground">{item.requestNumber ?? t("requests.draft")}</p><RequestStatus status={item.status} /></div>{link(item)}<p className="text-sm">{requestTypeLabel(item.typeCode)}</p><p className="text-sm text-muted-foreground">{requestPriorityLabel(item.priority, locale)} · {item.department?.name ?? t("requests.noDepartment")}</p><p className="border-t pt-3 text-xs text-muted-foreground">{t("requests.updatedAt", { date: dateLabel(item) })}</p><RequestOwnerActions key={`${scope}:${item.id}`} detail={item} onChanged={() => setAttempt((value) => value + 1)} onUnavailable={() => setAttempt((value) => value + 1)} onFocusFallback={() => searchInput.current?.focus()} /></div>} />}
     </div>;
 }
