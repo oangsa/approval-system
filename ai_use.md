@@ -7003,3 +7003,21 @@ reflection/output: Verified the target branch exists on GitHub and prepared the 
 @oangsa
 prompt: Commit and push
 reflection/output: Authorized scoped commits and publication of fix/theme-switch for the requested pull request into sprint-3-staging.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: can you open server for me to test?
+reflection/output: Started the web development server on port 5173 using the existing healthy API on port 3001. Verified that the landing page renders the new theme toggle and the frontend proxy reaches the authenticated API endpoint.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: fix ci errors
+reflection/output: Traced PR #112's failing browser test to an unbroken request title in Dashboard's recent requests list. Extended the existing requester scenario to reproduce the overflow against its own saved title. Added wrapping to the dashboard links and confirmed the new regression and the original failing theme scenario both pass against disposable PostgreSQL.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: Commit and push the fix
+reflection/output: Authorized committing the dashboard overflow fix and its regression and pushing them to the branch behind PR #112.
