@@ -59,7 +59,7 @@ test("OPS-05: delivered authenticated screens use persisted locale/theme without
     await page.locator("header").getByRole("button", { name: "ไทย", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("lang", "th");
     await expect(page.locator('input[id="title"]')).toHaveValue("Preference continuity evidence");
-    await page.locator("header").getByRole("button", { name: "สว่าง", exact: true }).click();
+    await page.locator("header").getByRole("combobox", { name: "ธีม", exact: true }).selectOption("light");
     await expect(page.locator('input[id="title"]')).toHaveValue("Preference continuity evidence");
     for (const path of ["/dashboard", "/requests", "/reports", "/settings"])
     {

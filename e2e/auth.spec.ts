@@ -375,12 +375,23 @@ test("the responsive header fits and retains language and account controls", asy
     await header.getByRole("button", { name: "English", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
 
+    const theme = header.getByRole("combobox", { name: "Theme", exact: true });
+    const html = page.locator("html");
+    await expect(theme.locator("option")).toHaveText(["System", "Light", "Dark"]);
+    for (const mode of ["light", "dark", "system"] as const)
+    {
+        await page.emulateMedia({ colorScheme: mode === "light" ? "dark" : "light" });
+        await theme.selectOption(mode);
+        await expect(html).toHaveAttribute("data-theme", mode);
+        await page.reload();
+        await expect(theme).toHaveValue(mode);
+        await expect(html).toHaveAttribute("data-theme", mode);
+        expect((await page.context().cookies()).find((cookie) => cookie.name === "workflow_theme")?.value).toBe(mode);
+        if (mode === "dark") await expect(html).toHaveClass(/\bdark\b/);
+        else await expect(html).not.toHaveClass(/\bdark\b/);
+    }
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect(html).toHaveClass(/\bdark\b/);
     await page.emulateMedia({ colorScheme: "light" });
-    await header.getByRole("button", { name: "Dark", exact: true }).click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await page.reload();
-    await expect(header.getByRole("button", { name: "Light", exact: true })).toBeVisible();
-    await page.getByRole("link", { name: "Settings", exact: true }).click();
-    await page.getByRole("button", { name: "System", exact: true }).click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "system");
+    await expect(html).not.toHaveClass(/\bdark\b/);
 });
