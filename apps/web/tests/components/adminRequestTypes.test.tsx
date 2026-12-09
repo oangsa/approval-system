@@ -162,7 +162,7 @@ test("Thai admin list localizes the confirmation and falls back to English metad
 
     expect(await screen.findAllByText("Procurement")).not.toHaveLength(0);
     await user.click(screen.getAllByRole("button", { name: "ปิดใช้งาน" })[0]!);
-    expect(screen.getByRole("dialog", { name: "ปิดใช้งานประเภทคำขอนี้?" })).toBeVisible();
+    expect(screen.getByRole("dialog", { name: "ปิดใช้งานประเภทคำขอนี้หรือไม่" })).toBeVisible();
     expect(screen.getByRole("button", { name: "ยืนยันการปิดใช้งาน" })).toBeVisible();
 });
 
@@ -178,7 +178,7 @@ test("Thai editor displays localized validation while preserving edits", async (
     await user.clear(name);
     await user.type(name, "Edited");
     await user.click(screen.getByRole("button", { name: "บันทึกฉบับร่าง" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("จำเป็นต้องกรอกข้อมูลในช่องนี้");
+    expect(await screen.findByRole("alert")).toHaveTextContent("โปรดกรอกข้อมูลในช่องนี้");
     expect(name).toHaveValue("Edited");
 });
 
@@ -466,7 +466,10 @@ test("UI-12 list page Published only filter requires hasDraft=false and Reset fi
     render(<RouterProvider router={createMemoryRouter([{ path: "/admin/request-types", Component: RequestTypesListPage }], { initialEntries: ["/admin/request-types"] })} />);
 
     await screen.findByText("No request types configured yet.");
-    await user.selectOptions(screen.getByLabelText("Draft state"), "published");
+    await user.click(screen.getByRole("button", { name: /^Filters$/ }));
+    const filters = screen.getByRole("dialog", { name: "Advanced filters" });
+    await user.selectOptions(within(filters).getByRole("combobox", { name: /^Draft state$/ }), "published");
+    await user.click(within(filters).getByRole("button", { name: /^Apply filters$/ }));
 
     await waitFor(() => expect(requestTypeApi.searchAdmin).toHaveBeenLastCalledWith(
         expect.objectContaining({
@@ -570,7 +573,7 @@ test("inline field validation follows language without clearing the configured f
     expect(fieldSection).toHaveTextContent("Field key must start with a lowercase letter");
     await user.click(screen.getByRole("button", { name: "ไทย" }));
     expect(fieldSection).not.toHaveTextContent("Field key must start with a lowercase letter");
-    expect(within(fieldSection).getAllByText(/คีย์ฟิลด์ต้องขึ้นต้น/)).toHaveLength(2);
+    expect(within(fieldSection).getAllByText(/รหัสช่องข้อมูลต้องขึ้นต้น/)).toHaveLength(2);
     expect(key).toHaveValue("BAD!");
     await user.click(screen.getByRole("button", { name: "English" }));
     expect(within(fieldSection).getAllByText(/Field key must start with a lowercase letter/)).toHaveLength(2);

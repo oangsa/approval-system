@@ -46,7 +46,7 @@ test("RDB-UI-01 mixed results show exact failures and refreshed retry without gl
     expect(screen.getByRole("region", { name: "ผลการอนุมัติหลายรายการ" })).toHaveTextContent("APPROVAL_TASK_STALE");
     expect(screen.queryByText(/Task changed/)).not.toBeInTheDocument();
     expect(mocks.submit).toHaveBeenCalledWith({ items: [{ taskId: task.id, decision: "APPROVE", expectedVersion: 2 }, { taskId: other.id, decision: "APPROVE", expectedVersion: 2 }] }, 1);
-    fireEvent.click(screen.getByRole("button", { name: "รีเฟรชรายการที่ไม่สำเร็จเพื่อลองอีกครั้ง" }));
+    fireEvent.click(screen.getByRole("button", { name: "โหลดรายการที่ไม่สำเร็จใหม่" }));
     expect(props.onRetry).toHaveBeenCalledWith([other.id]);
 });
 test("RDB-UI-01 ambiguous failure retains confirmation for same accepted batch recovery", async () =>
@@ -89,6 +89,6 @@ test("bulk approval switches language without losing its confirmation", () =>
     render(<PreferencesProvider initialLanguage="en" detectClientLanguage={false}><LanguageSwitch /><BulkApprovalPanel {...props} /></PreferencesProvider>);
     fireEvent.click(screen.getByRole("button", { name: "Approve selected" }));
     fireEvent.click(screen.getByRole("button", { name: "Thai" }));
-    expect(screen.getByRole("dialog")).toHaveTextContent("อนุมัติงานที่เลือก 2 รายการหรือไม่?");
+    expect(screen.getByRole("dialog")).toHaveTextContent("อนุมัติงานที่เลือก 2 รายการหรือไม่");
     expect(screen.getByRole("button", { name: "ยืนยันการอนุมัติหลายรายการ" })).toBeEnabled();
 });

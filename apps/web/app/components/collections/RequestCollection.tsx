@@ -12,6 +12,13 @@ interface ICollectionSort
     onChange(orderBy: string): void;
 }
 
+interface ICollectionPageSize
+{
+    value: number | string;
+    options: readonly number[];
+    onChange(value: string): void;
+}
+
 export interface IRequestCollectionProps<T extends { id: string }>
 {
     items: T[];
@@ -27,13 +34,13 @@ export interface IRequestCollectionProps<T extends { id: string }>
     emptyAction?: ReactNode;
     sort?: ICollectionSort;
     mobileSortHeader?: boolean;
-    paginationOptions?: ReactNode;
+    pageSize?: ICollectionPageSize;
     onPageChange(page: number): void;
     renderDesktopRow(item: T): ReactNode;
     renderMobileCard(item: T): ReactNode;
 }
 
-export function RequestCollection<T extends { id: string }>({ items, pagination, loading, refreshing = false, error, columns, emptyMessage, loadingMessage, requestId, onRetry, emptyAction, sort, mobileSortHeader, paginationOptions, onPageChange, renderDesktopRow, renderMobileCard }: IRequestCollectionProps<T>)
+export function RequestCollection<T extends { id: string }>({ items, pagination, loading, refreshing = false, error, columns, emptyMessage, loadingMessage, requestId, onRetry, emptyAction, sort, mobileSortHeader, pageSize, onPageChange, renderDesktopRow, renderMobileCard }: IRequestCollectionProps<T>)
 {
     const { t } = useI18n();
     if (error) return <div role="alert" className="space-y-3 rounded-lg border bg-card p-6"><p>{error}</p>{requestId && <p className="text-sm text-muted-foreground">{t("collection.requestId")} <span className="select-all">{requestId}</span></p>}{onRetry && <ActionButton type="button" className="min-h-11 border px-4 hover:bg-secondary" onClick={onRetry}>{t("collection.retry")}</ActionButton>}</div>;
@@ -59,6 +66,30 @@ export function RequestCollection<T extends { id: string }>({ items, pagination,
         </div>}
         {loading && <div aria-hidden="true" className="space-y-3 md:hidden motion-safe:animate-pulse">{[1, 2, 3].map((row) => <div key={row} className="h-24 rounded-lg border bg-muted" />)}</div>}
         {!loading && items.length > 0 && <ul className="space-y-3 md:hidden">{items.map((item) => <li key={item.id} className="rounded-lg border bg-card p-4">{renderMobileCard(item)}</li>)}</ul>}
-        {!loading && pagination && <nav aria-label={t("collection.pagination")} className="flex flex-wrap items-center justify-between gap-3 text-sm"><div className="space-y-1"><p aria-live="polite" className="tabular-nums text-muted-foreground">{t("collection.results", { count: pagination.totalCount })}{pagination.totalPages > 0 ? t("collection.page", { page: pagination.currentPage, pages: pagination.totalPages }) : ""}</p>{items.length > 0 && <p className="text-xs tabular-nums text-muted-foreground">{t("collection.showing", { start: (pagination.currentPage - 1) * pagination.pageSize + 1, end: (pagination.currentPage - 1) * pagination.pageSize + items.length })}</p>}</div><div className="flex flex-wrap items-center gap-3">{paginationOptions}<div className="flex gap-2"><ActionButton type="button" className="min-h-11 border px-4 hover:bg-secondary disabled:pointer-events-none" disabled={refreshing || !pagination.hasPrevious} onClick={() => onPageChange(pagination.currentPage - 1)}><ChevronLeft aria-hidden="true" className="size-4" />{t("collection.previous")}</ActionButton><ActionButton type="button" className="min-h-11 border px-4 hover:bg-secondary disabled:pointer-events-none" disabled={refreshing || !pagination.hasNext} onClick={() => onPageChange(pagination.currentPage + 1)}>{t("collection.next")}<ChevronRight aria-hidden="true" className="size-4" /></ActionButton></div></div></nav>}
+        {!loading && pagination && <nav aria-label={t("collection.pagination")} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border bg-card px-3 py-2 text-sm">
+            <div className="space-y-0.5 text-muted-foreground tabular-nums">
+                <p aria-live="polite">{t("collection.results", { count: pagination.totalCount })}</p>
+                {items.length > 0 && <p className="text-xs">{t("collection.showing", { start: (pagination.currentPage - 1) * pagination.pageSize + 1, end: (pagination.currentPage - 1) * pagination.pageSize + items.length })}</p>}
+            </div>
+            <div className="flex max-w-full flex-wrap items-center gap-x-4 gap-y-2">
+                {pageSize && <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                    {t("collection.rowsPerPage")}
+                    <select className="min-h-11 w-auto rounded-lg border bg-background px-2 text-sm text-foreground tabular-nums focus-visible:outline-2 focus-visible:outline-ring md:min-h-9" value={pageSize.value} onChange={(event) => pageSize.onChange(event.target.value)}>
+                        {pageSize.options.map((size) => <option key={size} value={size}>{size}</option>)}
+                    </select>
+                </label>}
+                <div className="flex items-center gap-1.5">
+                    <ActionButton type="button" size="icon" aria-label={t("collection.previous")} title={t("collection.previous")} disabled={refreshing || !pagination.hasPrevious} onClick={() => onPageChange(pagination.currentPage - 1)}>
+                        <ChevronLeft aria-hidden="true" className="size-4" />
+                    </ActionButton>
+                    {pagination.totalPages > 0 && <p aria-live="polite" className="px-1 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+                        {t("collection.page", { page: pagination.currentPage, pages: pagination.totalPages })}
+                    </p>}
+                    <ActionButton type="button" size="icon" aria-label={t("collection.next")} title={t("collection.next")} disabled={refreshing || !pagination.hasNext} onClick={() => onPageChange(pagination.currentPage + 1)}>
+                        <ChevronRight aria-hidden="true" className="size-4" />
+                    </ActionButton>
+                </div>
+            </div>
+        </nav>}
     </div>;
 }

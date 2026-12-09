@@ -4,6 +4,7 @@ import { Bell, UserRoundCheck, ListChecks, BarChart3, ClipboardCheck, Files, Che
 import { ActionButton } from "~/components/actions/ActionButton";
 import { trapDialogTab } from "~/components/collections/CollectionDialog";
 import { ProductIdentity } from "~/components/layout/ProductIdentity";
+import { HeaderPreferences } from "~/components/preferences/HeaderPreferences";
 import { LanguageControl } from "~/components/preferences/LanguageControl";
 import { ThemeControl } from "~/components/preferences/ThemeControl";
 import { useI18n } from "~/lib/i18n";
@@ -115,7 +116,7 @@ export function AppShell({ children }: IAppShellProps)
         const Icon = itemIcons[item.to] ?? LayoutDashboard;
         return (
             <NavLink to={item.to} onClick={() => setDrawerOpen(false)}
-                className={({ isActive }) => cn("flex min-h-11 items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none", isActive ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-secondary hover:text-secondary-foreground")}>
+                className={({ isActive }) => cn("flex min-h-11 items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium md:min-h-9 motion-safe:transition-[color,background-color,scale] motion-safe:duration-150 motion-safe:active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none", isActive ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-secondary hover:text-secondary-foreground")}>
                 <Icon aria-hidden="true" className="size-4 shrink-0" />
                 <span className={desktop ? sidebarCollapsed ? "sr-only" : "sr-only lg:not-sr-only" : "min-w-0 break-words"}>{t(item.labelKey)}</span>
             </NavLink>
@@ -124,15 +125,15 @@ export function AppShell({ children }: IAppShellProps)
     return (
         <div className="flex min-h-svh bg-muted/20">
             <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-primary focus:px-4 focus:py-3 focus:text-primary-foreground">{t("nav.skipToContent")}</a>
-            <nav id="desktop-navigation" aria-label={t("nav.primaryAria")} className={cn("sticky top-0 hidden h-svh w-20 shrink-0 flex-col border-r bg-background md:flex transition-[width] motion-reduce:transition-none", sidebarCollapsed ? "lg:w-20" : "lg:w-64")}>
-                <div className="flex h-16 shrink-0 items-center justify-center border-b px-3"><LayoutDashboard aria-hidden="true" className={cn("size-5 shrink-0", !sidebarCollapsed && "lg:hidden")} /><span className={sidebarCollapsed ? "sr-only" : "sr-only lg:not-sr-only"}><ProductIdentity /></span></div>
-                <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-3 py-6">
+            <nav id="desktop-navigation" aria-label={t("nav.primaryAria")} className={cn("sticky top-0 hidden h-svh w-16 shrink-0 flex-col border-r bg-background md:flex motion-safe:transition-[width] motion-safe:duration-150 motion-reduce:transition-none", sidebarCollapsed ? "lg:w-16" : "lg:w-60")}>
+                <div className="flex h-14 shrink-0 items-center justify-center border-b px-3"><LayoutDashboard aria-hidden="true" className={cn("size-5 shrink-0", !sidebarCollapsed && "lg:hidden")} /><span className={sidebarCollapsed ? "sr-only" : "sr-only lg:not-sr-only"}><ProductIdentity /></span></div>
+                <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-2.5 py-5">
                     <div>
-                        <p className={cn("mb-3 px-3 text-xs font-medium text-muted-foreground", sidebarCollapsed ? "sr-only" : "sr-only lg:not-sr-only")}>{t("nav.workspace")}</p>
+                        <p className={cn("mb-2 px-3 text-xs font-medium text-muted-foreground", sidebarCollapsed ? "sr-only" : "sr-only lg:not-sr-only")}>{t("nav.workspace")}</p>
                         <ul className="space-y-1.5">{workspaceItems.map((item) => <li key={item.to}>{renderLink(item, true)}</li>)}</ul>
                     </div>
                     {adminItems.length > 0 && <div>
-                        <p className={cn("mb-3 px-3 text-xs font-medium text-muted-foreground", sidebarCollapsed ? "sr-only" : "sr-only lg:not-sr-only")}>{t("nav.administration")}</p>
+                        <p className={cn("mb-2 px-3 text-xs font-medium text-muted-foreground", sidebarCollapsed ? "sr-only" : "sr-only lg:not-sr-only")}>{t("nav.administration")}</p>
                         <ul className="space-y-1.5">{adminItems.map((item) => <li key={item.to}>{renderLink(item, true)}</li>)}</ul>
                     </div>}
                 </div>
@@ -145,16 +146,15 @@ export function AppShell({ children }: IAppShellProps)
                 </div>
             </nav>
             <div className="flex min-w-0 flex-1 flex-col">
-                <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 border-b bg-background px-4 sm:px-6 lg:px-8">
+                <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b bg-background/90 px-3 backdrop-blur-md sm:gap-3 sm:px-5 lg:px-7">
                     <ActionButton variant="ghost" size="icon" type="button" className="hidden lg:inline-flex" aria-label={t(sidebarCollapsed ? "nav.expand" : "nav.collapse")} aria-expanded={!sidebarCollapsed} aria-controls="desktop-navigation" onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}>{sidebarCollapsed ? <PanelLeftOpen aria-hidden="true" className="size-5" /> : <PanelLeftClose aria-hidden="true" className="size-5" />}</ActionButton>
                     <ActionButton ref={drawerTrigger} variant="ghost" size="icon" type="button" className="-ml-2 md:hidden" aria-label={t("nav.openMenu")} aria-expanded={drawerOpen} aria-controls="app-drawer" onClick={() => setDrawerOpen(true)}><Menu aria-hidden="true" className="size-5" /></ActionButton>
                     <div className="min-w-0"><p className="text-xs text-muted-foreground">{pathname.startsWith("/admin/") ? t("nav.administration") : t("nav.workspace")}</p><p className="truncate text-sm font-medium">{pageTitle}</p></div>
-                    <div className="ml-auto flex min-w-0 items-center gap-2">
-                        <LanguageControl variant="compact" className="hidden sm:inline-flex" />
-                        <ThemeControl variant="compact" className="hidden sm:inline-flex" />
+                    <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-2">
+                        <HeaderPreferences />
                         <NotificationBell />
                         <div className="relative min-w-0">
-                            <ActionButton ref={accountTrigger} variant="ghost" type="button" aria-label={user?.displayName ?? t("shell.account")} className="max-w-36 gap-2 px-2 sm:max-w-64 sm:px-3" aria-expanded={accountOpen} aria-controls="account-details" onClick={() => setAccountOpen((open) => !open)}><UserRound aria-hidden="true" className="size-4 shrink-0" /><span className="truncate">{user?.displayName ?? t("shell.account")}</span><ChevronDown aria-hidden="true" className="hidden size-3.5 shrink-0 sm:block" /></ActionButton>
+                            <ActionButton ref={accountTrigger} variant="ghost" type="button" aria-label={user?.displayName ?? t("shell.account")} className="max-w-28 gap-1.5 px-2 sm:max-w-40 md:min-h-11" aria-expanded={accountOpen} aria-controls="account-details" onClick={() => setAccountOpen((open) => !open)}><UserRound aria-hidden="true" className="size-4 shrink-0" /><span className="truncate">{user?.displayName ?? t("shell.account")}</span><ChevronDown aria-hidden="true" className="hidden size-3.5 shrink-0 sm:block" /></ActionButton>
                             {accountOpen && user && <div ref={accountPanel} id="account-details" role="region" aria-label={t("shell.accountDetails")} className="absolute right-0 top-full mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-lg border bg-popover p-2 text-popover-foreground shadow-md">
                                 <div className="border-b px-3 py-2"><p className="truncate text-sm font-medium">{user.displayName}</p><p className="mt-1 truncate text-xs text-muted-foreground">{user.email}</p><p className="mt-1 text-xs text-muted-foreground">{user.roles.map((role) => t(`roles.${role}`)).join(", ")}</p></div>
                                 <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2 sm:hidden">
@@ -173,12 +173,12 @@ export function AppShell({ children }: IAppShellProps)
                 }} onKeyDown={trapDialogTab} onClick={(event) =>
                 {
                     if (event.target === event.currentTarget) setDrawerOpen(false);
-                }} className="fixed inset-y-0 left-0 right-auto m-0 h-dvh max-h-none w-72 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain border-r bg-background p-4 text-foreground shadow-lg backdrop:bg-foreground/40 motion-safe:animate-in motion-safe:slide-in-from-left-4 motion-safe:duration-150 md:hidden">
+                }} className="fixed inset-y-0 left-0 right-auto m-0 h-dvh max-h-none w-72 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain border-r bg-background p-4 text-foreground shadow-lg backdrop:bg-black/45 motion-safe:animate-in motion-safe:slide-in-from-left-4 motion-safe:duration-150 md:hidden">
                     <div className="mb-6 flex items-center justify-between gap-3 border-b pb-4"><ProductIdentity /><ActionButton variant="ghost" size="icon" type="button" aria-label={t("nav.closeMenu")} onClick={() => setDrawerOpen(false)}><X aria-hidden="true" className="size-5" /></ActionButton></div>
-                    <p className="mb-3 px-3 text-xs font-medium text-muted-foreground">{t("nav.menu")}</p>
+                    <p className="mb-2 px-3 text-xs font-medium text-muted-foreground">{t("nav.menu")}</p>
                     <ul className="space-y-1.5">{[...workspaceItems, ...adminItems, ...settingsItems].map((item) => <li key={item.to}>{renderLink(item)}</li>)}</ul>
                 </dialog>}
-                <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 px-4 py-6 focus-visible:outline-2 focus-visible:outline-ring sm:px-6 lg:px-8 lg:py-8">{children}</main>
+                <main id="main-content" tabIndex={-1} className="mx-auto w-full min-w-0 max-w-[90rem] flex-1 px-4 py-5 focus-visible:outline-2 focus-visible:outline-ring sm:px-6 lg:px-7 lg:py-7">{children}</main>
             </div>
         </div>
     );

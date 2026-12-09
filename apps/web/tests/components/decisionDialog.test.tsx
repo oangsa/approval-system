@@ -142,9 +142,9 @@ test.each(["APPROVE", "REJECT"] as const)("%s restores focus and blocks pending 
 test("Thai rejection dialog explains the reason requirement", () =>
 {
     render(<PreferencesProvider initialLanguage="th" detectClientLanguage={false}><DecisionDialog decision="REJECT" requestLabel="REQ-1" stageNumber={1} reason="short" pending={false} error="" onReason={vi.fn()} onCancel={vi.fn()} onConfirm={vi.fn()} /></PreferencesProvider>);
-    expect(screen.getByRole("dialog", { name: "ปฏิเสธคำขอหรือไม่" })).toBeVisible();
-    expect(screen.getByRole("alert")).toHaveTextContent("เหตุผลในการปฏิเสธต้องมีอย่างน้อย 10 อักขระหลังตัดช่องว่างหัวท้าย");
-    expect(screen.getByRole("button", { name: "ยืนยันการปฏิเสธ" })).toBeDisabled();
+    expect(screen.getByRole("dialog", { name: "ไม่อนุมัติคำขอนี้หรือไม่" })).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent("เหตุผลที่ไม่อนุมัติต้องมีอย่างน้อย 10 ตัวอักษร ไม่นับช่องว่างต้นและท้าย");
+    expect(screen.getByRole("button", { name: "ยืนยันผลไม่อนุมัติ" })).toBeDisabled();
 });
 
 test("DecisionDialog traps Tab and Shift+Tab within enabled dialog controls", async () =>

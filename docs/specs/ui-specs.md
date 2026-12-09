@@ -50,7 +50,7 @@ Reuse principles and composition, **not** implementation verbatim. All behavior 
 | Divider/border        | `#E4E4E7`                                      | `#27272A`                 |
 | Main action button    | Almost black, white text                       | Almost white, black text  |
 | Secondary action      | Outlined or quiet neutral                      | Outlined or quiet neutral |
-| Font                  | Inter; system sans fallback                    | Same                      |
+| Font                  | Inter Variable, Noto Sans Thai Variable, system sans fallback | Same        |
 | Radius                | 8–12px for controls/cards                      | Same                      |
 | Elevation             | Borders first, very soft shadow only if needed | Same                      |
 
@@ -104,10 +104,12 @@ The frontend's role checks are for navigation/UX only; server permissions still 
 
 ### 4.2 Responsive layout — IMPLEMENTATION DEFAULT
 
-- Desktop `>=1024px`: expanded sidebar approximately 248px, content max-width approximately 1440px.
-- Tablet `768–1023px`: narrower expanded sidebar, single/two-column adaptable forms.
+- Desktop `>=1024px`: expanded sidebar approximately 240px, content max-width approximately 1440px.
+- Tablet `768–1023px`: compact icon sidebar with accessible link names, single/two-column adaptable forms.
+- **Owner-approved clarification (@oangsa, 2026-12-10):** Public and authenticated headers share a compact English/Thai switch and a System/Light/Dark selector. Settings also offers all three themes. On narrow authenticated screens, the header account panel provides language and all three theme choices.
 - **UI-07 [FROZEN]:** Mobile `<768px` uses a drawer sidebar opened by the menu button in the top header, single-column forms/detail and **compact accessible cards for the main Requests and Review Queue collections** instead of squeezed data tables. Each card preserves identity, status, priority/due date where relevant, and actions. Admin/configuration tables may use a constrained horizontally scrollable table where a card layout would lose meaning. A sticky action area must not obstruct content or keyboard; no whole-page horizontal overflow.
 - Use breakpoint utilities (`sm`, `md`, `lg`, `xl`) rather than viewport-specific CSS sheets. Respect touch target sizing.
+- Applied filter chips wrap long English and Thai values at mobile, tablet, and desktop widths. Keep the removal icon visible and include the displayed value in the remove button's accessible name.
 
 ## 5. Route and navigation proposal
 
