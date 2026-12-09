@@ -290,6 +290,32 @@ test("IA-WEB-05: expanded desktop sidebar and native mobile modal preserve keybo
     await expect(dialog).not.toBeVisible();
 });
 
+test("English and Thai headings use the bundled variable fonts", async ({ page, context }) =>
+{
+    const session = await context.newCDPSession(page);
+    await session.send("DOM.enable");
+    await session.send("CSS.enable");
+
+    for (const { locale, heading, subtitle, font } of [
+        { locale: "en", heading: "Sign in", subtitle: "Approval system", font: "Inter" },
+        { locale: "th", heading: "เข้าสู่ระบบ", subtitle: "ระบบจัดการคำขอและการอนุมัติ", font: "Noto Sans Thai" },
+    ])
+    {
+        await context.addCookies([{ name: "workflow_lang", value: locale, url: webUrl.origin }]);
+        await page.goto("/auth/login");
+        await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+        await expect(page.locator("header").getByText(subtitle, { exact: true })).toBeVisible();
+        await page.evaluate(async () =>
+        {
+            await document.fonts.ready;
+        });
+        const { root } = await session.send("DOM.getDocument");
+        const { nodeId } = await session.send("DOM.querySelector", { nodeId: root.nodeId, selector: "h1" });
+        const { fonts } = await session.send("CSS.getPlatformFontsForNode", { nodeId });
+        expect(fonts).toContainEqual(expect.objectContaining({ familyName: font, isCustomFont: true, glyphCount: expect.any(Number) }));
+    }
+});
+
 test("the responsive header fits and retains language and account controls", async ({ page }) =>
 {
     await signIn(page, requester);

@@ -50,7 +50,7 @@ Reuse principles and composition, **not** implementation verbatim. All behavior 
 | Divider/border        | `#E4E4E7`                                      | `#27272A`                 |
 | Main action button    | Almost black, white text                       | Almost white, black text  |
 | Secondary action      | Outlined or quiet neutral                      | Outlined or quiet neutral |
-| Font                  | Inter; system sans fallback                    | Same                      |
+| Font                  | Inter Variable, Noto Sans Thai Variable, system sans fallback | Same        |
 | Radius                | 8–12px for controls/cards                      | Same                      |
 | Elevation             | Borders first, very soft shadow only if needed | Same                      |
 
