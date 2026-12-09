@@ -29,7 +29,7 @@ for (const width of [390, 820, 1440])
             ["/reviews", "My Reviews"],
             ["/requests/new", "New request"],
             ["/reports", "Reports"],
-        ])
+        ] as const)
         {
             await page.goto(path);
             // The loading main can render before session refresh has completed.
