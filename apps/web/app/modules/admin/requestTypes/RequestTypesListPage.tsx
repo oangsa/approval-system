@@ -1,17 +1,26 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { Plus, Search } from "lucide-react";
+import { Plus } from "lucide-react";
 import { adminRequestTypeSearchSchema, resolveLocalizedText, type AdminRequestTypeSearch, type AdminRequestTypeSummary, type IAdminRequestTypeSearchResult } from "@workflow/contracts";
 import { ActionButton, actionStyles } from "~/components/actions/ActionButton";
 import { trapDialogTab } from "~/components/collections/CollectionDialog";
 import { RequestCollection } from "~/components/collections/RequestCollection";
 import { fieldClassName } from "~/components/forms/FieldRenderer";
 import { PageHeader } from "~/components/layout/PageHeader";
-import { Input } from "~/components/ui/input";
+import { CollectionSearchField } from "~/components/collections/CollectionSearchField";
+import { CollectionFilterButton, CollectionFilterChips, CollectionFilterEditor } from "~/components/collections/CollectionFilterControls";
 import { useSession } from "~/modules/auth/sessionContext";
 import { useI18n } from "~/lib/i18n";
 import { formatErrorWithRequestId, presentLocalizedFailure } from "~/lib/i18n/errors";
 import { RequestTypeActionAttempt, searchAdminRequestTypes, setAdminRequestTypeEnabled } from "~/services/requestTypeService";
+
+interface IRequestTypeFilters
+{
+    enabled: "all" | "enabled" | "disabled";
+    draft: "all" | "draft" | "published";
+}
+
+const emptyFilters: IRequestTypeFilters = { enabled: "all", draft: "all" };
 
 export function RequestTypesListPage()
 {
@@ -20,8 +29,9 @@ export function RequestTypesListPage()
     const isAdmin = !!user?.roles.includes("ADMINISTRATOR");
     const [searchInput, setSearchInput] = useState("");
     const [term, setTerm] = useState("");
-    const [enabledFilter, setEnabledFilter] = useState<"all" | "enabled" | "disabled">("all");
-    const [draftFilter, setDraftFilter] = useState<"all" | "draft" | "published">("all");
+    const [filters, setFilters] = useState(emptyFilters);
+    const [filtersOpen, setFiltersOpen] = useState(false);
+    const { enabled: enabledFilter, draft: draftFilter } = filters;
     const [orderBy, setOrderBy] = useState<AdminRequestTypeSearch["orderBy"]>("code asc");
     const [pageNumber, setPageNumber] = useState(1);
     const [pageSize, setPageSize] = useState(20);
@@ -133,7 +143,11 @@ export function RequestTypesListPage()
         }
     }
 
-    const filtered = !!term || enabledFilter !== "all" || draftFilter !== "all";
+    const chips = [
+        ...(enabledFilter === "all" ? [] : [{ key: "enabled", label: t(enabledFilter === "enabled" ? "admin.enabled" : "admin.disabled") } as const]),
+        ...(draftFilter === "all" ? [] : [{ key: "draft", label: t(draftFilter === "draft" ? "admin.hasDraft" : "admin.publishedOnly") } as const]),
+    ];
+    const filtered = !!term || chips.length > 0;
     const listErrorView = listFailure !== null ? presentLocalizedFailure(listFailure, t("admin.loadTypesFailed"), locale) : null;
     const toggleErrorView = toggleFailure !== null ? presentLocalizedFailure(toggleFailure, t("admin.updateTypeFailed"), locale) : null;
     const toggleError = toggleErrorView ? formatErrorWithRequestId(toggleErrorView.message, toggleErrorView.requestId, locale) : "";
@@ -142,8 +156,7 @@ export function RequestTypesListPage()
     {
         setSearchInput("");
         setTerm("");
-        setEnabledFilter("all");
-        setDraftFilter("all");
+        setFilters(emptyFilters);
         setPageNumber(1);
     }
 
@@ -153,39 +166,48 @@ export function RequestTypesListPage()
             description={t("admin.requestTypesDescription")}
             actions={<Link className={actionStyles({ variant: "primary" })} to="/admin/request-types/new"><Plus aria-hidden="true" className="size-4" />{t("admin.newRequestType")}</Link>}
         />
-        <section aria-label={t("admin.searchFilters")} className="grid gap-3 rounded-lg border bg-card p-4 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
-            <div className="grid gap-1.5 text-sm font-medium">
-                <label htmlFor="admin-type-search">{t("admin.search")}</label>
-                <span className="relative">
-                    <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-3.5 size-4 text-muted-foreground" />
-                    <Input id="admin-type-search" className="min-h-11 pl-9" value={searchInput} maxLength={100} onChange={(event) => setSearchInput(event.target.value)} placeholder={t("admin.typeCodeOrName")} />
-                </span>
+        <section aria-label={t("admin.searchFilters")} className="space-y-3 rounded-lg border bg-card p-4">
+            <div className="flex flex-wrap items-end gap-3">
+                <CollectionSearchField label={t("admin.search")} value={searchInput} maxLength={100} onChange={(event) => setSearchInput(event.target.value)} placeholder={t("admin.typeCodeOrName")} />
+                <CollectionFilterButton count={chips.length} open={filtersOpen} onOpen={() => setFiltersOpen(true)} />
             </div>
-            <div className="grid gap-1.5 text-sm font-medium">
-                <label htmlFor="admin-type-enabled">{t("admin.status")}</label>
-                <select id="admin-type-enabled" className={`${fieldClassName} min-h-11`} value={enabledFilter} onChange={(event) =>
+            <CollectionFilterChips onClear={clearFilters} chips={[
+                ...(term ? [{ key: "search", label: term, removeLabel: t("requests.removeSearch"), onRemove: () =>
                 {
-                    setEnabledFilter(event.target.value as "all" | "enabled" | "disabled");
+                    setSearchInput("");
+                    setTerm("");
                     setPageNumber(1);
-                }}>
+                } }] : []),
+                ...chips.map(({ key, label }) => ({
+                    key, label, removeLabel: t("requests.remove", { label }), onRemove: () =>
+                    {
+                        setFilters({ ...filters, [key]: "all" });
+                        setPageNumber(1);
+                    },
+                })),
+            ]} />
+        </section>
+        {filtersOpen && <CollectionFilterEditor value={filters} empty={emptyFilters} onClose={() => setFiltersOpen(false)} onApply={(next) =>
+        {
+            setFilters(next);
+            setPageNumber(1);
+            setFiltersOpen(false);
+        }}>{(draft, setDraft) => <>
+            <label className="grid gap-1.5 text-sm font-medium">{t("admin.status")}
+                <select className={fieldClassName} value={draft.enabled} onChange={(event) => setDraft({ ...draft, enabled: event.target.value as IRequestTypeFilters["enabled"] })}>
                     <option value="all">{t("admin.allStatuses")}</option>
                     <option value="enabled">{t("admin.enabled")}</option>
                     <option value="disabled">{t("admin.disabled")}</option>
                 </select>
-            </div>
-            <div className="grid gap-1.5 text-sm font-medium">
-                <label htmlFor="admin-type-draft">{t("admin.draftState")}</label>
-                <select id="admin-type-draft" className={`${fieldClassName} min-h-11`} value={draftFilter} onChange={(event) =>
-                {
-                    setDraftFilter(event.target.value as "all" | "draft" | "published");
-                    setPageNumber(1);
-                }}>
+            </label>
+            <label className="grid gap-1.5 text-sm font-medium">{t("admin.draftState")}
+                <select className={fieldClassName} value={draft.draft} onChange={(event) => setDraft({ ...draft, draft: event.target.value as IRequestTypeFilters["draft"] })}>
                     <option value="all">{t("admin.allDefinitions")}</option>
                     <option value="draft">{t("admin.hasDraft")}</option>
                     <option value="published">{t("admin.publishedOnly")}</option>
                 </select>
-            </div>
-        </section>
+            </label>
+        </>}</CollectionFilterEditor>}
 
         <RequestCollection
             items={result?.items ?? []}
@@ -207,16 +229,11 @@ export function RequestTypesListPage()
                     setPageNumber(1);
                 },
             }}
-            paginationOptions={<div className="flex flex-wrap items-center gap-2">
-                <label htmlFor="admin-type-page-size" className="text-muted-foreground">{t("admin.rowsPerPage")}</label>
-                <select id="admin-type-page-size" className={`${fieldClassName} min-h-11 w-auto`} value={pageSize} onChange={(event) =>
-                {
-                    setPageSize(Number(event.target.value));
-                    setPageNumber(1);
-                }}>
-                    {[10, 20, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}
-                </select>
-            </div>}
+            pageSize={{ value: pageSize, options: [10, 20, 50, 100], onChange: (value) =>
+            {
+                setPageSize(Number(value));
+                setPageNumber(1);
+            } }}
             onPageChange={(next) => setPageNumber(next)}
             renderDesktopRow={(item) => <>
                 <td className="whitespace-nowrap p-3 font-mono text-xs font-medium">{item.code}</td>

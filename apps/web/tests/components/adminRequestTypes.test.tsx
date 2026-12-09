@@ -466,7 +466,10 @@ test("UI-12 list page Published only filter requires hasDraft=false and Reset fi
     render(<RouterProvider router={createMemoryRouter([{ path: "/admin/request-types", Component: RequestTypesListPage }], { initialEntries: ["/admin/request-types"] })} />);
 
     await screen.findByText("No request types configured yet.");
-    await user.selectOptions(screen.getByLabelText("Draft state"), "published");
+    await user.click(screen.getByRole("button", { name: /^Filters$/ }));
+    const filters = screen.getByRole("dialog", { name: "Advanced filters" });
+    await user.selectOptions(within(filters).getByRole("combobox", { name: /^Draft state$/ }), "published");
+    await user.click(within(filters).getByRole("button", { name: /^Apply filters$/ }));
 
     await waitFor(() => expect(requestTypeApi.searchAdmin).toHaveBeenLastCalledWith(
         expect.objectContaining({
