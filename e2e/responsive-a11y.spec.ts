@@ -24,10 +24,16 @@ for (const width of [390, 820, 1440])
             await expect(drawer).toHaveCount(0);
             await expect(trigger).toBeFocused();
         }
-        for (const path of ["/requests", "/reviews", "/requests/new", "/reports"])
+        for (const [path, heading] of [
+            ["/requests", "My Requests"],
+            ["/reviews", "My Reviews"],
+            ["/requests/new", "New request"],
+            ["/reports", "Reports"],
+        ])
         {
             await page.goto(path);
-            await expect(page.getByRole("main")).toBeVisible();
+            // The loading main can render before session refresh has completed.
+            await expect(page.getByRole("main").getByRole("heading", { level: 1, name: heading, exact: true })).toBeVisible();
             await expectNoPageOverflow(page);
             await page.screenshot({ path: testInfo.outputPath(`${path.replaceAll("/", "-")}-${width}.png`), fullPage: true });
         }
