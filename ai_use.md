@@ -6964,3 +6964,11 @@ reflection/output: Resumed verification for PR #109. The complete browser run pa
 @oangsa
 prompt: resume
 reflection/output: Confirmed the corrected budget-policy browser scenario passes against fresh disposable PostgreSQL. Prepared the follow-up commit for the existing pull request, where GitHub had already confirmed the review request for kittipichcha.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: "Two blocking findings in the inline comments. The notification grant repair looks reasonable; no redesign needed. Please fix both UI regressions, add the targeted regression tests, align the UI spec, and confirm required CI passes on the final commit. This is an AI-assisted partial static review, not a full independent test run."
+
+for UI specs diff, if its from my requests, you can change specs and says that @oangsa is approved.
+reflection/output: Reproduced B01 and B02 from PR #109 with failing Chromium regressions. Shared the three-mode theme selector across both headers and documented the owner-approved clarification. Made shared applied-filter chips wrap and use the displayed value in their localized removal names. Both regressions and three adjacent browser scenarios passed on fresh PostgreSQL. The notification grant repair was outside the remediation scope. Prepared the final remediation head for GitHub Verification.
