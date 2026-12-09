@@ -143,12 +143,12 @@ function RequesterListContent({ generation, userId }: IRequesterListContentProps
                 <CollectionFilterButton count={chips.length} open={dialogOpen} onOpen={() => setDialogOpen(true)} />
             </div>
             <CollectionFilterChips onClear={clearFilters} chips={[
-                ...(term ? [{ key: "search", label: `${t("requests.search")}: ${term}`, removeLabel: t("requests.removeSearch"), onRemove: () =>
+                ...(term ? [{ key: "search", label: `${t("requests.search")}: ${term}`, onRemove: () =>
                 {
                     setInput("");
                     update("search", "");
                 } }] : []),
-                ...chips.map((chip) => ({ key: chip.key, label: chip.label, removeLabel: t("requests.remove", { label: chip.label }), onRemove: () =>
+                ...chips.map((chip) => ({ key: chip.key, label: chip.label, onRemove: () =>
                 {
                     const next = { ...filters };
                     for (const key of chip.remove) next[key] = emptyRequestFilters[key];

@@ -172,14 +172,14 @@ export function RequestTypesListPage()
                 <CollectionFilterButton count={chips.length} open={filtersOpen} onOpen={() => setFiltersOpen(true)} />
             </div>
             <CollectionFilterChips onClear={clearFilters} chips={[
-                ...(term ? [{ key: "search", label: term, removeLabel: t("requests.removeSearch"), onRemove: () =>
+                ...(term ? [{ key: "search", label: `${t("requests.search")}: ${term}`, onRemove: () =>
                 {
                     setSearchInput("");
                     setTerm("");
                     setPageNumber(1);
                 } }] : []),
                 ...chips.map(({ key, label }) => ({
-                    key, label, removeLabel: t("requests.remove", { label }), onRemove: () =>
+                    key, label, onRemove: () =>
                     {
                         setFilters({ ...filters, [key]: "all" });
                         setPageNumber(1);

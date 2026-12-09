@@ -65,9 +65,9 @@ export function AdminUsersPage()
     const parsedRole = userRoleSchema.safeParse(role);
     const filters = { active, role, department };
     const chips = [
-        ...(active ? [{ key: "active", label: t(active === "true" ? "settings.statusActive" : "settings.statusDisabled"), removeLabel: t("requests.remove", { label: t("account.users.status") }) }] : []),
-        ...(role ? [{ key: "role", label: parsedRole.success ? t(`roles.${parsedRole.data}`) : t("account.users.roleFilter"), removeLabel: t("requests.remove", { label: t("account.users.roleFilter") }) }] : []),
-        ...(department ? [{ key: "department", label: <ConfigurationReference kind="departments" id={department} />, removeLabel: t("requests.remove", { label: t("admin.departmentFilter") }) }] : []),
+        ...(active ? [{ key: "active", label: t(active === "true" ? "settings.statusActive" : "settings.statusDisabled") }] : []),
+        ...(role ? [{ key: "role", label: parsedRole.success ? t(`roles.${parsedRole.data}`) : t("account.users.roleFilter") }] : []),
+        ...(department ? [{ key: "department", label: <>{t("admin.department")}: <ConfigurationReference kind="departments" id={department} /></> }] : []),
     ];
     function clearAll()
     {
@@ -96,7 +96,7 @@ export function AdminUsersPage()
                     <ActionButton type="button" onClick={() => setRefresh((value) => value + 1)}>{t("account.refresh")}</ActionButton>
                 </form>
                 <CollectionFilterChips onClear={clearAll} chips={[
-                    ...(params.get("search") ? [{ key: "search", label: params.get("search"), removeLabel: t("requests.removeSearch"), onRemove: () => update("search", "") }] : []),
+                    ...(params.get("search") ? [{ key: "search", label: `${t("requests.search")}: ${params.get("search")}`, onRemove: () => update("search", "") }] : []),
                     ...chips.map((chip) => ({ ...chip, onRemove: () => update(chip.key, "") })),
                 ]} />
             </section>

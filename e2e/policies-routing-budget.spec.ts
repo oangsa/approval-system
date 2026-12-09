@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
+import { en } from "../apps/web/app/lib/i18n/en";
+import { th } from "../apps/web/app/lib/i18n/th";
 import { apiUrl } from "./helpers/environment";
+import { expectNoPageOverflow } from "./helpers/issue17";
 async function signIn(page: Page, email: string)
 {
     await page.goto("/auth/login");
@@ -21,6 +24,62 @@ async function choose(page: Page, label: string, term: string, name: string, mul
     if (multiple) await dialog.getByRole("button", { name: "Apply selection", exact: true }).click();
     await expect(dialog).not.toBeVisible();
 }
+
+test("UI-24: long English and Thai applied request-type chips wrap and announce their values", async ({ page, request }) =>
+{
+    const token = await signIn(page, "admin@example.test");
+    const code = `E2E_CHIP_${randomUUID().slice(0, 8).toUpperCase()}`;
+    const name = { en: "Procurement".repeat(14), th: "จัดซื้ออุปกรณ์".repeat(11) };
+    const response = await request.post(`${apiUrl.origin}/api/v1/admin/request-types`, {
+        headers: { Authorization: `Bearer ${token}` },
+        data: { code, name, monetary: false, supportsLineItems: false, fields: [] },
+    });
+    expect(response.status()).toBe(201);
+
+    await page.goto("/admin/budget-policies");
+    await page.getByRole("button", { name: "Filters", exact: true }).click();
+    await choose(page, "Request type filter", code, `${code} — ${name.en}`);
+    await page.getByRole("dialog", { name: "Advanced filters", exact: true }).getByRole("button", { name: "Apply filters", exact: true }).click();
+    await page.evaluate(async () =>
+    {
+        await document.fonts.ready;
+    });
+
+    for (const [locale, messages] of [["en", en], ["th", th]] as const)
+    {
+        const value = `${code} — ${name[locale]}`;
+        const group = page.getByRole("group", { name: messages["reports.AppliedFilters"] });
+        const chip = group.getByRole("button").filter({ hasText: value });
+        const accessibleName = messages["requests.remove"].replace("{label}", `${messages["admin.requestType"]}: ${value}`);
+        for (const width of [390, 820, 1440])
+        {
+            await page.setViewportSize({ width, height: 900 });
+            const label = chip.getByText(value, { exact: true });
+            await expect(label).toBeVisible();
+            await expect.soft(chip, `${locale} at ${width}px`).toHaveAccessibleName(accessibleName, { timeout: 1000 });
+            const bounds = await label.evaluate((element) =>
+            {
+                const button = element.closest("button")!;
+                const chipRect = button.getBoundingClientRect();
+                const iconRect = button.querySelector("svg")!.getBoundingClientRect();
+                const range = document.createRange();
+                range.selectNodeContents(element);
+                const lines = [...range.getClientRects()];
+                return {
+                    wraps: lines.length > 1,
+                    textFits: lines.every((line) => line.left >= chipRect.left && line.right <= iconRect.left && line.top >= chipRect.top && line.bottom <= chipRect.bottom),
+                    iconFits: iconRect.width > 0 && iconRect.width === iconRect.height && iconRect.right <= chipRect.right,
+                };
+            });
+            expect.soft(bounds.textFits, `${locale} text at ${width}px`).toBe(true);
+            expect.soft(bounds.iconFits, `${locale} icon at ${width}px`).toBe(true);
+            if (width === 390) expect.soft(bounds.wraps, `${locale} wraps on mobile`).toBe(true);
+            await expectNoPageOverflow(page);
+        }
+        if (locale === "en") await page.locator("header").getByRole("button", { name: "ไทย", exact: true }).click();
+    }
+});
+
 test("E2E-08 admin configures mappings, immutable policy versions and ceiling; requester submits at ceiling", async ({ page, browser, request }) =>
 {
     const suffix = randomUUID().slice(0, 8).toUpperCase();

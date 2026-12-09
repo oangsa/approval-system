@@ -112,9 +112,9 @@ export function ConfigurationListPage({ kind }: IConfigurationListPageProps)
         applyFilters(emptyFilters);
     }
     const chips = [
-        ...(active === "all" ? [] : [{ key: "active", label: t(active === "active" ? "admin.active" : "admin.inactive"), removeLabel: t("requests.remove", { label: t("admin.status") }) } as const]),
-        ...(departmentId ? [{ key: "departmentId", label: <ConfigurationReference kind="departments" id={departmentId} />, removeLabel: t("requests.remove", { label: t("admin.departmentFilter") }) } as const] : []),
-        ...(typeId ? [{ key: "typeId", label: <ConfigurationReference kind="types" id={typeId} />, removeLabel: t("requests.remove", { label: t("admin.requestTypeFilter") }) } as const] : []),
+        ...(active === "all" ? [] : [{ key: "active", label: t(active === "active" ? "admin.active" : "admin.inactive") } as const]),
+        ...(departmentId ? [{ key: "departmentId", label: <>{t("admin.department")}: <ConfigurationReference kind="departments" id={departmentId} /></> } as const] : []),
+        ...(typeId ? [{ key: "typeId", label: <>{t("admin.requestType")}: <ConfigurationReference kind="types" id={typeId} /></> } as const] : []),
     ];
     return <div className="min-w-0 space-y-6 wrap-anywhere">
         <PageHeader title={titles[kind]} description={kind === "budget-policies" ? t("admin.budgetDescription") : t("admin.configDescription")} actions={kind === "approval-policies" ? <Link className={actionStyles({ variant: "primary" })} to="/admin/approval-policies/new">{t("admin.newPolicy")}</Link> : <ActionButton type="button" variant="primary" onClick={() => setEditor("new")}>{kind === "reviewer-assignments" ? t("admin.newAssignment") : t("admin.newCeiling")}</ActionButton>} />
@@ -125,7 +125,7 @@ export function ConfigurationListPage({ kind }: IConfigurationListPageProps)
                 <CollectionFilterButton count={chips.length} open={filtersOpen} onOpen={() => setFiltersOpen(true)} />
             </div>
             <CollectionFilterChips onClear={clearAll} chips={[
-                ...(term ? [{ key: "search", label: term, removeLabel: t("requests.removeSearch"), onRemove: () =>
+                ...(term ? [{ key: "search", label: `${t("requests.search")}: ${term}`, onRemove: () =>
                 {
                     setInput("");
                     setTerm("");

@@ -25,7 +25,6 @@ interface ICollectionFilterChip
 {
     key: string;
     label: ReactNode;
-    removeLabel: string;
     onRemove(): void;
 }
 
@@ -39,10 +38,13 @@ export function CollectionFilterChips({ chips, onClear }: ICollectionFilterChips
 {
     const { t } = useI18n();
     if (chips.length === 0) return null;
+    const [removePrefix, removeSuffix] = t("requests.remove").split("{label}");
 
     return <div role="group" aria-label={t("reports.AppliedFilters")} className="flex flex-wrap items-center gap-2 border-t pt-3">
-        {chips.map((chip) => <ActionButton key={chip.key} type="button" size="small" className="max-w-full bg-muted/40" aria-label={chip.removeLabel} onClick={chip.onRemove}>
-            <span className="min-w-0 truncate">{chip.label}</span>
+        {chips.map((chip) => <ActionButton key={chip.key} type="button" size="small" className="min-w-0 max-w-full shrink bg-muted/40" onClick={chip.onRemove}>
+            <span className="sr-only">{removePrefix}</span>
+            <span className="min-w-0 whitespace-normal wrap-anywhere text-left">{chip.label}</span>
+            <span className="sr-only">{removeSuffix}</span>
             <X aria-hidden="true" className="size-3 shrink-0" />
         </ActionButton>)}
         <ActionButton type="button" variant="ghost" size="small" onClick={onClear}>{t("requests.clearAll")}</ActionButton>
