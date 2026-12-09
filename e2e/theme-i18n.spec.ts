@@ -166,7 +166,7 @@ test("OPS-05: report values, filter names and PDF errors change language", async
     await expect(page.getByRole("cell", { name: "อนุมัติแล้ว" })).toBeVisible();
     await expect(page.getByRole("button", { name: "นำตัวกรอง สถานะ ออก" })).toBeVisible();
     await page.getByRole("button", { name: "ดาวน์โหลดหน้านี้เป็น PDF" }).click();
-    await expect(page.getByRole("alert")).toContainText("เกิดข้อผิดพลาดที่ไม่คาดคิด กรุณาลองใหม่อีกครั้ง");
+    await expect(page.getByRole("alert")).toContainText("เกิดข้อผิดพลาดในระบบ โปรดลองอีกครั้ง");
     await expect(page.getByRole("button", { name: "ลองดาวน์โหลด PDF อีกครั้ง" })).toBeVisible();
     await expect(page).toHaveURL(/status=APPROVED/);
 });

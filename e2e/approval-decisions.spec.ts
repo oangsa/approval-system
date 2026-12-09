@@ -352,10 +352,10 @@ test("rejection controls retain accessible contrast across themes and system cha
         await expect(reject).toBeFocused();
     }
     await page.getByRole("button", { name: "ไทย" }).first().click();
-    const thaiReject = page.getByRole("button", { name: "ปฏิเสธ", exact: true });
+    const thaiReject = page.getByRole("button", { name: "ไม่อนุมัติ", exact: true });
     expect(await contrast(thaiReject)).toBeGreaterThanOrEqual(4.5);
     await thaiReject.click();
-    const thaiConfirm = page.getByRole("dialog").getByRole("button", { name: "ยืนยันการปฏิเสธ" });
+    const thaiConfirm = page.getByRole("dialog").getByRole("button", { name: "ยืนยันผลไม่อนุมัติ" });
     await expect(thaiConfirm).toBeEnabled();
     expect(await contrast(thaiConfirm)).toBeGreaterThanOrEqual(4.5);
 });

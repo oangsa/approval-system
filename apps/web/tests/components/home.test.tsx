@@ -44,5 +44,5 @@ test("public metadata describes the product instead of the release milestone", (
 
 test("public metadata uses the SSR language without reading private cookies", () =>
 {
-    expect(meta({ matches: [{ id: "root", pathname: "/", params: {}, data: { preferences: { language: "th", theme: "dark" } }, loaderData: { preferences: { language: "th", theme: "dark" } }, meta: [], handle: undefined }] })).toContainEqual({ title: "ระบบเวิร์กโฟลว์และการอนุมัติ" });
+    expect(meta({ matches: [{ id: "root", pathname: "/", params: {}, data: { preferences: { language: "th", theme: "dark" } }, loaderData: { preferences: { language: "th", theme: "dark" } }, meta: [], handle: undefined }] })).toContainEqual({ title: "ระบบจัดการคำขอและการอนุมัติ" });
 });

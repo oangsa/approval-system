@@ -460,7 +460,7 @@ test("saved draft feedback changes language while retaining the edited input", a
     await user.click(screen.getByRole("button", { name: "Save Draft" }));
     await user.click(screen.getByRole("button", { name: "ไทย" }));
     finish({ ...draft, title: "Changed", version: 3 });
-    expect(await screen.findByText(/บันทึกร่างแล้ว/)).toBeVisible();
+    expect(await screen.findByText(/บันทึกฉบับร่างแล้ว/)).toBeVisible();
     expect(screen.getByLabelText("ชื่อ (จำเป็น)")).toHaveValue("Changed");
     await user.click(screen.getByRole("button", { name: "English" }));
     expect(screen.getByText(/Draft saved/)).toBeVisible();
@@ -480,7 +480,7 @@ test("withdrawal reload status follows language and retains reason without anoth
     await user.click(await screen.findByRole("button", { name: "Reload request" }));
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Current server status: Withdrawn"));
     await user.click(screen.getByRole("button", { name: "ไทย" }));
-    expect(screen.getByRole("alert")).toHaveTextContent("สถานะปัจจุบันจากระบบ");
+    expect(screen.getByRole("alert")).toHaveTextContent("สถานะล่าสุดของคำขอ: ถอนคำขอแล้ว");
     expect(screen.getByDisplayValue("Retain me")).toBeVisible();
     expect(requestApi.read).toHaveBeenCalledTimes(1);
     await user.click(screen.getByRole("button", { name: "English" }));
@@ -512,7 +512,7 @@ test("I17-ERR-02/07/09: RequestEditPage 500 shows safe message, requestId, links
     expect(screen.getByRole("button", { name: "Retry draft" })).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "ไทย" }));
-    expect(alert).toHaveTextContent("เกิดข้อผิดพลาดที่ไม่คาดคิด กรุณาลองใหม่อีกครั้ง");
+    expect(alert).toHaveTextContent("เกิดข้อผิดพลาดในระบบ โปรดลองอีกครั้ง");
     expect(alert).toHaveTextContent(`รหัสอ้างอิง: ${requestId}`);
     expect(screen.getByRole("link", { name: "คำขอของฉัน" })).toHaveAttribute("href", "/requests");
     expect(requestApi.read).toHaveBeenCalledTimes(1);

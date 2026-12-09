@@ -62,7 +62,7 @@ test("UI-16: shared collection localizes pagination and keeps canonical page cal
 }}
         renderDesktopRow={() => <td>Example</td>} renderMobileCard={() => <p>Example</p>}
     /></PreferencesProvider>);
-    const pagination = screen.getByRole("navigation", { name: "หน้าผลลัพธ์" });
+    const pagination = screen.getByRole("navigation", { name: "การเปลี่ยนหน้าผลการค้นหา" });
     expect(pagination).toHaveTextContent("2 รายการ");
     expect(pagination).toHaveTextContent("หน้า 1 จาก 2");
     expect(screen.getByRole("button", { name: "ก่อนหน้า" })).toBeDisabled();

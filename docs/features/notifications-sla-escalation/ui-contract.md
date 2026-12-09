@@ -28,7 +28,7 @@
   - Pauses polling while `document.visibilityState === "hidden"`.
   - Immediately triggers a refresh when `visibilitychange` returns to `"visible"`.
 - **Accessible Controls:**
-  - Button/link with localized `aria-label` (EN/TH, e.g., `"Notifications, 3 unread"` / `"การแจ้งเตือน ยังไม่อ่าน 3 รายการ"`).
+  - Button/link with localized `aria-label` (EN/TH, e.g., `"Notifications, 3 unread"` / `"การแจ้งเตือนที่ยังไม่อ่าน 3 รายการ"`).
   - Unread badge displays integer count (`99+` visual cap while `aria-label` announces exact `totalCount`).
   - Clicking navigates to `/notifications` (or opens quick-access link to `/notifications`), keeping keyboard focus visible (`UI-21`).
 

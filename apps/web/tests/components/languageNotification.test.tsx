@@ -26,10 +26,10 @@ test("bell and nonempty entry react to explicit language selection", () =>
     expect(screen.getByRole("button", { name: "Notifications, 3 unread" })).toBeTruthy();
     expect(screen.getByText("Approval task assigned (REQ-1)")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Thai" }));
-    expect(screen.getByRole("button", { name: "การแจ้งเตือน ยังไม่อ่าน 3 รายการ" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "การแจ้งเตือนที่ยังไม่อ่าน 3 รายการ" })).toBeTruthy();
     expect(screen.getByText("ได้รับมอบหมายงานอนุมัติ (REQ-1)")).toBeTruthy();
-    expect(screen.getByText("คำขอ REQ-1 รอให้คุณตรวจสอบอนุมัติขั้นที่ 2")).toBeTruthy();
+    expect(screen.getByText("คุณได้รับมอบหมายให้พิจารณาคำขอ REQ-1 ในขั้นตอนที่ 2")).toBeTruthy();
     expect(screen.getByText(/กรุงเทพฯ/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "การแจ้งเตือน ยังไม่อ่าน 3 รายการ" }));
+    fireEvent.click(screen.getByRole("button", { name: "การแจ้งเตือนที่ยังไม่อ่าน 3 รายการ" }));
     expect(screen.getByText("ยังไม่อ่าน 3 รายการ")).toBeTruthy();
 });

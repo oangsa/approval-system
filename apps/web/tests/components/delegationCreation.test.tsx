@@ -113,9 +113,9 @@ test("definite validation rejection permits corrected intentional submission wit
     expect(alert).toHaveTextContent("Request ID: delegation-support");
     fireEvent.click(screen.getByRole("button", { name: "Switch language" }));
     expect(alert).toHaveTextContent("รหัสอ้างอิง: delegation-support");
-    expect(alert).toHaveTextContent("จำเป็นต้องกรอกข้อมูลในช่องนี้");
-    expect(screen.getByLabelText("สิ้นสุดเมื่อ (กรุงเทพฯ)")).toHaveValue("2099-12-02T09:30");
-    expect(within(screen.getByRole("dialog")).getByRole("button", { name: "สร้างการมอบหมาย" })).toBeEnabled();
+    expect(alert).toHaveTextContent("โปรดกรอกข้อมูลในช่องนี้");
+    expect(screen.getByLabelText("วันและเวลาสิ้นสุด (กรุงเทพฯ)")).toHaveValue("2099-12-02T09:30");
+    expect(within(screen.getByRole("dialog")).getByRole("button", { name: "มอบหมายงานแทน" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "Switch language" }));
     expect(screen.getByLabelText("Ends at (Bangkok)")).toBeEnabled();
     fireEvent.change(screen.getByLabelText("Ends at (Bangkok)"), { target: { value: "2099-12-03T09:30" } });

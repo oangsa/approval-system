@@ -78,7 +78,7 @@ test("I17-ERR-01/07/09: 503 shows safe message and requestId, translates without
     expect(alert).not.toHaveTextContent("SELECT * FROM");
 
     fireEvent.click(screen.getByRole("button", { name: "ไทย" }));
-    expect(alert).toHaveTextContent("บริการไม่พร้อมใช้งานชั่วคราว กรุณาลองใหม่อีกครั้ง");
+    expect(alert).toHaveTextContent("บริการขัดข้องชั่วคราว โปรดลองอีกครั้ง");
     expect(alert).toHaveTextContent(`รหัสอ้างอิง: ${requestId}`);
     expect(searchRequestTypes).toHaveBeenCalledTimes(1);
 

@@ -232,7 +232,7 @@ test("configured validation and Boolean review follow the selected language", as
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(document.getElementById("fields.requiredText.error")).toHaveTextContent("Name is required");
     await user.click(screen.getByRole("button", { name: "ไทย" }));
-    expect(document.getElementById("fields.requiredText.error")).toHaveTextContent("กรุณาระบุ ชื่อรายการ");
+    expect(document.getElementById("fields.requiredText.error")).toHaveTextContent("โปรดระบุ ชื่อรายการ");
     await user.type(screen.getByRole("textbox", { name: "ชื่อรายการ (จำเป็น)" }), "x");
     await user.click(screen.getByRole("button", { name: "ถัดไป" }));
     expect(document.getElementById("fields.requiredText.error")).toHaveTextContent("ขั้นต่ำ 4");
@@ -316,7 +316,7 @@ test("I17-ERR-07 sibling: reviewUpdatedForm 503 retains requestId and translates
     expect(typeReadCalls).toBe(1);
 
     await user.click(screen.getByRole("button", { name: "ไทย" }));
-    expect(alert).toHaveTextContent("บริการไม่พร้อมใช้งานชั่วคราว กรุณาลองใหม่อีกครั้ง");
+    expect(alert).toHaveTextContent("บริการขัดข้องชั่วคราว โปรดลองอีกครั้ง");
     expect(alert).toHaveTextContent(`รหัสอ้างอิง: ${requestId}`);
     expect(typeReadCalls).toBe(1);
 

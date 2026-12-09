@@ -217,7 +217,7 @@ describe("PreferencesProvider, ThemeControl, and LanguageControl (FT-051, FT-052
         await user.click(screen.getByRole("button", { name: "ไทย" }));
         expect(document.documentElement.getAttribute("lang")).toBe("th");
         expect(parseCookieHeader(document.cookie)[LANGUAGE_COOKIE_NAME]).toBe("th");
-        expect(screen.getByTestId("probe-title")).toHaveTextContent("ทุกคำขอเดินหน้าต่อได้อย่างราบรื่น");
+        expect(screen.getByTestId("probe-title")).toHaveTextContent("ส่งคำขอและติดตามผลได้ในที่เดียว");
         expect(screen.getByLabelText("Draft")).toBe(input);
         expect(input).toHaveValue("Keep typed value");
 
@@ -267,7 +267,7 @@ describe("PreferencesProvider, ThemeControl, and LanguageControl (FT-051, FT-052
         expect(screen.getByRole("group", { name: "Theme" })).toBeVisible();
         expect(screen.getByRole("group", { name: "Language" })).toBeVisible();
         await user.click(screen.getByRole("button", { name: "ไทย" }));
-        expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("ทุกคำขอเดินหน้าต่อได้อย่างราบรื่น");
+        expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("ส่งคำขอและติดตามผลได้ในที่เดียว");
         landing.unmount();
 
         render(
