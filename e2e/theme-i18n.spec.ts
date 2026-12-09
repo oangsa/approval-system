@@ -20,9 +20,11 @@ test("E2E-14: first-paint preferences, manual overrides and live system theme su
     await expect(page.locator("html")).toHaveClass(/dark/);
     await expect(page.locator("html")).toHaveAttribute("lang", "th");
     const background = await page.locator("body").evaluate((body) => getComputedStyle(body).backgroundColor);
-    await page.getByRole("button", { name: "สว่าง", exact: true }).click();
+    await page.getByRole("combobox", { name: "ธีม", exact: true }).selectOption("light");
     await expect(page.locator("html")).not.toHaveClass(/dark/);
-    await page.getByRole("button", { name: "English", exact: true }).click();
+    const english = page.getByRole("button", { name: "English", exact: true });
+    await expect(english).toHaveText("ไทย / EN");
+    await english.click();
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
@@ -31,7 +33,7 @@ test("E2E-14: first-paint preferences, manual overrides and live system theme su
     const cookies = await context.cookies();
     expect(cookies.find((cookie) => cookie.name === "workflow_theme")?.value).toBe("light");
     expect(cookies.find((cookie) => cookie.name === "workflow_lang")?.value).toBe("en");
-    await page.getByRole("button", { name: "System", exact: true }).click();
+    await page.getByRole("combobox", { name: "Theme", exact: true }).selectOption("system");
     await page.emulateMedia({ colorScheme: "light" });
     await expect(page.locator("html")).not.toHaveClass(/dark/);
     await page.emulateMedia({ colorScheme: "dark" });
@@ -54,10 +56,10 @@ test("OPS-05: delivered authenticated screens use persisted locale/theme without
     await page.getByRole("button", { name: "Next", exact: true }).click();
     const title = page.getByLabel("Title", { exact: false });
     await title.fill("Preference continuity evidence");
-    await page.getByRole("group", { name: "Language", exact: true }).getByRole("button", { name: "ไทย" }).click();
+    await page.locator("header").getByRole("button", { name: "ไทย", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("lang", "th");
     await expect(page.locator('input[id="title"]')).toHaveValue("Preference continuity evidence");
-    await page.getByRole("group", { name: "ธีม", exact: true }).getByRole("button", { name: "สว่าง" }).click();
+    await page.locator("header").getByRole("button", { name: "สว่าง", exact: true }).click();
     await expect(page.locator('input[id="title"]')).toHaveValue("Preference continuity evidence");
     for (const path of ["/dashboard", "/requests", "/reports", "/settings"])
     {
@@ -121,7 +123,7 @@ test("OPS-05: public account forms preserve drafts across locale changes and sha
     await expect(page.getByRole("heading", { name: "สร้างบัญชี", exact: true })).toBeVisible();
     await expect(name).toHaveValue("Account integration draft");
     await expect(email).toHaveValue("draft@example.test");
-    await page.getByRole("button", { name: "มืด", exact: true }).click();
+    await page.getByRole("combobox", { name: "ธีม", exact: true }).selectOption("dark");
     await expectNoPageOverflow(page);
     await page.screenshot({ path: testInfo.outputPath("register-th-dark-mobile.png"), fullPage: true });
     await page.reload();
@@ -132,7 +134,8 @@ test("OPS-05: public account forms preserve drafts across locale changes and sha
     {
         await page.goto(path);
         await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
-        await expect(page.getByRole("group", { name: "ภาษา", exact: true })).toBeVisible();
+        await expect(page.getByRole("button", { name: "English", exact: true })).toHaveText("ไทย / EN");
+        await expect(page.getByRole("combobox", { name: "ธีม", exact: true })).toHaveValue("dark");
         await expectNoPageOverflow(page);
     }
 });
@@ -162,7 +165,7 @@ test("OPS-05: report values, filter names and PDF errors change language", async
     await page.goto("/reports?dimension=OUTCOME&status=APPROVED");
     await expect(page.getByRole("cell", { name: "Approved" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Remove Status filter" })).toBeVisible();
-    await page.getByRole("group", { name: "Language", exact: true }).getByRole("button", { name: "ไทย" }).click();
+    await page.getByRole("button", { name: "ไทย", exact: true }).click();
     await expect(page.getByRole("cell", { name: "อนุมัติแล้ว" })).toBeVisible();
     await expect(page.getByRole("button", { name: "นำตัวกรอง สถานะ ออก" })).toBeVisible();
     await page.getByRole("button", { name: "ดาวน์โหลดหน้านี้เป็น PDF" }).click();
@@ -197,7 +200,7 @@ test("UI-21-RPT: report date errors retain filters and follow the active languag
     expect(errorId).toBeTruthy();
     await expect(to).toHaveAttribute("aria-describedby", errorId!);
     await expect(page.locator(`[id="${errorId}"]`)).toHaveText(en["reports.DateRange"]);
-    await page.getByRole("group", { name: "Language", exact: true }).getByRole("button", { name: "ไทย" }).evaluate((button: HTMLButtonElement) => button.click());
+    await page.locator("header").getByRole("button", { name: "ไทย", exact: true }).evaluate((button: HTMLButtonElement) => button.click());
     await expect(page.locator(`[id="${errorId}"]`)).toHaveText(th["reports.DateRange"]);
     const thaiFrom = page.getByLabel(th["reports.CreatedFromBangkok"]);
     const thaiTo = page.getByLabel(th["reports.CreatedThroughBangkok"]);

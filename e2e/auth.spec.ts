@@ -341,4 +341,20 @@ test("the responsive header fits and retains language and account controls", asy
     const desktopAccountBox = await account.boundingBox();
     expect(desktopAccountBox).not.toBeNull();
     expect(desktopAccountBox!.height).toBeGreaterThanOrEqual(44);
+
+    const thai = header.getByRole("button", { name: "ไทย", exact: true });
+    await expect(thai).toHaveText("EN / ไทย");
+    await thai.click();
+    await expect(page.locator("html")).toHaveAttribute("lang", "th");
+    await header.getByRole("button", { name: "English", exact: true }).click();
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+
+    await page.emulateMedia({ colorScheme: "light" });
+    await header.getByRole("button", { name: "Dark", exact: true }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await page.reload();
+    await expect(header.getByRole("button", { name: "Light", exact: true })).toBeVisible();
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await page.getByRole("button", { name: "System", exact: true }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "system");
 });

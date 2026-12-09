@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useI18n } from "~/lib/i18n";
-import { LanguageControl } from "~/components/preferences/LanguageControl";
-import { ThemeControl } from "~/components/preferences/ThemeControl";
+import { HeaderPreferences } from "~/components/preferences/HeaderPreferences";
 import { formatAccountProblem, useAccountDocumentTitle, type AccountProblem } from "./accountPresentation";
 import { registerRequestSchema, recoveryPasswordSchema, redeemAdminGrantSchema } from "@workflow/contracts";
 import { Input } from "~/components/ui/input";
@@ -87,7 +86,7 @@ function PublicAccountForm({ mode }: IPublicAccountPageProps)
         }
     }
     return <main className="mx-auto grid min-h-dvh w-full max-w-xl content-center gap-5 px-5 py-10">
-        <div className="flex flex-wrap justify-end gap-2 print:hidden"><LanguageControl variant="compact" /><ThemeControl variant="compact" /></div>
+        <div className="flex justify-end print:hidden"><HeaderPreferences variant="public" /></div>
         {codes ? <OneTimeSecrets values={codes} title={t("account.register.codesTitle")} description={t("account.register.codesDescription")} onDone={() =>
         {
             setCodes(null); finishPasswordReset(); void navigate("/auth/login", { replace: true });

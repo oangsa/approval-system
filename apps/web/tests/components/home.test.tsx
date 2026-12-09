@@ -24,8 +24,9 @@ test("public landing explains the workflow with working sign-in and overview des
     expect(screen.getByRole("list", { name: "Example request progress" })).toBeVisible();
     expect(screen.queryByText(/Lab 5 release/)).not.toBeInTheDocument();
     expect(within(screen.getByRole("main")).queryByRole("button")).not.toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "Theme" })).toBeVisible();
-    expect(screen.getByRole("group", { name: "Language" })).toBeVisible();
+    const header = within(screen.getByRole("banner"));
+    expect(header.getByRole("combobox", { name: "Theme" })).toBeVisible();
+    expect(header.getByRole("button", { name: "ไทย" })).toBeVisible();
 });
 
 test("an authenticated client session goes straight to its dashboard", async () =>

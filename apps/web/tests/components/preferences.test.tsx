@@ -251,7 +251,7 @@ describe("PreferencesProvider, ThemeControl, and LanguageControl (FT-051, FT-052
         expect(parseCookieHeader(document.cookie)[LANGUAGE_COOKIE_NAME]).toBeUndefined();
     });
 
-    test("public LandingPage and LoginRoute expose accessible ThemeControl and LanguageControl", async () =>
+    test("landing and sign-in pages expose compact, accessible language and theme controls", async () =>
     {
         mockColorScheme(false);
         const user = userEvent.setup();
@@ -264,9 +264,11 @@ describe("PreferencesProvider, ThemeControl, and LanguageControl (FT-051, FT-052
             </MemoryRouter>,
         );
 
-        expect(screen.getByRole("group", { name: "Theme" })).toBeVisible();
-        expect(screen.getByRole("group", { name: "Language" })).toBeVisible();
-        await user.click(screen.getByRole("button", { name: "ไทย" }));
+        expect(screen.getByRole("combobox", { name: "Theme" })).toHaveValue("system");
+        const thai = screen.getByRole("button", { name: "ไทย" });
+        expect(thai).toHaveTextContent("EN / ไทย");
+        await user.click(thai);
+        expect(screen.getByRole("button", { name: "English" })).toHaveTextContent("ไทย / EN");
         expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("ส่งคำขอและติดตามผลได้ในที่เดียว");
         landing.unmount();
 
@@ -278,10 +280,12 @@ describe("PreferencesProvider, ThemeControl, and LanguageControl (FT-051, FT-052
             </MemoryRouter>,
         );
 
-        expect(screen.getByRole("group", { name: "Theme" })).toBeVisible();
-        expect(screen.getByRole("group", { name: "Language" })).toBeVisible();
-        await user.click(screen.getByRole("button", { name: "Dark" }));
+        expect(screen.getByRole("button", { name: "ไทย" })).toHaveTextContent("EN / ไทย");
+        const theme = screen.getByRole("combobox", { name: "Theme" });
+        await user.selectOptions(theme, "dark");
         expect(document.documentElement.classList.contains("dark")).toBe(true);
+        await user.selectOptions(theme, "system");
+        expect(document.documentElement.classList.contains("dark")).toBe(false);
     });
 
     test("changing theme or language preserves cookies across signOut and never stores non-preference values", async () =>

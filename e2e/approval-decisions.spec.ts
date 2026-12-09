@@ -300,6 +300,7 @@ test("lost accepted response retries with the same key and pending blocks repeat
 test("rejection controls retain accessible contrast across themes and system changes", async ({ page }) =>
 {
     await submittedTask(page);
+    const taskUrl = page.url();
     const reject = page.getByRole("button", { name: "Reject", exact: true });
     async function contrast(button: ReturnType<Page["getByRole"]>)
     {
@@ -334,9 +335,16 @@ test("rejection controls retain accessible contrast across themes and system cha
     }
     for (const [theme, scheme] of [["Light", "light"], ["Light", "dark"], ["Dark", "dark"], ["Dark", "light"], ["System", "dark"], ["System", "light"], ["System", "dark"]] as const)
     {
+        if (await page.locator("html").getAttribute("data-theme") !== theme.toLowerCase())
+        {
+            await page.goto("/settings");
+            await page.getByRole("group", { name: "Theme", exact: true }).getByRole("button", { name: theme, exact: true }).click();
+            await expect(page.locator("html")).toHaveAttribute("data-theme", theme.toLowerCase());
+            await page.goto(taskUrl);
+        }
         await page.emulateMedia({ colorScheme: scheme });
-        await page.getByRole("group", { name: "Theme", exact: true }).getByRole("button", { name: theme, exact: true }).click();
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme.toLowerCase());
+        await expect(page.locator("html")).toHaveClass(scheme === "dark" && theme === "System" || theme === "Dark" ? /\bdark\b/ : /^(?!.*\bdark\b)/);
         await expect(reject).toBeEnabled();
         await waitForColors(reject);
         expect(await contrast(reject)).toBeGreaterThanOrEqual(4.5);
@@ -351,7 +359,7 @@ test("rejection controls retain accessible contrast across themes and system cha
         await page.keyboard.press("Escape");
         await expect(reject).toBeFocused();
     }
-    await page.getByRole("button", { name: "ไทย" }).first().click();
+    await page.getByRole("button", { name: "ไทย", exact: true }).click();
     const thaiReject = page.getByRole("button", { name: "ไม่อนุมัติ", exact: true });
     expect(await contrast(thaiReject)).toBeGreaterThanOrEqual(4.5);
     await thaiReject.click();
