@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { expectNoPageOverflow } from "./helpers/issue17";
 
 async function signIn(page: Page, email: string)
 {
@@ -44,6 +45,10 @@ test("REQ-E2E-01 and REQ-E2E-02: requester list and persisted detail", async ({ 
     await expect(result).toContainText("Pending approval");
     const number = (await result.innerText()).match(/REQ-\d{8,}/)?.[0];
     expect(number).toBeDefined();
+
+    await page.goto("/dashboard");
+    await expect(page.getByRole("link", { name: title, exact: true })).toBeVisible();
+    await expectNoPageOverflow(page);
 
     await page.getByRole("link", { name: "My Requests" }).click();
     await page.getByLabel("Search", { exact: true }).fill(searchTerm);
