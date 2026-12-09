@@ -106,7 +106,9 @@ test("E2E-08 admin configures mappings, immutable policy versions and ceiling; r
     await expect(page.getByText(/No balance ledger\./)).toBeVisible();
     await page.getByRole("button", { name: "Save configuration", exact: true }).click();
     await expect(page.getByText("Configuration saved.", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Filters", exact: true }).click();
     await choose(page, "Request type filter", code, `${code} — Routing ${suffix}`);
+    await page.getByRole("dialog", { name: "Advanced filters", exact: true }).getByRole("button", { name: "Apply filters", exact: true }).click();
     await page.getByRole("button", { name: "New ceiling", exact: true }).click();
     await choose(page, "Request type", code, `${code} — Routing ${suffix}`);
     await page.getByLabel("Maximum amount", { exact: true }).fill("30.00");

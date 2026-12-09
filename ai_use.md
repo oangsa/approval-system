@@ -6952,3 +6952,15 @@ reflection/output: Reused the compact language switch on the public landing, sig
 @oangsa
 prompt: $caveman commit, push, and open pr to sprint-3-staging; request @kittipicha for review
 reflection/output: Prepared the Issue #15 notification migration and Issue #17 web changes as separate scoped commits for a pull request into sprint-3-staging. The workspace check passed all 975 Vitest tests and the disposable PostgreSQL suite passed all 323 integration tests. GitHub returned 404 for kittipicha and confirmed kittipichcha as the repository collaborator.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: resume
+reflection/output: Resumed verification for PR #109. The complete browser run passed 85 tests and identified one budget-policy test that still used the old inline filter. Updated the test to open Advanced filters, select the request type, and apply the filter.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: resume
+reflection/output: Confirmed the corrected budget-policy browser scenario passes against fresh disposable PostgreSQL. Prepared the follow-up commit for the existing pull request, where GitHub had already confirmed the review request for kittipichcha.
