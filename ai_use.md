@@ -7111,3 +7111,26 @@ reflection/output: The owner's read-only production check confirmed missing SELE
 @oangsa
 prompt: commit and push then open pr to sprint-3-staging then request @kittipicha to review
 reflection/output: Prepared separate database repair, collection UI, and assistance-record commits for publication to sprint-3-staging with a review request for kittipicha.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: <html>
+<body>
+<!--StartFragment--><div><div></div><div><div><h2><span><strong>PR #114 — Blocking Findings</strong></span></h2><div><div>
+ID | Blocking finding | Requirement / Constraint | What needs to change | How to fix
+-- | -- | -- | -- | --
+B01 | Incomplete runtime grant migration regression coverage. Tests can pass even if assignment, delegation or bulk-decision privileges are not restored. | Issue #13, #14; AC-044, AC-045, AC-049; OPS-08 | runtimePrivileges.test.ts | Revoke privileges on all seven affected tables before executing migration 0025. Verify restored permissions, prohibited operations, delegation creation/revocation, reassignment, bulk decisions and migration rerun safety.
+B02 | Delegations remains on an invalid page when revocation removes the last matching item. | BR-073; UI §11.1; Filter and Search Guideline §4.6 | DelegationsPage.tsx and related tests | Reuse the pagination recovery pattern from Reports. Automatically navigate to the last valid page, preserve filters/sorting/page size, and prevent refetch loops.
+B03 | Mandatory CI verification was incomplete when reviewed. | AGENTS.md — Testing and Git Rules | GitHub Actions verification | Complete all CI checks against the final corrected HEAD, including PostgreSQL and Chromium tests. No code change is required unless a test fails.
+
+</div></div><p><span><span><strong>Verdict:</strong></span></span><span> ⚠️ Changes Requested</span></p><p><span>B01 is a test coverage defect, B02 is an implementation gap, and B03 is a pending merge gate. Independent local execution and the additional mandatory review skills remain unverified.</span></p></div></div></div><div></div><!--EndFragment-->
+</body>
+</html>
+reflection/output: Expanded the restricted-role migration regression to remove and verify permissions on all seven tables, exercise delegation creation and revocation, reassignment and bulk approval, and verify ACLs and replay after a migration rerun. Reproduced and fixed Delegations page recovery after a revoke, preserving status, sort, and page size. An additional test verifies a second out-of-range response cannot loop.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: also fix CI failed
+reflection/output: Identified the failed Chromium assertion in run 48484512950. The report table rendered multiple loading rows on back navigation. Updated the assertions to wait for the expected accessible data cell while retaining the server pagination and browser history checks.
