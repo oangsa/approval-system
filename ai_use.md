@@ -7197,3 +7197,35 @@ reflection/output: Used green notices for confirmed draft, user, department, req
 @oangsa
 prompt: commit push and open pr to sprint-3-staging and request @kittipicha to review.
 reflection/output: Separated URL recovery and shared feedback into scoped commits for the staging pull request and verified the intended reviewer’s GitHub handle against PR #114.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: my previous changes is not aligned with the old specs? because
+
+Requirement: docs/specs/ui-specs.md requires restoring invalid parameters from previous valid values or defaults while preserving other valid settings.
+
+In apps/web/app/components/navigation/useRecoverableSearchParams.ts, recoverSearchParams validates each proposed value against the previous group. A valid new value may be discarded if it conflicts with a stale companion value. Example: previous range Dec 1–5, proposed start Dec 10 and malformed end. If the parser supports open-ended ranges, recovery should retain Dec 10 and clear/default the incompatible end rather than restore Dec 1–5.
+
+Required changes before merge:
+
+Reproduce against actual page parsers; distinguish individually invalid values from incompatible combinations.
+In the shared recovery function, preserve valid proposed values where the route contract permits; prefer compatible previous values for invalid companions, then compatible defaults, and restore the previous group only if no valid combination exists. For genuinely conflicting valid values, document a deterministic group policy.
+Clarify this precedence in docs/specs/ui-specs.md and add regression tests for compatible/incompatible previous values, direct entry, duplicate values, and dependent groups. Cover affected date-range consumers and verify history replacement, localized warning, and preservation of unrelated parameters.
+Run relevant component/browser tests and provide results.
+This is a provisional acceptance concern from static review, not a reproduced runtime defect. If the existing route contract requires atomic group restoration, demonstrate that contract and clarify the specification before changing behavior.
+
+Please verify me and suggest something
+reflection/output: Reproduced the loss of a valid new date bound with the shared hook and the actual My Requests, Reports, My Reviews, and Admin Escalations parsers. Compared behavior with compatible history, direct entry, duplicates, and reversed bounds, and reran the existing Chromium URL suite against disposable PostgreSQL. Recommended route-aware recovery precedence and deterministic handling of reversed bounds before merge.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: Fix
+reflection/output: Fixed dependent URL recovery to preserve compatible proposed values, use compatible history or defaults for invalid companions, and recover reversed date bounds together. Clarified the precedence in the UI specification and added React Router and Chromium coverage for four date-range consumers, submission filters, localization, and history replacement.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: commit and push
+reflection/output: Prepared scoped fix and assistance-record commits for the existing PR #115 branch, using the verified web and Chromium results.
