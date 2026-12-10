@@ -169,7 +169,7 @@ describe("ReportPdfRenderer", () =>
                     },
                     generatedAt: new Date("2026-11-30T00:00:00.000Z"),
                 }),
-            ).rejects.toThrow("Required Noto Sans Thai font files could not be resolved");
+            ).rejects.toThrow("Required Sarabun font files could not be resolved");
         }
         finally
         {
