@@ -7134,3 +7134,18 @@ reflection/output: Expanded the restricted-role migration regression to remove a
 @oangsa
 prompt: also fix CI failed
 reflection/output: Identified the failed Chromium assertion in run 48484512950. The report table rendered multiple loading rows on back navigation. Updated the assertions to wait for the expected accessible data cell while retaining the server pagination and browser history checks.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: <html>
+<body>
+<!--StartFragment--><div><div></div><div><div><h3><strong>PR #114 — Remaining Blocking Findings</strong></h3><div><div>
+ID | Blocking finding | Requirement / Constraint | What needs to change | How to fix
+-- | -- | -- | -- | --
+B04 | Delegations cannot recover from invalid URL parameters (e.g., pageSize=101 or sort=invalid). Retry repeatedly executes the same invalid query, while pagination and sorting controls are unavailable. | FR-040, AC-040, BR-073; Filter and Search Guideline §3(4), §3(6) | DelegationsPage.tsx, delegationCreation.test.tsx | Validate URL parameters using delegationSearchSchema.safeParse() before fetching. Display a localized validation error with a Reset Filters button, following the Reports and My Reviews patterns. Add regression tests for invalid page, page size, sort, status and successful reset.
+
+</div></div><p><span><strong>Previous blockers:</strong></span> B01, B02 and B03 are resolved.</p><p><span><strong>Verdict:</strong></span> Changes Requested — one confirmed implementation blocker remains. After fixing B04, rerun CI and complete the independent review. The supplementary review skills remain unverified.</p></div></div></div><div></div><!--EndFragment-->
+</body>
+</html> for invalid URL Parameter just have a toast or sonnet or something else to tell that the value is invalid and recover the previous value. For invalid URL Path, just redirect into Invalid URL page and have the button `Back` to return to the previous page. Pleae align the UI to be the same as the rest, if there's nothing document about this, you can add. Also please capture that page and invalid URL Params for push and I can review through github.
+reflection/output: Reproduced and fixed invalid Delegations page, page size, sort, and status URLs. The page restores the last valid setting for the active session or a default and displays localized feedback. Unmatched paths redirect to a localized HTTP 404 page with Back navigation and a landing-page fallback. Added browser coverage, documented the behavior, and captured both screens for PR #114.
