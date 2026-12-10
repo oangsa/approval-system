@@ -1,7 +1,7 @@
 import { formatInstantBangkok } from "~/lib/i18n/formatters";
 import { useI18n } from "~/lib/i18n";
 import { formatMessageFailure, type IMessageFailure } from "~/lib/i18n/errors";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import type { DelegationDTO } from "@workflow/contracts";
 import { ActionButton } from "~/components/actions/ActionButton";
@@ -37,7 +37,9 @@ export function DelegationsPage()
     const [revoke, setRevoke] = useState<DelegationDTO | null>(null);
     const [pending, setPending] = useState(false);
     const [mutationError, setMutationError] = useState<IMessageFailure | null>(null);
-    const key = `${generation}:${serialized}:${refresh}`;
+    const scope = `${generation}:${user?.id ?? ""}:${refresh}`;
+    const key = `${scope}:${serialized}`;
+    const recoveredKey = useRef("");
     useEffect(() =>
     {
         if (!eligible) return;
@@ -50,14 +52,25 @@ export function DelegationsPage()
             search: filterStatus ? [{ name: "status", condition: "EQUAL", value: filterStatus }] : [],
         };
         void Promise.resolve().then(() => searchDelegations(query, controller.signal, generation)).then((data) =>
-{
- if (!controller.signal.aborted) setState({ key, data, error: null });
-}).catch((failure: unknown) =>
-{
- if (!controller.signal.aborted) setState({ key, data: null, error: { key: "incoming.actionFailed", cause: failure } });
-});
+        {
+            if (controller.signal.aborted) return;
+            const lastPage = Math.max(1, data.pagination.totalPages);
+            if (!data.items.length && data.pagination.currentPage > lastPage && recoveredKey.current !== key)
+            {
+                const next = new URLSearchParams(serialized);
+                if (lastPage === 1) next.delete("page"); else next.set("page", String(lastPage));
+                recoveredKey.current = `${scope}:${next.toString()}`;
+                setParams(next, { replace: true });
+                return;
+            }
+            recoveredKey.current = "";
+            setState({ key, data, error: null });
+        }).catch((failure: unknown) =>
+        {
+            if (!controller.signal.aborted) setState({ key, data: null, error: { key: "incoming.actionFailed", cause: failure } });
+        });
         return () => controller.abort();
-    }, [eligible, generation, key, params, filterStatus, orderBy]);
+    }, [eligible, generation, key, params, filterStatus, orderBy, scope, serialized, setParams]);
     const current = state?.key === key ? state : null;
     function identity(item: DelegationDTO): string
     {
