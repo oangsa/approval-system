@@ -1,3 +1,4 @@
+import { FeedbackNotice } from "~/components/feedback/FeedbackNotice";
 import { UrlParameterNotice } from "~/components/navigation/UrlParameterNotice";
 import { useRecoverableSearchParams } from "~/components/navigation/useRecoverableSearchParams";
 import { formatInstantBangkok } from "~/lib/i18n/formatters";
@@ -51,6 +52,7 @@ export function DelegationsPage()
     const [create, setCreate] = useState(false);
     const [revoke, setRevoke] = useState<DelegationDTO | null>(null);
     const [pending, setPending] = useState(false);
+    const [confirmation, setConfirmation] = useState<{ scope: string; key: "incoming.delegationCreated" | "incoming.delegationRevoked" } | null>(null);
     const [mutationError, setMutationError] = useState<IMessageFailure | null>(null);
     const scope = `${identityScope}:${refresh}`;
     const key = `${scope}:${serialized}`;
@@ -99,6 +101,7 @@ export function DelegationsPage()
         {
             await revokeDelegation(revoke.id, revoke.version, generation);
             setRevoke(null);
+            setConfirmation({ scope: identityScope, key: "incoming.delegationRevoked" });
             setRefresh((value) => value + 1);
         }
         catch (failure)
@@ -128,6 +131,9 @@ export function DelegationsPage()
         </>} />
         {!eligible ? <p role="alert">{t("incoming.delegationsAreAvailableToEligibleReviewers")}</p> : <>
             <UrlParameterNotice visible={recovered} dismiss={dismiss} />
+            {confirmation?.scope === identityScope && <FeedbackNotice tone="success" onDismiss={() => setConfirmation(null)}>
+                {t(confirmation.key)}
+            </FeedbackNotice>}
             <section aria-label={t("requests.searchFilters")} className="space-y-4 rounded-lg border bg-card p-4">
                 <CollectionFilterButton count={filterStatus ? 1 : 0} open={filtersOpen} onOpen={() => setFiltersOpen(true)} />
                 <CollectionFilterChips onClear={() => update("status", "")} chips={filterStatus ? [{
@@ -159,6 +165,7 @@ export function DelegationsPage()
         {eligible && create && <DelegationForm key={JSON.stringify([generation, user?.id])} onClose={() => setCreate(false)} onCreated={() =>
         {
             setCreate(false);
+            setConfirmation({ scope: identityScope, key: "incoming.delegationCreated" });
             setRefresh((value) => value + 1);
         }} />}
         {eligible && revoke && <CollectionDialog closeLabel={t("incoming.closeDialog")} title={t("incoming.revokeDelegation")} description={t("incoming.theDelegateWillImmediatelyLoseAuthority")} onClose={() =>

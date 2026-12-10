@@ -1,3 +1,4 @@
+import { FeedbackNotice } from "~/components/feedback/FeedbackNotice";
 import { UrlParameterNotice } from "~/components/navigation/UrlParameterNotice";
 import { useRecoverableSearchParams } from "~/components/navigation/useRecoverableSearchParams";
 import { useI18n } from "~/lib/i18n";
@@ -196,7 +197,7 @@ export function ReportsPage()
             setOpen(false);
         }} />}
         {isDownloadingPdf && <p role="status" aria-live="polite" className="text-sm text-muted-foreground">{t("reports.GeneratingPdf")}</p>}
-        {presentedPdfError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/50 bg-destructive/5 p-4 text-sm"><div className="min-w-0 space-y-1"><p>{presentedPdfError.message}</p>{pdfSupportId && <p className="text-muted-foreground">{t("reviews.SupportId")}: {pdfSupportId}</p>}</div>{!presentedPdfError.terminal && <ActionButton type="button" size="small" disabled={!reportReady || isDownloadingPdf} onClick={() => void handleDownloadPdf()}>{t("reports.RetryPdfDownload")}</ActionButton>}</div>}
+        {presentedPdfError && <FeedbackNotice tone="error"><div className="min-w-0 space-y-1"><p>{presentedPdfError.message}</p>{pdfSupportId && <p className="text-muted-foreground">{t("reviews.SupportId")}: {pdfSupportId}</p>}</div>{!presentedPdfError.terminal && <ActionButton type="button" size="small" disabled={!reportReady || isDownloadingPdf} onClick={() => void handleDownloadPdf()}>{t("reports.RetryPdfDownload")}</ActionButton>}</FeedbackNotice>}
         {query && <RequestCollection
             items={result?.items.map((row) => ({ id: row.key, ...row })) ?? []}
             pagination={result?.pagination ?? null}

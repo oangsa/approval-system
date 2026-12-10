@@ -1,3 +1,4 @@
+import { FeedbackNotice } from "~/components/feedback/FeedbackNotice";
 import { UrlParameterNotice } from "~/components/navigation/UrlParameterNotice";
 import { useRecoverableSearchParams } from "~/components/navigation/useRecoverableSearchParams";
 import { useEffect } from "react";
@@ -57,7 +58,7 @@ export default function LoginRoute()
                         <p className="text-sm text-muted-foreground">{t("auth.login.subtitle")}</p>
                     </div>
                     <UrlParameterNotice visible={recovered} dismiss={dismiss} />
-                    {logoutWarning && <div role="alert">{t("auth.login.logoutWarning")} <button type="button" disabled={retryPending} onClick={() => void retrySignOut()}>{t("auth.login.retrySignOut")}</button></div>}
+                    {logoutWarning && <FeedbackNotice tone="warning" role="alert">{t("auth.login.logoutWarning")} <button type="button" disabled={retryPending} onClick={() => void retrySignOut()}>{t("auth.login.retrySignOut")}</button></FeedbackNotice>}
                     <LoginForm
                         onSubmit={async (credentials) =>
                         {
