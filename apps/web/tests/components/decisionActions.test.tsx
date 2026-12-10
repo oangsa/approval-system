@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
-import type { ApprovalTask, DecisionRequest, DecisionResult } from "@workflow/contracts";
+import type { ApprovalTask, DecisionResult } from "@workflow/contracts";
 import { LanguageControl } from "../../app/components/preferences/LanguageControl";
 import { PreferencesProvider } from "../../app/modules/preferences/preferencesContext";
-import { DecisionActions } from "../../app/modules/reviews/DecisionActions";
+import { DecisionActions, type DecisionReasons } from "../../app/modules/reviews/DecisionActions";
 import { DecisionAttempt } from "../../app/services/decisionService";
 import { refreshAfterDecision } from "../../app/services/approvalTaskService";
 vi.mock("../../app/modules/auth/sessionContext", () => ({ useSession: () => ({ generation: 0 }) }));
@@ -17,7 +17,7 @@ test("success shows authoritative current stage even when current request read i
 {
     vi.spyOn(DecisionAttempt.prototype, "Submit").mockResolvedValue(accepted);
     vi.mocked(refreshAfterDecision).mockResolvedValue({ decision: accepted, detail: null, refreshFailed: false });
-    render(<DecisionActions task={task} requestLabel="REQ-1" reason="" reasonDecision={null} onReason={vi.fn()} onReload={vi.fn()} onAccepted={vi.fn()} onUnavailable={vi.fn()} />);
+    render(<DecisionActions task={task} requestLabel="REQ-1" reasons={{}} onReason={vi.fn()} onReload={vi.fn()} onAccepted={vi.fn()} onUnavailable={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirm approval" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Current stage: Stage 1");
@@ -27,7 +27,7 @@ test.each([403, 404])("permission denial %i closes the action and clears parent 
     const { ApiFailure } = await import("../../app/api/errors");
     vi.spyOn(DecisionAttempt.prototype, "Submit").mockRejectedValue(new ApiFailure({ kind: "http", status, message: "denied" }));
     const onUnavailable = vi.fn();
-    render(<DecisionActions {...{ task, requestLabel: "REQ-1", reason: "", reasonDecision: null, onReason: vi.fn(), onReload: vi.fn(), onAccepted: vi.fn(), onUnavailable }} />);
+    render(<DecisionActions {...{ task, requestLabel: "REQ-1", reasons: {}, onReason: vi.fn(), onReload: vi.fn(), onAccepted: vi.fn(), onUnavailable }} />);
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirm approval" }));
     await waitFor(() => expect(onUnavailable).toHaveBeenCalledOnce());
@@ -38,7 +38,7 @@ test.each([500, 503])("server decision error %i shows a safe copyable support ID
 {
     const { ApiFailure } = await import("../../app/api/errors");
     vi.spyOn(DecisionAttempt.prototype, "Submit").mockRejectedValue(new ApiFailure({ kind: "http", status, message: "private database failure", requestId: "support-id" }));
-    render(<DecisionActions task={task} requestLabel="REQ-1" reason="" reasonDecision={null} onReason={vi.fn()} onReload={vi.fn()} onAccepted={vi.fn()} onUnavailable={vi.fn()} />);
+    render(<DecisionActions task={task} requestLabel="REQ-1" reasons={{}} onReason={vi.fn()} onReload={vi.fn()} onAccepted={vi.fn()} onUnavailable={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirm approval" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Support ID: support-id");
@@ -50,7 +50,7 @@ test("decision failure follows language changes without repeating the action", a
 {
     const { ApiFailure } = await import("../../app/api/errors");
     const submit = vi.spyOn(DecisionAttempt.prototype, "Submit").mockRejectedValue(new ApiFailure({ kind: "http", status: 503, message: "SELECT private", requestId: "decision-123" }));
-    render(<PreferencesProvider initialLanguage="en" detectClientLanguage={false}><LanguageControl /><DecisionActions task={task} requestLabel="REQ-1" reason="" reasonDecision={null} onReason={vi.fn()} onReload={vi.fn()} onAccepted={vi.fn()} onUnavailable={vi.fn()} /></PreferencesProvider>);
+    render(<PreferencesProvider initialLanguage="en" detectClientLanguage={false}><LanguageControl /><DecisionActions task={task} requestLabel="REQ-1" reasons={{}} onReason={vi.fn()} onReload={vi.fn()} onAccepted={vi.fn()} onUnavailable={vi.fn()} /></PreferencesProvider>);
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirm approval" }));
     const alert = await screen.findByRole("alert");
@@ -76,7 +76,7 @@ test("pending decision failure uses current language and retries the unchanged a
  reject = fail;
 }))
         .mockRejectedValueOnce(new ApiFailure({ kind: "http", status: 503, message: "unavailable", requestId: "retry-id" }));
-    render(<PreferencesProvider initialLanguage="en" detectClientLanguage={false}><LanguageControl /><DecisionActions task={task} requestLabel="REQ-1" reason="retained reason" reasonDecision="APPROVE" onReason={vi.fn()} onReload={vi.fn()} onAccepted={vi.fn()} onUnavailable={vi.fn()} /></PreferencesProvider>);
+    render(<PreferencesProvider initialLanguage="en" detectClientLanguage={false}><LanguageControl /><DecisionActions task={task} requestLabel="REQ-1" reasons={{ APPROVE: "retained reason" }} onReason={vi.fn()} onReload={vi.fn()} onAccepted={vi.fn()} onUnavailable={vi.fn()} /></PreferencesProvider>);
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirm approval" }));
     fireEvent.click(screen.getByRole("button", { name: "ไทย" }));
@@ -90,12 +90,12 @@ test("pending decision failure uses current language and retries the unchanged a
 });
 
 
-test("a cancelled rejection reason stays with rejection and is cleared when switching to approval", () =>
+test("a cancelled rejection reason stays separate from the approval note", () =>
 {
     function Review()
     {
-        const [draft, setDraft] = useState<{ reason: string; decision: DecisionRequest["decision"] | null }>({ reason: "", decision: null });
-        return <DecisionActions task={task} requestLabel="REQ-1" reason={draft.reason} reasonDecision={draft.decision} onReason={(reason, decision) => setDraft({ reason, decision })} onReload={vi.fn()} onAccepted={vi.fn()} onUnavailable={vi.fn()} />;
+        const [reasons, setReasons] = useState<DecisionReasons>({});
+        return <DecisionActions task={task} requestLabel="REQ-1" reasons={reasons} onReason={(reason, decision) => setReasons((current) => ({ ...current, [decision]: reason }))} onReload={vi.fn()} onAccepted={vi.fn()} onUnavailable={vi.fn()} />;
     }
     render(<Review />);
     fireEvent.click(screen.getByRole("button", { name: "Reject" }));
@@ -106,4 +106,11 @@ test("a cancelled rejection reason stays with rejection and is cleared when swit
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     expect(screen.getByRole("textbox", { name: "Reason" })).toHaveValue("");
+    fireEvent.change(screen.getByRole("textbox", { name: "Reason" }), { target: { value: "Approval note" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    expect(screen.getByRole("textbox", { name: "Reason" })).toHaveValue("Cancelled rejection reason");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(screen.getByRole("textbox", { name: "Reason" })).toHaveValue("Approval note");
 });

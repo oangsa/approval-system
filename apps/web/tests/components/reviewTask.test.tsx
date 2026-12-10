@@ -7,7 +7,7 @@ import { LanguageControl } from "../../app/components/preferences/LanguageContro
 import { PreferencesProvider } from "../../app/modules/preferences/preferencesContext";
 import { ReviewTaskPage } from "../../app/modules/reviews/ReviewTaskPage";
 import { readApprovalTaskResult, refreshAfterDecision } from "../../app/services/approvalTaskService";
-import type { ApprovalTask, DecisionResult, PublishedRequestType, RequestDetail } from "@workflow/contracts";
+import type { ApprovalTask, DecisionRequest, DecisionResult, PublishedRequestType, RequestDetail } from "@workflow/contracts";
 
 const sessionState = vi.hoisted(() => ({
     value: { status: "authenticated", user: { id: "reviewer", roles: ["REVIEWER"] }, generation: 0 } as {
@@ -19,10 +19,11 @@ const sessionState = vi.hoisted(() => ({
 
 vi.mock("../../app/modules/requests/AuditTimeline", () => ({ AuditTimeline: () => <section>Persisted history</section> }));
 vi.mock("../../app/modules/reviews/DecisionDialog", () => ({
-    DecisionDialog: ({ reason, onReason, onConfirm }: { reason: string; onReason: (value: string) => void; onConfirm: () => void }) => (
+    DecisionDialog: ({ decision, reason, onReason, onConfirm, onCancel }: { decision: DecisionRequest["decision"]; reason: string; onReason: (value: string) => void; onConfirm: () => void; onCancel: () => void }) => (
         <div>
             <input aria-label="Decision reason" value={reason} onChange={(event) => onReason(event.target.value)} />
-            <button onClick={onConfirm}>Confirm approval</button>
+            <button onClick={onConfirm}>{decision === "REJECT" ? "Confirm rejection" : "Confirm approval"}</button>
+            <button onClick={onCancel}>Cancel decision</button>
         </div>
     ),
 }));
@@ -155,7 +156,7 @@ test("blocked stage completion reloads the unchanged actionable task and permits
     expect(await screen.findByRole("button", { name: "Reject" })).toBeEnabled();
     expect(readApprovalTaskResult).toHaveBeenCalledTimes(2);
     fireEvent.click(screen.getByRole("button", { name: "Reject" }));
-    expect(screen.getByRole("button", { name: "Confirm approval" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Confirm rejection" })).toBeVisible();
 });
 
 
@@ -369,4 +370,30 @@ test("IR-08F: locale change while decision submission is pending avoids duplicat
     expect(await screen.findByRole("status")).toHaveTextContent("บันทึกผลการพิจารณาแล้ว");
     expect(submitSpy).toHaveBeenCalledTimes(1);
     expect(readApprovalTaskResult).toHaveBeenCalledTimes(1);
+});
+
+test("a stale rejection reason survives reload and opening another decision", async () =>
+{
+    const fixture = taskFixture();
+    vi.mocked(readApprovalTaskResult)
+        .mockResolvedValueOnce(fixture)
+        .mockResolvedValueOnce({ ...fixture, task: { ...fixture.task, version: 2 } });
+    const submit = vi.spyOn(DecisionAttempt.prototype, "Submit").mockRejectedValueOnce(new ApiFailure({
+        kind: "http", status: 409, code: "APPROVAL_TASK_STALE", message: "Task changed",
+    }));
+    render(<MemoryRouter initialEntries={["/reviews/task"]}><Routes><Route path="/reviews/:taskId" element={<ReviewTaskPage />} /></Routes></MemoryRouter>);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Reject" }));
+    fireEvent.change(screen.getByLabelText("Decision reason"), { target: { value: "Please retain this rejection rationale." } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm rejection" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Please retain this rejection rationale.");
+    fireEvent.click(screen.getByRole("button", { name: "Reload task" }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
+    expect(screen.getByLabelText("Decision reason")).toHaveValue("");
+    fireEvent.change(screen.getByLabelText("Decision reason"), { target: { value: "A separate approval note." } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel decision" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    expect(screen.getByLabelText("Decision reason")).toHaveValue("Please retain this rejection rationale.");
+    expect(submit).toHaveBeenCalledTimes(1);
 });

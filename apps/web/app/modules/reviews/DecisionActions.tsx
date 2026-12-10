@@ -11,15 +11,27 @@ import { isApiFailure } from "~/api/errors";
 import { Button } from "~/components/ui/button";
 import { AuditTimeline } from "~/modules/requests/AuditTimeline";
 import { DecisionDialog } from "./DecisionDialog";
-interface IDecisionActionsProps { task: ApprovalTask; requestLabel: string; onReload: () => void; reason: string; reasonDecision: DecisionRequest["decision"] | null; onReason: (value: string, decision: DecisionRequest["decision"]) => void; onAccepted: () => void; onUnavailable: () => void; }
-export function DecisionActions({ task, requestLabel, onReload, reason, reasonDecision, onReason, onAccepted, onUnavailable }: IDecisionActionsProps)
+export type DecisionReasons = Partial<Record<DecisionRequest["decision"], string>>;
+
+interface IDecisionActionsProps
+{
+    task: ApprovalTask;
+    requestLabel: string;
+    onReload: () => void;
+    reasons: DecisionReasons;
+    onReason: (value: string, decision: DecisionRequest["decision"]) => void;
+    onAccepted: () => void;
+    onUnavailable: () => void;
+}
+export function DecisionActions({ task, requestLabel, onReload, reasons, onReason, onAccepted, onUnavailable }: IDecisionActionsProps)
 {
     const { t, locale } = useI18n();
     const { generation } = useSession();
     const [decision, setDecision] = useState<DecisionRequest["decision"] | null>(null);
     const [pending, setPending] = useState(false);
     const [stale, setStale] = useState(false);
-    const [error, setError] = useState<IMessageFailure | null>(null);
+    const [error, setError] = useState<(IMessageFailure & { decision: DecisionRequest["decision"] }) | null>(null);
+    const reason = decision ? reasons[decision] ?? "" : "";
     const [success, setSuccess] = useState<Awaited<ReturnType<typeof refreshAfterDecision>> | null>(null);
     const attempt = useRef(new DecisionAttempt());
     const busy = useRef(false);
@@ -34,11 +46,7 @@ export function DecisionActions({ task, requestLabel, onReload, reason, reasonDe
     }, []);
     function openDecision(next: DecisionRequest["decision"])
     {
-        if (reasonDecision !== next)
-        {
-            onReason("", next);
-            setError(null);
-        }
+        if (error?.decision !== next) setError(null);
         setDecision(next);
     }
 
@@ -70,11 +78,10 @@ export function DecisionActions({ task, requestLabel, onReload, reason, reasonDe
             else if (isApiFailure(failure) && failure.status === 409)
             {
                 setStale(true);
-                setDecision(null);
             }
             else
             {
-                setError({ key: "reviews.CouldNotConfirmTheDecisionRetryTheUnchangedActionSafely", cause: failure });
+                setError({ decision, key: "reviews.CouldNotConfirmTheDecisionRetryTheUnchangedActionSafely", cause: failure });
             }
         }
         finally
@@ -89,6 +96,6 @@ export function DecisionActions({ task, requestLabel, onReload, reason, reasonDe
     if (success) return <section className="space-y-4"><FeedbackNotice tone="success">{t("reviews.DecisionRecorded")} {requestStatusLabel(success.detail?.status ?? success.decision.requestStatus, locale)}. {t("reviews.CurrentStage")} {currentStage === null ? t("reviews.NoActiveStage") : `${t("reviews.Stage")} ${currentStage}`}. {success.refreshFailed && t("reviews.RefreshFailed")}</FeedbackNotice><AuditTimeline requestId={task.requestId} /></section>;
     return <section aria-label={t("reviews.DecisionActions")} className="space-y-3">
         {stale ? <div role="alert"><p>{t("reviews.ThisTaskChangedYourReasonHasBeenRetainedReloadBeforeDecidingAgain")}</p>{reason && <p>{t("reviews.SavedReason")}: {reason}</p>}<Button onClick={onReload}>{t("reviews.ReloadTask")}</Button></div> : <div className="flex flex-wrap gap-3"><Button disabled={pending} onClick={() => openDecision("APPROVE")}>{t("reviews.Approve")}</Button><Button disabled={pending} onClick={() => openDecision("RETURN")}>{t("reviews.Return")}</Button><Button className="bg-destructive px-4 py-2 text-destructive-foreground" disabled={pending} onClick={() => openDecision("REJECT")}>{t("reviews.Reject")}</Button></div>}
-        {decision && <DecisionDialog decision={decision} requestLabel={requestLabel} stageNumber={task.stageNumber} reason={reason} pending={pending} error={errorMessage} onReason={(value) => onReason(value, decision)} onCancel={() => setDecision(null)} onConfirm={() => void confirm()} />}
+        {decision && !stale && <DecisionDialog decision={decision} requestLabel={requestLabel} stageNumber={task.stageNumber} reason={reason} pending={pending} error={errorMessage} onReason={(value) => onReason(value, decision)} onCancel={() => setDecision(null)} onConfirm={() => void confirm()} />}
     </section>;
 }
