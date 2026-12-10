@@ -14,11 +14,16 @@ import { RequestService } from "../../src/Applications/Requests/RequestService";
 import { RequestTypeService } from "../../src/Applications/RequestTypes/RequestTypeService";
 import { DecisionService } from "../../src/Applications/Approvals/DecisionService";
 import { RequestTypeRepository } from "../../src/Infrastructures/Database/Repositories/RequestTypeRepository";
-import { notificationSearchSchema } from "@workflow/contracts";
+import { approvalTaskSearchSchema, attachmentQuerySchema, delegationSearchSchema, notificationSearchSchema } from "@workflow/contracts";
+import { AttachmentService } from "../../src/Applications/Requests/AttachmentService";
 import { NotificationService } from "../../src/Applications/Notifications/NotificationService";
 import { ReportingService } from "../../src/Applications/Reporting/ReportingService";
+import { ApprovalTaskRepository } from "../../src/Infrastructures/Database/Repositories/ApprovalTaskRepository";
+import { AssignmentRepository } from "../../src/Infrastructures/Database/Repositories/AssignmentRepository";
+import { AttachmentRepository } from "../../src/Infrastructures/Database/Repositories/AttachmentRepository";
 import { NotificationRepository } from "../../src/Infrastructures/Database/Repositories/NotificationRepository";
 import { ReportingRepository } from "../../src/Infrastructures/Database/Repositories/ReportingRepository";
+import { InMemoryPrivateObjectStorage } from "../../src/Infrastructures/Storage/InMemoryPrivateObjectStorage";
 
 const database = createTestDatabase();
 afterAll(() => database.Close());
@@ -135,6 +140,66 @@ test("scoped runtime grants support workflow and identity operations without sch
         const reviewer = actors[1]!;
         const requests = new RequestService({ Run: async (operation) => operation(new RequestRepository(tx)) });
         const draft = await requests.Mutate(requester, "create", null, { typeId: seededTypeId, formDefinitionVersionId: seededVersionId, title: "Runtime privilege fixture", justification: "Verify restricted database access", priority: "MEDIUM", fields: { category: "OPERATIONS" } }, randomUUID());
+        const reporting = new ReportingService({ Run: (operation) => tx.transaction((nested) => operation(new ReportingRepository(nested))) });
+        const searchTasks = (actorId: string) => tx.transaction((nested) =>
+            new ApprovalTaskRepository(nested).Search(actorId, approvalTaskSearchSchema.parse({})));
+        const searchDelegations = (actorId: string) => tx.transaction((nested) =>
+            new AssignmentRepository(nested).Search(actorId, delegationSearchSchema.parse({})));
+        const storage = new InMemoryPrivateObjectStorage();
+        const files = new AttachmentService({ Run: (operation) => tx.transaction((nested) => operation(new AttachmentRepository(nested))) }, storage);
+        const attachmentQuery = attachmentQuerySchema.parse({});
+        const upload = {
+            actor: requester, requestId: draft.id, fileName: "runtime.pdf", declaredMediaType: "application/pdf",
+            bytes: new TextEncoder().encode("%PDF-1.7\n%runtime role test\n"),
+        };
+        const reviewerId = reviewer.account.id;
+        expect(await reporting.Dashboard(reviewer)).toMatchObject({ roleContext: ["REVIEWER"] });
+        expect(await files.ListAttachments(requester, draft.id, attachmentQuery)).toMatchObject({ items: [] });
+
+        await tx.execute(sql`RESET ROLE`);
+        await tx.execute(sql`REVOKE SELECT, INSERT, UPDATE (revoked_at, version) ON public.reviewer_delegations FROM approval_runtime`);
+        await tx.execute(sql`REVOKE SELECT, INSERT, DELETE ON public.attachments FROM approval_runtime`);
+        await tx.execute(sql`REVOKE SELECT, INSERT, UPDATE (status, updated_at, finalized_at, abandoned_at)
+            ON public.attachment_upload_reservations FROM approval_runtime`);
+        await tx.execute(sql`REVOKE SELECT, INSERT, UPDATE (status, attempt_count, next_attempt_at, lease_expires_at,
+            claim_token, last_error, updated_at, completed_at) ON public.attachment_cleanup_jobs FROM approval_runtime`);
+        await tx.execute(sql`SET LOCAL ROLE approval_runtime`);
+        const delegationDenied = { cause: { code: "42501", message: "permission denied for table reviewer_delegations" } };
+        const attachmentDenied = { cause: { code: "42501", message: "permission denied for table attachments" } };
+        await expect(reporting.Dashboard(reviewer)).rejects.toMatchObject(delegationDenied);
+        await expect(searchTasks(reviewerId)).rejects.toMatchObject(delegationDenied);
+        await expect(searchDelegations(reviewerId)).rejects.toMatchObject(delegationDenied);
+        await expect(files.ListAttachments(requester, draft.id, attachmentQuery)).rejects.toMatchObject(attachmentDenied);
+        await expect(files.UploadAttachment(upload)).rejects.toMatchObject(attachmentDenied);
+        expect(storage.Size()).toBe(0);
+
+        await tx.execute(sql`RESET ROLE`);
+        await tx.execute(sql`GRANT SELECT ON public.attachments TO approval_runtime`);
+        await tx.execute(sql`SET LOCAL ROLE approval_runtime`);
+        expect(await files.ListAttachments(requester, draft.id, attachmentQuery)).toMatchObject({ items: [] });
+        await expect(files.UploadAttachment(upload)).rejects.toMatchObject({
+            cause: { code: "42501", message: "permission denied for table attachment_upload_reservations" },
+        });
+        expect(storage.Size()).toBe(0);
+
+        await tx.execute(sql`RESET ROLE`);
+        const featureGrants = readFileSync(new URL("../../src/Infrastructures/Database/migrations/0025_reviewer-attachment-runtime-grants.sql", import.meta.url), "utf8");
+        await tx.execute(sql.raw(featureGrants));
+        await tx.execute(sql`SET LOCAL ROLE approval_runtime`);
+        expect(await tx.execute(sql`
+            SELECT has_any_column_privilege(current_user, 'public.attachments', 'UPDATE') AS "canUpdateAttachment",
+                   has_column_privilege(current_user, 'public.reviewer_delegations', 'delegate_user_id', 'UPDATE') AS "canChangeDelegate"
+        `)).toEqual([{ canUpdateAttachment: false, canChangeDelegate: false }]);
+        expect(await reporting.Dashboard(reviewer)).toMatchObject({ roleContext: ["REVIEWER"] });
+        expect(await searchTasks(reviewerId)).toHaveProperty("items");
+        expect(await searchDelegations(reviewerId)).toMatchObject({ items: [] });
+        expect(await files.ListAttachments(requester, draft.id, attachmentQuery)).toMatchObject({ items: [] });
+        const uploaded = await files.UploadAttachment(upload);
+        expect(storage.Size()).toBe(1);
+        expect((await files.ListAttachments(requester, draft.id, attachmentQuery)).items).toEqual([uploaded]);
+        await files.DeleteWorkingAttachment({ actor: requester, requestId: draft.id, attachmentId: uploaded.id });
+        expect(await files.ListAttachments(requester, draft.id, attachmentQuery)).toMatchObject({ items: [] });
+
         const commentId = randomUUID();
         await tx.execute(sql`INSERT INTO public.request_comments (id, request_id, author_id, body) VALUES (${commentId}, ${draft.id}, ${requester.account.id}, 'Runtime comment')`);
         const commentRows = await tx.execute<{ id: string }>(sql`SELECT id FROM public.request_comments WHERE id = ${commentId}`);
@@ -204,7 +269,6 @@ test("scoped runtime grants support workflow and identity operations without sch
             )
         `);
         const inbox = new NotificationService({ Run: (operation) => tx.transaction((nested) => operation(new NotificationRepository(nested))) });
-        const reporting = new ReportingService({ Run: (operation) => tx.transaction((nested) => operation(new ReportingRepository(nested))) });
         const unread = notificationSearchSchema.parse({ search: [{ name: "readAt", condition: "ISNULL" }] });
         const dashboardBefore = await reporting.Dashboard(requester);
         expect((await inbox.Search(requester, unread)).items.map(({ id }) => id)).toContain(notificationId);
