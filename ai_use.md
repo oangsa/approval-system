@@ -7021,3 +7021,93 @@ reflection/output: Traced PR #112's failing browser test to an unbroken request 
 @oangsa
 prompt: Commit and push the fix
 reflection/output: Authorized committing the dashboard overflow fix and its regression and pushing them to the branch behind PR #112.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: These are the issues we found
+
+# Approval System: Production Issues
+
+**Test date:** December 10, 2026 (Asia/Bangkok)  
+**Environment:** [Production](https://approval-system.oangsa.com)  
+**Release observed during testing:** `6fcac96161a9f18a787de47609cd1e42c55c55cf` ([deployment job](https://github.com/oangsa/approval-system/actions/runs/48375744805/job/148566073852))  
+**Scope:** Signed-in checks with Admin, Reviewer, and Requester test accounts. No approval, rejection, delegation, or submission was performed.
+
+## Summary
+
+- **Reviewer:** Dashboard, My Reviews, and Delegations returned HTTP 500. Notifications, Reports, and Settings opened successfully.
+- **Requester:** Saving a draft worked, but listing attachments and attempting to upload a valid test PDF returned HTTP 500. The upload stayed `UNKNOWN` after a status check.
+- **Admin:** Dashboard loaded data. Notifications and the notification bell opened without errors for an account with no notifications.
+- **Root cause:** Unconfirmed. The failures were reproduced on production, but the corresponding Cloud Logging entries were not inspected.
+
+## 1. Reviewer pages return HTTP 500
+
+**Impact:** A Reviewer cannot see their dashboard summary, load their review queue, or view existing delegations through these pages.
+
+**Steps to reproduce:** Sign in as a Reviewer, then open each page from the sidebar and wait for its data to load.
+
+| Page | Failing API path | Observed result | Request / Support ID |
+| --- | --- | --- | --- |
+| Dashboard (`/dashboard`) | `/api/v1/dashboard` | HTTP 500 | `aea104f8-fb2c-46f3-9528-ad6dff1b6c5a` |
+| My Reviews (`/reviews`) | `/api/v1/approval-tasks/search` | HTTP 500 | `c550b3f3-443c-4ccf-b1b2-81df20fb42da` |
+| Delegations (`/delegations`) | `/api/v1/delegations/search` | HTTP 500 | `a9f0b37e-25ad-452c-b233-580a5c2c3d81` |
+
+**Expected:** Each page loads its data or shows a normal empty state.  
+**Actual:** Each page displayed “The service encountered an unexpected error. Try again.”
+
+**Where to start:** The [Reviewer Dashboard](https://github.com/oangsa/approval-system/blob/6fcac96/apps/api/src/Infrastructures/Database/Repositories/ReportingRepository.ts#L38) calls the approval task search, which uses [delegation authority](https://github.com/oangsa/approval-system/blob/6fcac96/apps/api/src/Infrastructures/Database/Repositories/ReviewerAuthority.ts#L7); the [Delegations search](https://github.com/oangsa/approval-system/blob/6fcac96/apps/api/src/Infrastructures/Database/Repositories/AssignmentRepository.ts#L129) also reads `public.reviewer_delegations`. Correlate the IDs in Cloud Logging and check whether the active runtime DB role has effective `SELECT` on that table. Migration `0024` grants notification permissions only; the shared table is a lead, not proof of the cause.
+
+## 2. Requester attachment list and PDF upload return HTTP 500
+
+**Impact:** A Requester can save a draft, but cannot reliably list or attach supporting files.
+
+**Steps to reproduce:**
+
+1. Sign in as a Requester. Open **My Requests → New request → General request**.
+2. Enter a clearly marked synthetic title and justification, then **Save Draft**. Complete the required request details and advance to **Items & Attachments**.
+3. Wait for the attachment list to load. Choose **Attach supporting file** and select a small, valid PDF. If the upload becomes `UNKNOWN`, choose **Verify status** rather than uploading it again.
+
+| Step | Observed result | Request ID |
+| --- | --- | --- |
+| Save draft | Successful. No request number or approval task was created. | Not applicable |
+| Load attachment list | HTTP 500 before a file was selected. | `ea7973b7-5b97-4e10-a485-74c83b308ae0` |
+| Upload `synthetic-upload-test.pdf` | HTTP 500; UI showed `UNKNOWN`. | `250e92a7-34ab-40b9-a1a7-4cd142c074f3` |
+| Verify status | Another error; file still `UNKNOWN`, with `0 / 10 files` displayed. | `d17c1008-1034-4e5e-b171-8c1e5bfcdcde` |
+
+**Expected:** The list loads, the PDF shows as uploaded, and the file remains listed after reopening the draft.  
+**Actual:** Listing and upload failed at the draft's `/api/v1/requests/{id}/attachments` endpoint. Neither the UI nor the status check established whether the file was persisted. No second upload was attempted and the draft was not submitted.
+
+**Synthetic test record:** `[TEST] Attachment upload smoke`, draft ID `8b19135e-4ce0-4963-92c5-9b88e5289e61`.
+
+**Where to start:** Trace the list error first. It happens before file selection, so check the runtime role's effective access to `public.attachments`. Then trace the upload separately, including reservation permissions and GCS access if the logs point there. Compare effective grants with the [reviewed runtime grants manifest](https://github.com/oangsa/approval-system/blob/6fcac96/deploy/runtime-grants.sql). Do not infer that GCS failed or that no object was written from the failed status check alone.
+
+- For the dashboard and notification, I used to fix this for an admin pages, you may have to find that commit fix and try to fix them.
+- You may have to trace the file upload too.
+- Please align the same UI principle in every roles, right now for datatable the updated/latest version of admin datatables are fixed but for the reviewer and requester still using the same old version, please fix.
+- Confirm and change UI to be the same accross the app, uses Admin as an example.
+reflection/output: Traced Issue #13 attachment and Issue #14 Reviewer failures using the restricted PostgreSQL runtime role. Reproduced missing delegation and attachment privileges before object storage. Added a migration using the existing notification grant repair as a pattern and verified listing, upload, and delete with a private in-memory storage adapter. Removed the redundant attachment row lock while retaining the request lock. Reused Admin collection controls on My Reviews, Delegations, Reports, and Notifications, and confirmed My Requests already uses the Admin table and filter components. Production log access and the reported PDF's persistence were unavailable.
+
+## Issue #13 assistance
+
+@oangsa
+prompt: Where else I can get more detail, this is prod and this changes never effect.
+reflection/output: Verified production still serves release 6fcac96 from its public release header. The December 10 service request log confirms HTTP 500 and identifies the serving revision. For the database cause, use Supabase Postgres logs near that timestamp or query the effective runtime role privileges. The November 28 cleanup job error predates the pipeline commit that synchronizes the job image. The reported release includes the cleanup command and synchronizes the job when CLEANUP_JOB_NAME is configured. The cleanup job's current configuration and recent execution results require production read access.
+
+## Issue #13 assistance
+
+@oangsa
+prompt: after I run in prod, but changes still not effect because it only in local now
+
+| relation                              | can_select | can_insert |
+| ------------------------------------- | ---------- | ---------- |
+| public.reviewer_delegations           | false      | false      |
+| public.attachments                    | false      | false      |
+| public.attachment_upload_reservations | false      | false      |
+reflection/output: The owner's read-only production check confirmed missing SELECT and INSERT grants on the three relations for approval_runtime. This matches the locally reproduced permission failures. Migration 0025 remains in the working tree and will repair the grants when the reviewed main release runs it.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: commit and push then open pr to sprint-3-staging then request @kittipicha to review
+reflection/output: Prepared separate database repair, collection UI, and assistance-record commits for publication to sprint-3-staging with a review request for kittipicha.
