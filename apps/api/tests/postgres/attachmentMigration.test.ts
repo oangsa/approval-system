@@ -566,6 +566,7 @@ test("MIG-13-08 prior migrations 0000-0016 remain intact and Drizzle snapshot ma
         "0022_notifications-and-scheduled-job-events",
         "0023_notifications-immutability-and-sla-backfill",
         "0024_notification-runtime-grants",
+        "0025_reviewer-attachment-runtime-grants",
     ];
     expect(journal.entries.map((entry) => entry.tag)).toEqual(expectedTags);
     for (const tag of expectedTags)

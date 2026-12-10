@@ -1,3 +1,4 @@
+import { FeedbackNotice } from "~/components/feedback/FeedbackNotice";
 import { CollectionSearchField } from "~/components/collections/CollectionSearchField";
 import { useEffect, useRef, useState } from "react";
 import type { DepartmentSummary } from "@workflow/contracts";
@@ -89,6 +90,7 @@ function DepartmentsContent()
     const key = JSON.stringify([generation, term, page, size, enabled, sort, refresh]);
     const [state, setState] = useState<{ key: string; result?: Awaited<ReturnType<typeof searchConfiguration>>; problem?: AccountProblem } | null>(null);
     const [editor, setEditor] = useState<"new" | Awaited<ReturnType<typeof readManagedDepartment>> | null>(null);
+    const [confirmation, setConfirmation] = useState<"account.department.created" | "account.department.saved" | null>(null);
     const [readProblem, setReadProblem] = useState<AccountProblem | null>(null);
     useEffect(() =>
     {
@@ -127,7 +129,8 @@ function DepartmentsContent()
         {
             setEnabled(event.target.value); setPage(1);
         }}><option value="">{t("admin.allStatuses")}</option><option value="true">{t("admin.active")}</option><option value="false">{t("admin.inactive")}</option></select></label><ActionButton type="button" onClick={() => setRefresh((value) => value + 1)}>{t("account.refresh")}</ActionButton></form>
-            {readError && <p role="alert">{readError}</p>}<RequestCollection items={items} pagination={current?.result?.pagination ?? null} loading={!current} error={formatAccountProblem(current?.problem, locale)} loadingMessage={t("account.departments.loading")} onRetry={() => setRefresh((value) => value + 1)} columns={[t("admin.department"), t("admin.code"), t("admin.status"), t("admin.actions")]} emptyMessage={t("account.departments.empty")} onPageChange={setPage} sort={{ orderBy: sort, fields: { [t("admin.department")]: "name", [t("admin.code")]: "code" }, onChange: (value) =>
+            {confirmation && <FeedbackNotice tone="success" onDismiss={() => setConfirmation(null)}>{t(confirmation)}</FeedbackNotice>}
+            {readError && <FeedbackNotice tone="error">{readError}</FeedbackNotice>}<RequestCollection items={items} pagination={current?.result?.pagination ?? null} loading={!current} error={formatAccountProblem(current?.problem, locale)} loadingMessage={t("account.departments.loading")} onRetry={() => setRefresh((value) => value + 1)} columns={[t("admin.department"), t("admin.code"), t("admin.status"), t("admin.actions")]} emptyMessage={t("account.departments.empty")} onPageChange={setPage} sort={{ orderBy: sort, fields: { [t("admin.department")]: "name", [t("admin.code")]: "code" }, onChange: (value) =>
             {
                 setSort(value); setPage(1);
             }}} pageSize={{ value: size, options: [10, 20, 50, 100], onChange: (value) =>
@@ -137,6 +140,7 @@ function DepartmentsContent()
             } }} renderDesktopRow={(item) => <><td className="p-3">{item.name}</td><td className="p-3">{item.code}</td><td className="p-3">{item.isActive ? t("admin.active") : t("admin.inactive")}</td><td className="p-3"><ActionButton onClick={() => void edit(item.id)}>{t("admin.editItem", { item: item.code })}</ActionButton></td></>} renderMobileCard={(item) => <div className="space-y-2"><p className="font-medium">{item.name}</p><p>{item.code} · {item.isActive ? t("admin.active") : t("admin.inactive")}</p><ActionButton onClick={() => void edit(item.id)}>{t("admin.editItem", { item: item.code })}</ActionButton></div>} />
         </>}{admin && editor && <DepartmentDialog initial={editor === "new" ? null : editor} onClose={() => setEditor(null)} onSaved={() =>
         {
+            setConfirmation(editor === "new" ? "account.department.created" : "account.department.saved");
             setEditor(null); setRefresh((value) => value + 1);
         }} />}
     </div>;

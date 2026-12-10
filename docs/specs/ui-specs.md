@@ -71,7 +71,7 @@ Use explicit text labels and icon/shape to indicate state. Color is **supplement
 
 ### 2.4 Theme and localization
 
-- **UI-01 [FROZEN]:** On first visit, theme follows `prefers-color-scheme` (system light/dark). An explicit user selection overrides the system setting and persists across navigation/reloads; provide a **System / Light / Dark** control. When set to System, respond to subsequent system theme changes. Do not access browser-only APIs during SSR render; avoid hydration mismatch and conspicuous theme flashes. This non-secret preference may use local storage.
+- **UI-01 [FROZEN]:** On first visit, theme follows `prefers-color-scheme` (system light/dark). An explicit user selection overrides the system setting and persists across navigation/reloads. Provide a **System / Light / Dark** control in Settings. When set to System, respond to subsequent system theme changes. Do not access browser-only APIs during SSR render; avoid hydration mismatch and conspicuous theme flashes. This non-secret preference may use local storage.
 - **UI-09 [FROZEN]:** On first visit, determine preferred language from the browser (`navigator.languages` / request language hints where SSR is involved): prefer Thai if the first supported preference is Thai, English if English, otherwise English fallback. User language selection overrides detection and persists; choices are **Thai / English**. All UI navigation, workflows, errors, confirmation dialogs, tables, statuses, notifications and accessibility labels are translated. Do not infer user language solely from physical location.
 - Server `code` + `details[].code` map to translated UI messages; English server fallback remains available. Do not translate stable enum/API keys.
 - Configurable type/field/option labels display requested language with **English fallback** as specified by API contract.
@@ -106,7 +106,7 @@ The frontend's role checks are for navigation/UX only; server permissions still 
 
 - Desktop `>=1024px`: expanded sidebar approximately 240px, content max-width approximately 1440px.
 - Tablet `768–1023px`: compact icon sidebar with accessible link names, single/two-column adaptable forms.
-- **Owner-approved clarification (@oangsa, 2026-12-10):** Public and authenticated headers share a compact English/Thai switch and a System/Light/Dark selector. Settings also offers all three themes. On narrow authenticated screens, the header account panel provides language and all three theme choices.
+- **Owner-approved change (@oangsa, 2026-12-10).** Public and authenticated headers share a compact English/Thai switch and a Sun/Moon button that switches to the opposite visible theme. The button has a localized label naming the next theme. On narrow authenticated screens, the account panel provides the theme button and language choices. Settings provides System, Light, and Dark.
 - **UI-07 [FROZEN]:** Mobile `<768px` uses a drawer sidebar opened by the menu button in the top header, single-column forms/detail and **compact accessible cards for the main Requests and Review Queue collections** instead of squeezed data tables. Each card preserves identity, status, priority/due date where relevant, and actions. Admin/configuration tables may use a constrained horizontally scrollable table where a card layout would lose meaning. A sticky action area must not obstruct content or keyboard; no whole-page horizontal overflow.
 - Use breakpoint utilities (`sm`, `md`, `lg`, `xl`) rather than viewport-specific CSS sheets. Respect touch target sizing.
 - Applied filter chips wrap long English and Thai values at mobile, tablet, and desktop widths. Keep the removal icon visible and include the displayed value in the remove button's accessible name.
@@ -265,6 +265,8 @@ Header: request number/title, type, status, priority, requester, department, las
 
 `POST /approval-tasks/search` authorizes the dataset, independent of frontend role navigation. A non-reviewer cannot see the queue or retrieve its rows.
 
+Use the same collection controls as Admin and My Requests. The Advanced filters dialog stages task status, stage, overdue status and Bangkok due dates until Apply. Cancel discards the draft. Applied filters remain removable, and changes reset the server page.
+
 ### 10.2 Task detail (`/reviews/:taskId`)
 
 Show task status, allowed reviewer action, authoritative submitted revision information where current reviewer access permits, stage progress and remaining ALL votes. If not eligible, show a safe unavailable/not-found state without revealing protected request existence.
@@ -293,6 +295,8 @@ Show task status, allowed reviewer action, authoritative submitted revision info
 ### 11.1 My delegation
 
 Form for eligible original reviewer: choose an eligible reviewer from lookup, effective start and end timestamps, bounded scope; list owned active/expired/revoked delegations. Revoke with confirmation. Explain that original or valid delegate may decide and first valid vote wins.
+
+Delegations use the shared status filter, date sorting, mobile cards and server pagination controls.
 
 ### 11.2 Administrator users and departments
 
@@ -354,6 +358,8 @@ Use Maintenance-style summary cards and small recent lists, but **not** standalo
 
 Minimal filterable report tables/summaries. The UI sends the exact same authorized filters for displayed report and PDF export. Show generating/downloading/binary error states. Avoid CSV controls or chart dashboards, which are not selected features.
 
+Reports use the shared search, applied filters, desktop tables, mobile cards and pagination controls. The notification inbox uses the same pagination controls and retains its notification list.
+
 ## 13. System feedback and failure matrix
 
 | Situation                                                    | UI requirement                                                                              |
@@ -378,11 +384,15 @@ Minimal filterable report tables/summaries. The UI sends the exact same authoriz
 
 Use accessible toast for noncritical confirmations; destructive/irreversible operations require dialogs. Avoid success-only UI states that are not confirmed by API response. Never leak data from previous account/session while a new user loads.
 
+Unmatched browser paths redirect to the localized **Invalid URL** page at `/invalid-url`, which responds with HTTP 404. **Back** returns to the previous page when accessible in browser history. Otherwise it opens the same-origin referring page if available, or the public landing page on direct entry. Matched private record routes continue to use the generic unavailable state for missing or inaccessible records.
+
 ## 14. Data-fetching and URL state
 
 - Use shared typed API clients that consume `/api/v1`, Bearer token, refresh cookie, direct DTO results, `X-Pagination`, and centralized errors; no UI component reimplements HTTP details.
 - HTTP `Cache-Control: no-store` applies to private data. Client caching, if used, is per authenticated user/session and invalidated on role change or logout.
 - Preserve search/filter/sort/page in query strings for linkable collections, while the actual request is server-authorized `POST /search`.
+- Pages validate their owned URL parameters before using them. Keep independently valid settings and intentional omissions. For an invalid, blank, or duplicate value, use its last valid value from the same page visit and session if compatible with the retained settings. Otherwise use the route default, such as leaving a date bound open. Direct entry uses defaults. For dependent filters, keep the largest compatible set of proposed values, preferring the first declared key when equally many can be kept. Restore the previous group only if no candidate is valid.
+- If two individually valid date bounds are reversed, recover the bounds as a pair from the last valid URL, or clear them on direct entry. Validate that pair alongside any dependent settings, such as submission status. Replace the invalid history entry and show a dismissible localized notice. Preserve parameters the page does not consume when its route contract permits them.
 - Race-safe fetches: cancel/ignore stale requests when query or identity changes. Clear previous user's data before rendering next user's view.
 - Local optimistic UX can indicate pending actions, but must not set final APPROVED/REJECTED status before server result.
 - Use correct idempotency key and expectedVersion across visible actions, after refresh and retry.
@@ -402,7 +412,7 @@ Use accessible toast for noncritical confirmations; destructive/irreversible ope
 - **UI-AC-08:** Request reports and PDFs use matching filters/visibility and do not show unauthorized data.
 - **UI-AC-09:** Same API contracts, resource UUIDs and status enum values are used by shared client DTOs; UI never creates its own contradictory business state.
 - **UI-AC-10:** Empty-data, no-results, skeleton, validation, 401/403/404/409/422/429/500/503, upload failures and retry flows are tested.
-- **UI-AC-11:** Fresh theme uses system preference; System/Light/Dark manual overrides work and persist. No SSR hydration mismatch; switching system theme updates UI only in System mode.
+- **UI-AC-11:** Fresh theme uses system preference. The header button toggles Light/Dark and Settings offers System/Light/Dark. Explicit choices persist and override OS changes. System mode follows OS changes. Theme renders without SSR hydration mismatch.
 - **UI-AC-12:** Browser language preference determines initial Thai/English language, user selection overrides it, fallback is English, and status/error/form messages are localized consistently.
 - **UI-AC-13:** Multi-step wizard supports dynamic and pinned conditional fields, incomplete Save Draft from any step after type selection, step navigation, unsaved-change protection, correct field-to-step error routing, idempotent submit/resubmit and no false success.
 - **UI-AC-14:** Four request-detail tabs preserve permitted data isolation, focus/keyboard navigation and historical-view restrictions; former reviewers never receive current private detail or attachments.

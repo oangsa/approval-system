@@ -14,14 +14,34 @@ import { RequestService } from "../../src/Applications/Requests/RequestService";
 import { RequestTypeService } from "../../src/Applications/RequestTypes/RequestTypeService";
 import { DecisionService } from "../../src/Applications/Approvals/DecisionService";
 import { RequestTypeRepository } from "../../src/Infrastructures/Database/Repositories/RequestTypeRepository";
-import { notificationSearchSchema } from "@workflow/contracts";
+import { approvalTaskSearchSchema, attachmentQuerySchema, bulkDecisionRequestSchema, delegationSearchSchema, notificationSearchSchema } from "@workflow/contracts";
+import { AssignmentService } from "../../src/Applications/Assignments/AssignmentService";
+import { AttachmentService } from "../../src/Applications/Requests/AttachmentService";
 import { NotificationService } from "../../src/Applications/Notifications/NotificationService";
 import { ReportingService } from "../../src/Applications/Reporting/ReportingService";
+import { ApprovalTaskRepository } from "../../src/Infrastructures/Database/Repositories/ApprovalTaskRepository";
+import { AssignmentRepository } from "../../src/Infrastructures/Database/Repositories/AssignmentRepository";
+import { AttachmentRepository } from "../../src/Infrastructures/Database/Repositories/AttachmentRepository";
 import { NotificationRepository } from "../../src/Infrastructures/Database/Repositories/NotificationRepository";
 import { ReportingRepository } from "../../src/Infrastructures/Database/Repositories/ReportingRepository";
+import { InMemoryPrivateObjectStorage } from "../../src/Infrastructures/Storage/InMemoryPrivateObjectStorage";
+import { errorResponse } from "../../src/Presentations/errors";
 
 const database = createTestDatabase();
 afterAll(() => database.Close());
+
+const restoredUpdateColumns = {
+    assignment_events: [],
+    assignment_idempotency_records: [],
+    attachment_cleanup_jobs: ["attempt_count", "claim_token", "completed_at", "last_error", "lease_expires_at", "next_attempt_at", "status", "updated_at"],
+    attachment_upload_reservations: ["abandoned_at", "finalized_at", "status", "updated_at"],
+    attachments: [],
+    bulk_decision_batches: ["results"],
+    reviewer_delegations: ["revoked_at", "version"],
+} as const;
+type RestoredTable = keyof typeof restoredUpdateColumns;
+const restoredTables = Object.keys(restoredUpdateColumns) as RestoredTable[];
+
 test("scoped runtime grants support workflow and identity operations without schema ownership", async () =>
 {
     await expect(database.connection.transaction(async (tx) =>
@@ -125,7 +145,7 @@ test("scoped runtime grants support workflow and identity operations without sch
         });
         const identities = new IdentityRepository(tx);
         const actors = [];
-        for (const fixture of [fixtureUsers[0]!, fixtureUsers[2]!])
+        for (const fixture of [fixtureUsers[0]!, fixtureUsers[2]!, fixtureUsers[3]!, fixtureUsers[4]!])
         {
             const familyId = randomUUID();
             await identities.InsertFamily({ id: familyId, userId: fixture.id, authVersion: 0, createdAt: new Date(), expiresAt: new Date(Date.now() + 3600000), revokedAt: null });
@@ -133,8 +153,93 @@ test("scoped runtime grants support workflow and identity operations without sch
         }
         const requester = actors[0]!;
         const reviewer = actors[1]!;
+        const alternate = actors[2]!;
+        const adminActor = actors[3]!;
         const requests = new RequestService({ Run: async (operation) => operation(new RequestRepository(tx)) });
         const draft = await requests.Mutate(requester, "create", null, { typeId: seededTypeId, formDefinitionVersionId: seededVersionId, title: "Runtime privilege fixture", justification: "Verify restricted database access", priority: "MEDIUM", fields: { category: "OPERATIONS" } }, randomUUID());
+        const reporting = new ReportingService({ Run: (operation) => tx.transaction((nested) => operation(new ReportingRepository(nested))) });
+        const searchTasks = (actorId: string) => tx.transaction((nested) =>
+            new ApprovalTaskRepository(nested).Search(actorId, approvalTaskSearchSchema.parse({})));
+        const searchDelegations = (actorId: string) => tx.transaction((nested) =>
+            new AssignmentRepository(nested).Search(actorId, delegationSearchSchema.parse({})));
+        const storage = new InMemoryPrivateObjectStorage();
+        const files = new AttachmentService({ Run: (operation) => tx.transaction((nested) => operation(new AttachmentRepository(nested))) }, storage);
+        const attachmentQuery = attachmentQuerySchema.parse({});
+        const upload = {
+            actor: requester, requestId: draft.id, fileName: "runtime.pdf", declaredMediaType: "application/pdf",
+            bytes: new TextEncoder().encode("%PDF-1.7\n%runtime role test\n"),
+        };
+        const reviewerId = reviewer.account.id;
+        expect(await reporting.Dashboard(reviewer)).toMatchObject({ roleContext: ["REVIEWER"] });
+        expect(await files.ListAttachments(requester, draft.id, attachmentQuery)).toMatchObject({ items: [] });
+
+        await tx.execute(sql`RESET ROLE`);
+        for (const table of restoredTables)
+        {
+            await tx.execute(sql`REVOKE ALL PRIVILEGES ON public.${sql.identifier(table)} FROM approval_runtime`);
+        }
+        await tx.execute(sql`SET LOCAL ROLE approval_runtime`);
+        const readFeaturePrivileges = () => tx.execute(sql`
+            SELECT relation.relname AS "table",
+                has_table_privilege(current_user, relation.oid, 'SELECT') AS "canSelect",
+                has_table_privilege(current_user, relation.oid, 'INSERT') AS "canInsert",
+                has_table_privilege(current_user, relation.oid, 'DELETE') AS "canDelete",
+                has_table_privilege(current_user, relation.oid, 'UPDATE, TRUNCATE, REFERENCES, TRIGGER') AS "canWriteBeyondGrants",
+                ARRAY(SELECT column_info.attname::text FROM pg_attribute AS column_info
+                    WHERE column_info.attrelid = relation.oid AND column_info.attnum > 0 AND NOT column_info.attisdropped
+                      AND has_column_privilege(current_user, relation.oid, column_info.attnum, 'UPDATE')
+                    ORDER BY column_info.attname) AS "writableColumns"
+            FROM pg_class AS relation
+            WHERE relation.relnamespace = 'public'::regnamespace
+              AND relation.relname IN (${sql.join(restoredTables.map((table) => sql`${table}`), sql`, `)})
+        `);
+        const expectedFeaturePrivileges = (restored: boolean) => restoredTables.map((table) => ({
+            table, canSelect: restored, canInsert: restored,
+            canDelete: restored && table === "attachments",
+            canWriteBeyondGrants: false,
+            writableColumns: restored ? restoredUpdateColumns[table] : [],
+        }));
+        const expectFeaturePrivileges = async (restored: boolean) =>
+        {
+            const privileges = await readFeaturePrivileges();
+            expect(privileges).toHaveLength(restoredTables.length);
+            expect(privileges).toEqual(expect.arrayContaining(expectedFeaturePrivileges(restored)));
+        };
+        await expectFeaturePrivileges(false);
+        const delegationDenied = { cause: { code: "42501", message: "permission denied for table reviewer_delegations" } };
+        const attachmentDenied = { cause: { code: "42501", message: "permission denied for table attachments" } };
+        await expect(reporting.Dashboard(reviewer)).rejects.toMatchObject(delegationDenied);
+        await expect(searchTasks(reviewerId)).rejects.toMatchObject(delegationDenied);
+        await expect(searchDelegations(reviewerId)).rejects.toMatchObject(delegationDenied);
+        await expect(files.ListAttachments(requester, draft.id, attachmentQuery)).rejects.toMatchObject(attachmentDenied);
+        await expect(files.UploadAttachment(upload)).rejects.toMatchObject(attachmentDenied);
+        expect(storage.Size()).toBe(0);
+
+        await tx.execute(sql`RESET ROLE`);
+        await tx.execute(sql`GRANT SELECT ON public.attachments TO approval_runtime`);
+        await tx.execute(sql`SET LOCAL ROLE approval_runtime`);
+        expect(await files.ListAttachments(requester, draft.id, attachmentQuery)).toMatchObject({ items: [] });
+        await expect(files.UploadAttachment(upload)).rejects.toMatchObject({
+            cause: { code: "42501", message: "permission denied for table attachment_upload_reservations" },
+        });
+        expect(storage.Size()).toBe(0);
+
+        await tx.execute(sql`RESET ROLE`);
+        await tx.execute(sql`REVOKE SELECT ON public.attachments FROM approval_runtime`);
+        const featureGrants = readFileSync(new URL("../../src/Infrastructures/Database/migrations/0025_reviewer-attachment-runtime-grants.sql", import.meta.url), "utf8");
+        await tx.execute(sql.raw(featureGrants));
+        await tx.execute(sql`SET LOCAL ROLE approval_runtime`);
+        await expectFeaturePrivileges(true);
+        expect(await reporting.Dashboard(reviewer)).toMatchObject({ roleContext: ["REVIEWER"] });
+        expect(await searchTasks(reviewerId)).toHaveProperty("items");
+        expect(await searchDelegations(reviewerId)).toMatchObject({ items: [] });
+        expect(await files.ListAttachments(requester, draft.id, attachmentQuery)).toMatchObject({ items: [] });
+        const uploaded = await files.UploadAttachment(upload);
+        expect(storage.Size()).toBe(1);
+        expect((await files.ListAttachments(requester, draft.id, attachmentQuery)).items).toEqual([uploaded]);
+        await files.DeleteWorkingAttachment({ actor: requester, requestId: draft.id, attachmentId: uploaded.id });
+        expect(await files.ListAttachments(requester, draft.id, attachmentQuery)).toMatchObject({ items: [] });
+
         const commentId = randomUUID();
         await tx.execute(sql`INSERT INTO public.request_comments (id, request_id, author_id, body) VALUES (${commentId}, ${draft.id}, ${requester.account.id}, 'Runtime comment')`);
         const commentRows = await tx.execute<{ id: string }>(sql`SELECT id FROM public.request_comments WHERE id = ${commentId}`);
@@ -190,10 +295,51 @@ test("scoped runtime grants support workflow and identity operations without sch
         `);
         expect(updatedStages).toHaveLength(1);
         expect(updatedStages[0]!.activatedAt).not.toBeNull();
-        const decisions = new DecisionService({ Run: async (operation) => operation(new DecisionRepository(tx)) });
-        const slotId = submitted.currentApprovers[0]!.slotId;
-        const decision = await decisions.Decide(reviewer, slotId, { decision: "APPROVE", expectedVersion: 0 }, randomUUID());
-        expect(decision.requestStatus).toBe("APPROVED");
+        const decisions = new DecisionService({ Run: (operation) => tx.transaction((nested) => operation(new DecisionRepository(nested))) });
+        const assignments = new AssignmentService({ Run: (operation) => tx.transaction((nested) => operation(new AssignmentRepository(nested))) });
+        const task = submitted.currentApprovers[0]!;
+        const slotId = task.slotId;
+        const grant = {
+            delegateUserId: alternate.account.id,
+            startsAt: new Date(Date.now() - 60_000).toISOString(),
+            endsAt: new Date(Date.now() + 60 * 60_000).toISOString(),
+            scope: { taskIds: [slotId] },
+        };
+        const grantKey = randomUUID();
+        const delegation = await assignments.Create(reviewer, grant, grantKey);
+        expect(await assignments.Create(reviewer, grant, grantKey)).toEqual(delegation);
+        expect((await searchTasks(alternate.account.id)).items).toEqual(expect.arrayContaining([
+            expect.objectContaining({ id: slotId, canCurrentUserDecide: true }),
+        ]));
+        const revoked = await assignments.Revoke(reviewer, delegation.id, delegation.version);
+        expect(revoked).toMatchObject({ status: "REVOKED", version: delegation.version + 1 });
+        expect((await searchTasks(alternate.account.id)).items.some((item) => item.id === slotId)).toBe(false);
+
+        const reassign = { reviewerId: alternate.account.id, reason: "Runtime reassignment", expectedVersion: 0 };
+        const reassignKey = randomUUID();
+        const reassigned = await assignments.Reassign(adminActor, slotId, reassign, reassignKey);
+        expect(reassigned).toMatchObject({ id: slotId, assignedReviewer: { id: alternate.account.id }, version: 1 });
+        const batch = bulkDecisionRequestSchema.parse({ items: [{ taskId: slotId, decision: "APPROVE", expectedVersion: reassigned.version }] });
+        const batchKey = randomUUID();
+        const describeFailure: Parameters<DecisionService["Bulk"]>[3] = (error) =>
+        {
+            const { statusCode, code, message } = errorResponse(error, "UNKNOWN", "");
+            return { statusCode, code, message };
+        };
+        const decided = await decisions.Bulk(alternate, batch, batchKey, describeFailure);
+        expect(decided).toMatchObject({ succeeded: 1, failed: 0, results: [{ taskId: slotId, ok: true, result: { requestStatus: "APPROVED" } }] });
+
+        await tx.execute(sql`RESET ROLE`);
+        await tx.execute(sql.raw(featureGrants));
+        await tx.execute(sql`SET LOCAL ROLE approval_runtime`);
+        await expectFeaturePrivileges(true);
+        expect(await assignments.Reassign(adminActor, slotId, reassign, reassignKey)).toEqual(reassigned);
+        expect(await decisions.Bulk(alternate, batch, batchKey, describeFailure)).toEqual(decided);
+        expect((await searchDelegations(reviewerId)).items).toEqual([revoked]);
+        expect(await tx.execute(sql`SELECT new_reviewer_id AS "reviewer" FROM public.assignment_events WHERE slot_id = ${slotId}`))
+            .toEqual([{ reviewer: alternate.account.id }]);
+        expect(await tx.execute(sql`SELECT actor_id AS "actor" FROM public.approval_decisions WHERE slot_id = ${slotId}`))
+            .toEqual([{ actor: alternate.account.id }]);
 
         const notificationId = randomUUID();
         await tx.execute(sql`
@@ -204,7 +350,6 @@ test("scoped runtime grants support workflow and identity operations without sch
             )
         `);
         const inbox = new NotificationService({ Run: (operation) => tx.transaction((nested) => operation(new NotificationRepository(nested))) });
-        const reporting = new ReportingService({ Run: (operation) => tx.transaction((nested) => operation(new ReportingRepository(nested))) });
         const unread = notificationSearchSchema.parse({ search: [{ name: "readAt", condition: "ISNULL" }] });
         const dashboardBefore = await reporting.Dashboard(requester);
         expect((await inbox.Search(requester, unread)).items.map(({ id }) => id)).toContain(notificationId);
@@ -255,11 +400,6 @@ test("scoped runtime grants support workflow and identity operations without sch
         expect(Number.isFinite(new Date(processedOutbox[0]!.processedAt).getTime())).toBe(true);
 
         const adminId = randomUUID();
-        const adminFamilyId = randomUUID();
-        const existingAdmin = (await tx.execute<{ id: string }>(sql`SELECT ur.user_id AS id FROM public.user_roles ur JOIN public.users u ON u.id = ur.user_id WHERE ur.role_code = 'ADMINISTRATOR' AND u.is_active = true LIMIT 1`))[0];
-        expect(existingAdmin).toBeDefined();
-        await identities.InsertFamily({ id: adminFamilyId, userId: existingAdmin!.id, authVersion: 0, createdAt: new Date(), expiresAt: new Date(Date.now() + 3600000), revokedAt: null });
-        const adminActor = (await identities.ReadCurrentIdentity(existingAdmin!.id, adminFamilyId))!;
         const requestTypes = new RequestTypeService({ Run: async (operation) => operation(new RequestTypeRepository(tx)) });
         const createdType = await requestTypes.Create(adminActor, { code: `RT_${adminId.slice(0, 8)}`, name: { en: "Runtime Type" }, monetary: false, supportsLineItems: false, fields: [] }, randomUUID());
         const publishedType = await requestTypes.Publish(adminActor, createdType.id, { expectedVersion: createdType.version }, randomUUID());

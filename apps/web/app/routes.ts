@@ -7,6 +7,7 @@ export default [
     route("auth/assisted-reset", "routes/auth/assisted-reset.tsx"),
     route("auth/login", "routes/auth/login.tsx"),
     route("unauthorized", "routes/unauthorized/index.tsx"),
+    route("invalid-url", "routes/invalid-url/index.tsx"),
     layout("routes/protected.tsx", [
         route("admin/users", "routes/admin/users/index.tsx"),
         route("admin/users/:id", "routes/admin/users/detail.tsx"),
@@ -31,4 +32,5 @@ export default [
         route("reports", "routes/reports/index.tsx"),
         route("settings", "routes/settings/index.tsx"),
     ]),
+    route("*", "routes/invalid-url/unmatched.tsx"),
 ] satisfies RouteConfig;

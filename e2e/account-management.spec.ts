@@ -86,6 +86,7 @@ test("E2E-10 signup, trusted assignment, account administration and one-time rec
         await page.getByRole("button", { name: "Save Draft", exact: true }).click();
         const draft = await (await draftResponse).json() as { id: string; status: string };
         expect(draft.status).toBe("DRAFT");
+        await expect(page.getByRole("status").filter({ hasText: "Draft saved" })).toHaveClass(/text-status-success/);
 
         phase = "administrator department creation";
         await login(admin, "admin@example.test", "Test-password-42!");
@@ -95,6 +96,7 @@ test("E2E-10 signup, trusted assignment, account administration and one-time rec
         await admin.getByRole("dialog").getByLabel("Department name").fill(`Synthetic department ${suffix}`);
         await admin.getByRole("button", { name: "Save department", exact: true }).click();
         await expect(admin.getByRole("dialog")).not.toBeVisible();
+        await expect(admin.getByRole("status").filter({ hasText: "Department created." })).toHaveClass(/text-status-success/);
         await expect(admin.getByRole("table").getByText(`Synthetic department ${suffix}`, { exact: true })).toBeVisible();
 
         phase = "trusted assignment";
@@ -183,6 +185,7 @@ test("E2E-10 signup, trusted assignment, account administration and one-time rec
         const disabled = admin.waitForResponse((response) => response.url().endsWith(`/users/${registered.user.id}`) && response.request().method() === "PATCH");
         await admin.getByRole("button", { name: "Save profile", exact: true }).click();
         expect((await disabled).status()).toBe(200);
+        await expect(admin.getByRole("status").filter({ hasText: "User changes saved." })).toHaveClass(/text-status-success/);
         expect((await page.request.get(`${apiUrl.origin}/api/v1/auth/me`, { headers: { Authorization: `Bearer ${finalToken}` } })).status()).toBe(401);
 
         phase = "trusted assignment";
@@ -194,6 +197,7 @@ test("E2E-10 signup, trusted assignment, account administration and one-time rec
         await admin.getByLabel("Initial password", { exact: true }).fill(password);
         await admin.getByRole("dialog", { name: "Create user" }).getByRole("button", { name: "Create user", exact: true }).click();
         await expect(admin).toHaveURL(/\/admin\/users\/[0-9a-f-]+$/);
+        await expect(admin.getByRole("status").filter({ hasText: "User created." })).toHaveClass(/text-status-success/);
         await login(manual, manualEmail, password);
     }
     catch (error)

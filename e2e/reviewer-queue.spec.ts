@@ -61,7 +61,7 @@ test("review filters restore URL state, chips, page size and mobile layout", asy
 {
     await login(page, "reviewer@example.test");
     await page.goto("/reviews?stage=2&dueFrom=2026-11-01&dueTo=2026-11-02&pageSize=50&sort=dueAt%20desc");
-    await expect(page.getByLabel("Due from (Bangkok)")).toHaveValue("2026-11-01");
+    await expect(page.getByRole("button", { name: "Remove Due from: 2026-11-01" })).toBeVisible();
     await expect(page.getByLabel("Rows per page")).toHaveValue("50");
     const response = page.waitForResponse((result) => result.url().endsWith("/approval-tasks/search") && result.request().postDataJSON().pageSize === 10);
     await page.getByLabel("Rows per page").selectOption("10");
@@ -77,15 +77,23 @@ test("review filters restore URL state, chips, page size and mobile layout", asy
     await page.getByRole("button", { name: "Remove Due from: 2026-11-01" }).click();
     await expect(page).not.toHaveURL(/dueFrom=/);
     await page.goBack();
-    await expect(page.getByLabel("Due from (Bangkok)")).toHaveValue("2026-11-01");
+    await expect(page.getByRole("button", { name: "Remove Due from: 2026-11-01" })).toBeVisible();
     await page.goForward();
-    await expect(page.getByLabel("Due from (Bangkok)")).toHaveValue("");
+    await expect(page.getByRole("button", { name: "Remove Due from: 2026-11-01" })).toHaveCount(0);
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "Filters", exact: true }).click();
+    const filters = page.getByRole("dialog", { name: "Advanced filters" });
+    await expect(filters.getByLabel("Due from (Bangkok)")).toHaveValue("");
+    await filters.getByLabel("Due from (Bangkok)").fill("2026-11-03");
+    await expect(filters.getByRole("alert")).toContainText("valid due date range");
+    await expect(filters.getByRole("button", { name: "Apply filters" })).toBeDisabled();
+    await filters.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(page).not.toHaveURL(/dueFrom=/);
     await expect(page.getByLabel("Rows per page")).toHaveValue("10");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: "/tmp/issue12-review-mobile.png", fullPage: true });
     await page.goto("/reviews?pageSize=999&sort=private.path");
-    await expect(page.getByRole("alert")).toContainText("Choose 10, 20, 50 or 100");
-    await page.getByRole("button", { name: "Reset filters" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Invalid URL parameters" })).toBeVisible();
+    await expect(page).toHaveURL(/\/reviews$/);
     await expect(page.getByLabel("Rows per page")).toHaveValue("20");
 });

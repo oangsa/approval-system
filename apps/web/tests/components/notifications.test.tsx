@@ -517,7 +517,8 @@ test("new unread notification survives mark-all and late pre-mutation searches",
     expect(await screen.findByText("New after mark all")).toBeVisible();
     expect(screen.getByRole("button", { name: "Notifications, 1 unread" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Mark read" })).toBeEnabled();
-    expect(screen.getByText(/1 results/)).toHaveTextContent("Page 1 of 1");
+    expect(screen.getByText("1 results")).toBeVisible();
+    expect(screen.getByText("Page 1 of 1")).toBeVisible();
     await act(async () =>
     {
         late.forEach((resolve) => resolve({ items: [taskAssignedNotification], pagination: makePagination(21) }));
@@ -525,7 +526,8 @@ test("new unread notification survives mark-all and late pre-mutation searches",
     expect(screen.getByText("New after mark all")).toBeVisible();
     expect(screen.queryByText("Review assigned")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Notifications, 1 unread" })).toBeInTheDocument();
-    expect(screen.getByText(/1 results/)).toHaveTextContent("Page 1 of 1");
+    expect(screen.getByText("1 results")).toBeVisible();
+    expect(screen.getByText("Page 1 of 1")).toBeVisible();
     expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
 });
 
@@ -819,7 +821,7 @@ test("escalation locator scans later pages and preserves filters", async () =>
     expect(search.mock.calls[1]![0].search).toContainEqual({ name: "status", condition: "EQUAL", value: "ACTIONABLE" });
 });
 
-test("escalation locator reports exhausted and invalid targets", async () =>
+test("escalation locator reports exhausted targets and recovers malformed links", async () =>
 {
     const search = vi.spyOn(reviewerManagementApi, "adminSearch").mockImplementation(async (query) => locatorPage(query.pageNumber, false));
     const view = render(<MemoryRouter initialEntries={[`/admin/escalations?taskId=${locatorTask.id}`]}><EscalationsPage navigationPending={false} /></MemoryRouter>);
@@ -828,9 +830,9 @@ test("escalation locator reports exhausted and invalid targets", async () =>
     expect(screen.queryByText(unrelatedTask.requestNumber)).not.toBeInTheDocument();
     view.unmount();
     search.mockClear();
-    render(<MemoryRouter initialEntries={["/admin/escalations?taskId=invalid"]}><EscalationsPage navigationPending={false} /></MemoryRouter>);
-    expect(await screen.findByRole("alert")).toBeVisible();
-    expect(search).not.toHaveBeenCalled();
+    render(<MemoryRouter initialEntries={["/admin/escalations?taskId=invalid&status=WAITING"]}><EscalationsPage navigationPending={false} /></MemoryRouter>);
+    expect(await screen.findByText("Invalid URL parameters. Valid settings were restored.")).toBeVisible();
+    expect(search.mock.calls.map(([query]) => query.search)).toEqual([[{ name: "status", condition: "EQUAL", value: "WAITING" }]]);
 });
 
 test("escalation search respects access, cancellation and normal pagination", async () =>

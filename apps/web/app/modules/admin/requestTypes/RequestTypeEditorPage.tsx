@@ -1,7 +1,8 @@
+import { FeedbackNotice } from "~/components/feedback/FeedbackNotice";
 import type { z } from "zod";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { AlertCircle, ArrowLeft, CheckCircle2, LoaderCircle, Plus } from "lucide-react";
+import { AlertCircle, ArrowLeft, LoaderCircle, Plus } from "lucide-react";
 import {
     createRequestTypeSchema,
     resolveLocalizedText,
@@ -463,9 +464,9 @@ export function RequestTypeEditorPage()
             {staleConflict && !isNew && <ActionButton type="button" size="small" onClick={() => setLoadAttempt((value) => value + 1)}>{t("admin.reloadLatest")}</ActionButton>}
         </div>}
 
-        {statusMessage && <p role="status" className="flex items-center gap-2 rounded-lg border bg-card p-3 text-sm font-medium">
-            <CheckCircle2 aria-hidden="true" className="size-4 text-primary" />{t(statusMessage.key, statusMessage.version === undefined ? undefined : { version: statusMessage.version })}
-        </p>}
+        {statusMessage && <FeedbackNotice tone="success">
+            {t(statusMessage.key, statusMessage.version === undefined ? undefined : { version: statusMessage.version })}
+        </FeedbackNotice>}
 
         <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
             <div className="space-y-6">

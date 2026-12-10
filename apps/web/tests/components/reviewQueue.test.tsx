@@ -131,7 +131,9 @@ test("shows tasks with safe fallback and sends filters and pagination to the ser
     show();
     expect((await screen.findAllByText(`Request ${id}`))[0]).toHaveAttribute("href", `/reviews/${id}`);
     expect(screen.getAllByText("Request details unavailable")[0]).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     fireEvent.change(screen.getByLabelText("Stage"), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
     await waitFor(() => expect(searchApprovalTasks).toHaveBeenLastCalledWith(expect.objectContaining({ search: [{ name: "stageNumber", condition: "EQUAL", value: 2 }] }), expect.any(AbortSignal), 0));
     fireEvent.click(await screen.findByRole("button", { name: "Next" }));
     await waitFor(() => expect(searchApprovalTasks).toHaveBeenLastCalledWith(expect.objectContaining({ pageNumber: 2 }), expect.any(AbortSignal), 0));
@@ -167,7 +169,7 @@ test("restores filters, sort and page from the initial URL", async () =>
     vi.mocked(requestApi.read).mockRejectedValue(new Error("denied"));
     render(<MemoryRouter initialEntries={["/reviews?stage=2&sort=dueAt%20desc&page=2"]}><ReviewQueuePage /></MemoryRouter>);
     await waitFor(() => expect(searchApprovalTasks).toHaveBeenCalledWith(expect.objectContaining({ pageNumber: 2, orderBy: "dueAt desc", search: [stageFilter] }), expect.any(AbortSignal), 0));
-    expect(screen.getByLabelText("Stage")).toHaveValue("2");
+    expect(screen.getByRole("button", { name: "Remove Stage 2" })).toBeVisible();
     expect(screen.getByLabelText("Sort")).toHaveValue("dueAt desc");
 });
 test("reverts and reapplies the queue state on back and forward navigation", async () =>
@@ -193,7 +195,9 @@ test("keeps pending search text when a filter changes", async () =>
     show();
     await screen.findAllByText(`Request ${id}`);
     fireEvent.change(screen.getByLabelText("Search requests"), { target: { value: "pending text" } });
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     fireEvent.change(screen.getByLabelText("Stage"), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
     await waitFor(() => expect(searchApprovalTasks).toHaveBeenLastCalledWith(expect.objectContaining({ search: [stageFilter] }), expect.any(AbortSignal), 0));
     expect(screen.getByLabelText("Search requests")).toHaveValue("pending text");
 });
@@ -203,7 +207,9 @@ test("resets the page when a filter changes", async () =>
     vi.mocked(requestApi.read).mockRejectedValue(new Error("denied"));
     render(<MemoryRouter initialEntries={["/reviews?page=2"]}><ReviewQueuePage /></MemoryRouter>);
     await waitFor(() => expect(searchApprovalTasks).toHaveBeenCalledWith(expect.objectContaining({ pageNumber: 2 }), expect.any(AbortSignal), 0));
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     fireEvent.change(screen.getByLabelText("Stage"), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
     await waitFor(() => expect(searchApprovalTasks).toHaveBeenLastCalledWith(expect.objectContaining({ pageNumber: 1, search: [stageFilter] }), expect.any(AbortSignal), 0));
 });
 test("recovers from a rejected filter query with a default retry", async () =>
@@ -214,7 +220,7 @@ test("recovers from a rejected filter query with a default retry", async () =>
     expect(await screen.findByRole("alert")).toHaveTextContent("Check the highlighted fields and try again.");
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(searchApprovalTasks).toHaveBeenLastCalledWith(expect.objectContaining({ pageNumber: 1, pageSize: 20, search: [], orderBy: "dueAt asc" }), expect.any(AbortSignal), 0));
-    expect(screen.getByLabelText("Stage")).toHaveValue("");
+    expect(screen.queryByRole("button", { name: "Remove Stage 2" })).not.toBeInTheDocument();
 });
 
 test("withdrawn tasks disappear when reviewer returns focus to queue", async () =>
@@ -228,21 +234,24 @@ test("withdrawn tasks disappear when reviewer returns focus to queue", async () 
     await waitFor(() => expect(screen.queryByRole("row")).not.toBeInTheDocument());
 });
 
-test("invalid URL shows validation without issuing a broadened query", async () =>
+test("invalid URL recovers with the default page size and keeps the valid review filter", async () =>
 {
-    render(<MemoryRouter initialEntries={["/reviews?pageSize=999&dueFrom=2026-12-02&dueTo=2026-12-01"]}><ReviewQueuePage /></MemoryRouter>);
-    expect(screen.getByRole("alert")).toHaveTextContent("valid due date range");
-    expect(searchApprovalTasks).not.toHaveBeenCalled();
     vi.mocked(searchApprovalTasks).mockResolvedValue(page);
-    fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
-    await waitFor(() => expect(searchApprovalTasks).toHaveBeenCalledWith(expect.objectContaining({ pageSize: 20, search: [] }), expect.any(AbortSignal), 0));
+    render(<MemoryRouter initialEntries={["/reviews?sort=private.path&pageSize=999&stage=2"]}><ReviewQueuePage /></MemoryRouter>);
+    expect(await screen.findByText("Invalid URL parameters. Valid settings were restored.")).toBeVisible();
+    await waitFor(() => expect(searchApprovalTasks).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ pageSize: 20, orderBy: "dueAt asc", search: [stageFilter] }),
+        expect.any(AbortSignal), 0,
+    ));
 });
 
 test("due dates and removable chips reset the server page", async () =>
 {
     vi.mocked(searchApprovalTasks).mockResolvedValue(page);
     render(<MemoryRouter initialEntries={["/reviews?page=2&pageSize=50"]}><ReviewQueuePage /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     fireEvent.change(screen.getByLabelText("Due from (Bangkok)"), { target: { value: "2026-11-01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
     await waitFor(() => expect(searchApprovalTasks).toHaveBeenLastCalledWith(expect.objectContaining({ pageNumber: 1, pageSize: 50, search: [{ name: "dueAt", condition: "GREATEROREQUAL", value: "2026-10-31T17:00:00.000Z" }] }), expect.any(AbortSignal), 0));
     fireEvent.click(screen.getByRole("button", { name: "Remove Due from: 2026-11-01" }));
     await waitFor(() => expect(searchApprovalTasks).toHaveBeenLastCalledWith(expect.objectContaining({ pageNumber: 1, pageSize: 50, search: [] }), expect.any(AbortSignal), 0));

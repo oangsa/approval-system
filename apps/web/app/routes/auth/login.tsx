@@ -1,7 +1,10 @@
+import { FeedbackNotice } from "~/components/feedback/FeedbackNotice";
+import { UrlParameterNotice } from "~/components/navigation/UrlParameterNotice";
+import { useRecoverableSearchParams } from "~/components/navigation/useRecoverableSearchParams";
 import { useEffect } from "react";
 import type { MetaArgs } from "react-router";
 import { routeLocale } from "~/lib/i18n/routeLocale";
-import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
+import { Link, Navigate, useNavigate } from "react-router";
 import { ProductIdentity } from "~/components/layout/ProductIdentity";
 import { HeaderPreferences } from "~/components/preferences/HeaderPreferences";
 import { translate, useI18n } from "~/lib/i18n";
@@ -13,22 +16,28 @@ export function meta({ matches }: Pick<MetaArgs, "matches"> = { matches: [] })
     return [{ title: translate(routeLocale(matches), "auth.login.documentTitle") }];
 }
 
-function safeReturnPath(value: string | null): string
+const loginQueryGroups = ["from"] as const;
+const appOrigin = "https://approval.invalid";
+
+function parseReturnUrl(params: URLSearchParams): string | null
 {
-    return value && value.startsWith("/") && !value.startsWith("//") ? value : "/dashboard";
+    const value = params.get("from");
+    if (value === null) return "/dashboard";
+    return value.startsWith("/") && !value.startsWith("//") && !value.includes("\\") && URL.canParse(value, appOrigin)
+        && new URL(value, appOrigin).origin === appOrigin ? value : null;
 }
 
 export default function LoginRoute()
 {
-    const { status, signIn, logoutWarning, retryPending, retrySignOut } = useSession();
+    const { status, generation, signIn, logoutWarning, retryPending, retrySignOut } = useSession();
     const { t } = useI18n();
     useEffect(() =>
     {
         document.title = t("auth.login.documentTitle");
     }, [t]);
-    const [searchParams] = useSearchParams();
+    const { query, recovered, dismiss } = useRecoverableSearchParams(parseReturnUrl, loginQueryGroups, generation);
     const navigate = useNavigate();
-    const from = safeReturnPath(searchParams.get("from"));
+    const from = query ?? "/dashboard";
 
     if (status === "authenticated") return <Navigate to={from} replace />;
 
@@ -48,7 +57,8 @@ export default function LoginRoute()
                         <h1 className="text-xl font-semibold">{t("auth.login.title")}</h1>
                         <p className="text-sm text-muted-foreground">{t("auth.login.subtitle")}</p>
                     </div>
-                    {logoutWarning && <div role="alert">{t("auth.login.logoutWarning")} <button type="button" disabled={retryPending} onClick={() => void retrySignOut()}>{t("auth.login.retrySignOut")}</button></div>}
+                    <UrlParameterNotice visible={recovered} dismiss={dismiss} />
+                    {logoutWarning && <FeedbackNotice tone="warning" role="alert">{t("auth.login.logoutWarning")} <button type="button" disabled={retryPending} onClick={() => void retrySignOut()}>{t("auth.login.retrySignOut")}</button></FeedbackNotice>}
                     <LoginForm
                         onSubmit={async (credentials) =>
                         {
