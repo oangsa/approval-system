@@ -24,6 +24,19 @@ test("Back on a directly opened Invalid URL page returns to the landing page", a
     await expect(page.getByRole("heading", { name: "Keep every request moving." })).toBeVisible();
 });
 
+test("Back recovers safely when the browser has no Navigation API", async ({ page, context, baseURL }) =>
+{
+    await context.addInitScript(() => Object.defineProperty(window, "navigation", { configurable: true, value: undefined }));
+    await page.goto("/unavailable-demo-path");
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(page).toHaveURL("/");
+
+    const newTab = await context.newPage();
+    await newTab.goto("/unavailable-demo-path", { referer: new URL("/auth/login", baseURL).href });
+    await newTab.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(newTab).toHaveURL(/\/auth\/login$/);
+});
+
 test("invalid Delegations parameters are corrected without blocking the results", async ({ page, context }, testInfo) =>
 {
     await context.addCookies([{ name: "workflow_lang", value: "en", url: testInfo.project.use.baseURL! }]);

@@ -384,7 +384,7 @@ Reports use the shared search, applied filters, desktop tables, mobile cards and
 
 Use accessible toast for noncritical confirmations; destructive/irreversible operations require dialogs. Avoid success-only UI states that are not confirmed by API response. Never leak data from previous account/session while a new user loads.
 
-Unmatched browser paths redirect to the localized **Invalid URL** page at `/invalid-url`, which responds with HTTP 404. **Back** returns to the previous page when accessible in browser history and opens the public landing page on direct entry. Matched private record routes continue to use the generic unavailable state for missing or inaccessible records.
+Unmatched browser paths redirect to the localized **Invalid URL** page at `/invalid-url`, which responds with HTTP 404. **Back** returns to the previous page when accessible in browser history. Otherwise it opens the same-origin referring page if available, or the public landing page on direct entry. Matched private record routes continue to use the generic unavailable state for missing or inaccessible records.
 
 ## 14. Data-fetching and URL state
 

@@ -29,14 +29,20 @@ export default function InvalidUrlRoute()
     function goBack()
     {
         const navigation = (window as Window & { navigation?: { canGoBack: boolean } }).navigation;
-        if (navigation?.canGoBack ?? window.history.length > 1)
+        const historyIndex = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+        if (navigation?.canGoBack ?? historyIndex > 0)
         {
             void navigate(-1);
+            return;
         }
-        else
+
+        const referrer = document.referrer ? new URL(document.referrer) : null;
+        if (referrer?.origin === window.location.origin && referrer.pathname !== window.location.pathname)
         {
-            void navigate("/", { replace: true });
+            window.location.replace(referrer.href);
+            return;
         }
+        void navigate("/", { replace: true });
     }
 
     return <main className="mx-auto grid min-h-dvh max-w-lg items-center px-4 py-8">
