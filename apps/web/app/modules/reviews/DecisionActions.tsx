@@ -11,8 +11,8 @@ import { isApiFailure } from "~/api/errors";
 import { Button } from "~/components/ui/button";
 import { AuditTimeline } from "~/modules/requests/AuditTimeline";
 import { DecisionDialog } from "./DecisionDialog";
-interface IDecisionActionsProps { task: ApprovalTask; requestLabel: string; onReload: () => void; reason: string; onReason: (value: string) => void; onAccepted: () => void; onUnavailable: () => void; }
-export function DecisionActions({ task, requestLabel, onReload, reason, onReason, onAccepted, onUnavailable }: IDecisionActionsProps)
+interface IDecisionActionsProps { task: ApprovalTask; requestLabel: string; onReload: () => void; reason: string; reasonDecision: DecisionRequest["decision"] | null; onReason: (value: string, decision: DecisionRequest["decision"]) => void; onAccepted: () => void; onUnavailable: () => void; }
+export function DecisionActions({ task, requestLabel, onReload, reason, reasonDecision, onReason, onAccepted, onUnavailable }: IDecisionActionsProps)
 {
     const { t, locale } = useI18n();
     const { generation } = useSession();
@@ -32,6 +32,16 @@ export function DecisionActions({ task, requestLabel, onReload, reason, onReason
  alive.current = false;
 };
     }, []);
+    function openDecision(next: DecisionRequest["decision"])
+    {
+        if (reasonDecision !== next)
+        {
+            onReason("", next);
+            setError(null);
+        }
+        setDecision(next);
+    }
+
     async function confirm()
     {
         if (!decision || busy.current || stale) return;
@@ -78,7 +88,7 @@ export function DecisionActions({ task, requestLabel, onReload, reason, onReason
     const currentStage = success?.detail ? success.detail.currentStageNumber : success?.decision.currentStageNumber;
     if (success) return <section className="space-y-4"><FeedbackNotice tone="success">{t("reviews.DecisionRecorded")} {requestStatusLabel(success.detail?.status ?? success.decision.requestStatus, locale)}. {t("reviews.CurrentStage")} {currentStage === null ? t("reviews.NoActiveStage") : `${t("reviews.Stage")} ${currentStage}`}. {success.refreshFailed && t("reviews.RefreshFailed")}</FeedbackNotice><AuditTimeline requestId={task.requestId} /></section>;
     return <section aria-label={t("reviews.DecisionActions")} className="space-y-3">
-        {stale ? <div role="alert"><p>{t("reviews.ThisTaskChangedYourReasonHasBeenRetainedReloadBeforeDecidingAgain")}</p>{reason && <p>{t("reviews.SavedReason")}: {reason}</p>}<Button onClick={onReload}>{t("reviews.ReloadTask")}</Button></div> : <div className="flex flex-wrap gap-3"><Button disabled={pending} onClick={() => setDecision("APPROVE")}>{t("reviews.Approve")}</Button><Button disabled={pending} onClick={() => setDecision("RETURN")}>{t("reviews.Return")}</Button><Button className="bg-destructive px-4 py-2 text-destructive-foreground" disabled={pending} onClick={() => setDecision("REJECT")}>{t("reviews.Reject")}</Button></div>}
-        {decision && <DecisionDialog decision={decision} requestLabel={requestLabel} stageNumber={task.stageNumber} reason={reason} pending={pending} error={errorMessage} onReason={onReason} onCancel={() => setDecision(null)} onConfirm={() => void confirm()} />}
+        {stale ? <div role="alert"><p>{t("reviews.ThisTaskChangedYourReasonHasBeenRetainedReloadBeforeDecidingAgain")}</p>{reason && <p>{t("reviews.SavedReason")}: {reason}</p>}<Button onClick={onReload}>{t("reviews.ReloadTask")}</Button></div> : <div className="flex flex-wrap gap-3"><Button disabled={pending} onClick={() => openDecision("APPROVE")}>{t("reviews.Approve")}</Button><Button disabled={pending} onClick={() => openDecision("RETURN")}>{t("reviews.Return")}</Button><Button className="bg-destructive px-4 py-2 text-destructive-foreground" disabled={pending} onClick={() => openDecision("REJECT")}>{t("reviews.Reject")}</Button></div>}
+        {decision && <DecisionDialog decision={decision} requestLabel={requestLabel} stageNumber={task.stageNumber} reason={reason} pending={pending} error={errorMessage} onReason={(value) => onReason(value, decision)} onCancel={() => setDecision(null)} onConfirm={() => void confirm()} />}
     </section>;
 }

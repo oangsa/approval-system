@@ -1,3 +1,4 @@
+import type { DecisionRequest } from "@workflow/contracts";
 import { useI18n } from "~/lib/i18n";
 import { approverSlotLabel } from "~/modules/requests/requestPresentation";
 import { DecisionActions } from "./DecisionActions";
@@ -30,7 +31,7 @@ export function ReviewTaskPage()
     const { t, locale } = useI18n();
     const { taskId } = useParams();
     const { status, user, generation } = useSession();
-    const [reasonState, setReasonState] = useState({ scope: "", value: "" });
+    const [reasonState, setReasonState] = useState<{ scope: string; value: string; decision: DecisionRequest["decision"] | null }>({ scope: "", value: "", decision: null });
     const [acceptedScope, setAcceptedScope] = useState("");
     const scope = `${generation}:${user?.id}:${taskId}`;
     const [attempt, setAttempt] = useState(0);
@@ -75,9 +76,9 @@ export function ReviewTaskPage()
                 </dl>
                 <ApprovalProgress approvers={result.detail.currentApprovers} currentStageNumber={result.detail.currentStageNumber} />
             </section>}
-            <DecisionActions key={`${generation}:${taskId}:${result.task.version}`} task={result.task} requestLabel={result.detail.requestNumber ?? result.detail.title} reason={reasonState.scope === scope ? reasonState.value : ""} onReason={(value) => setReasonState({ scope, value })} onAccepted={() => setAcceptedScope(scope)} onUnavailable={() => setState({ key, result: null, errorKey: "reviews.ThisTaskIsUnavailable" })} onReload={() => setAttempt((value) => value + 1)} />
+            <DecisionActions key={`${generation}:${taskId}:${result.task.version}`} task={result.task} requestLabel={result.detail.requestNumber ?? result.detail.title} reason={savedReason} reasonDecision={reasonState.scope === scope ? reasonState.decision : null} onReason={(value, decision) => setReasonState({ scope, value, decision })} onAccepted={() => setAcceptedScope(scope)} onUnavailable={() => setState({ key, result: null, errorKey: "reviews.ThisTaskIsUnavailable" })} onReload={() => setAttempt((value) => value + 1)} />
             {acceptedScope !== scope && <><RequestResult detail={result.detail} definition={result.definition} /><AuditTimeline requestId={result.task.requestId} /></>}
         </> : <p role="status">{t("reviews.LoadingTask")}</p>}
-        {savedReason && (current?.errorKey || result && !result.task.canCurrentUserDecide) && <section aria-label={t("reviews.SavedDecisionReason")} className="space-y-3"><p>{t("reviews.SavedReason")}: {savedReason}</p><Button onClick={() => setReasonState({ scope, value: "" })}>{t("reviews.DiscardSavedReason")}</Button></section>}
+        {savedReason && (current?.errorKey || result && !result.task.canCurrentUserDecide) && <section aria-label={t("reviews.SavedDecisionReason")} className="space-y-3"><p>{t("reviews.SavedReason")}: {savedReason}</p><Button onClick={() => setReasonState({ scope, value: "", decision: null })}>{t("reviews.DiscardSavedReason")}</Button></section>}
     </div>;
 }
