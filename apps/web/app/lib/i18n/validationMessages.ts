@@ -1,4 +1,5 @@
 export const validationEn = {
+    "validation.configurationKeyFormat": "Start with a letter or number. Use only letters, numbers, hyphens, or underscores.",
     "validation.codeFormat": "Code must start with a letter and use letters, numbers, hyphens, or underscores.",
     "validation.fieldKeyFormat": "Field key must start with a lowercase letter and use letters, numbers, or underscores.",
     "validation.decimalFormat": "Enter a valid decimal with at most 6 decimal places.",
@@ -36,6 +37,7 @@ export const validationEn = {
     "validation.maximumBound": "maximum {bound}",
 } as const;
 export const validationTh: Record<keyof typeof validationEn, string> = {
+    "validation.configurationKeyFormat": "ขึ้นต้นด้วยตัวอักษรภาษาอังกฤษหรือตัวเลข ใช้ได้เฉพาะตัวอักษรภาษาอังกฤษ ตัวเลข ขีดกลาง และขีดล่าง",
     "validation.codeFormat": "รหัสต้องขึ้นต้นด้วยตัวอักษรภาษาอังกฤษ ใช้ได้เฉพาะตัวอักษรภาษาอังกฤษ ตัวเลข ขีดกลาง และขีดล่าง",
     "validation.fieldKeyFormat": "รหัสช่องข้อมูลต้องขึ้นต้นด้วยตัวอักษรภาษาอังกฤษตัวพิมพ์เล็ก ใช้ได้เฉพาะตัวอักษรภาษาอังกฤษ ตัวเลข และขีดล่าง",
     "validation.decimalFormat": "โปรดระบุตัวเลขที่มีทศนิยมไม่เกิน 6 ตำแหน่ง",

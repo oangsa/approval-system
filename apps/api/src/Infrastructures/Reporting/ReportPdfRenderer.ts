@@ -5,10 +5,10 @@ import PDFDocument from "pdfkit";
 import type { ReportSearch } from "@workflow/contracts";
 import type { IReportPdfDocumentInput, IReportPdfRenderer } from "../../Domains/Reporting/Ports";
 
-const REGULAR_FONT_FILE = "NotoSansThai-Regular.ttf";
-const BOLD_FONT_FILE = "NotoSansThai-Bold.ttf";
-const REGULAR_FONT_NAME = "NotoSansThai";
-const BOLD_FONT_NAME = "NotoSansThai-Bold";
+const REGULAR_FONT_FILE = "Sarabun-Regular.ttf";
+const BOLD_FONT_FILE = "Sarabun-Bold.ttf";
+const REGULAR_FONT_NAME = "Sarabun";
+const BOLD_FONT_NAME = "Sarabun-Bold";
 
 const PAGE_MARGIN = 48;
 const FOOTER_RESERVE = 32;
@@ -101,7 +101,7 @@ function formatPageScope(input: IReportPdfDocumentInput): string
 
 /**
  * Renders authorized aggregate report rows into a self-contained PDF buffer
- * with embedded Noto Sans Thai fonts and safe metadata only.
+ * with embedded Sarabun fonts and safe metadata only.
  */
 export class ReportPdfRenderer implements IReportPdfRenderer
 {
@@ -184,7 +184,7 @@ export class ReportPdfRenderer implements IReportPdfRenderer
             }
         }
 
-        throw new Error("Required Noto Sans Thai font files could not be resolved");
+        throw new Error("Required Sarabun font files could not be resolved");
     }
 
     private drawDocument(doc: PDFKit.PDFDocument, fonts: IResolvedFonts, input: IReportPdfDocumentInput): void

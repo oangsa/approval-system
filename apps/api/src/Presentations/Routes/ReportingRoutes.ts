@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { dashboardSchema, errorResponseSchema, reportAggregateRowSchema, reportSearchSchema } from "@workflow/contracts";
+import { dashboardSchema, errorResponseSchema, reportAggregateRowSchema, reportLabelLocaleSchema, reportSearchSchema } from "@workflow/contracts";
 import type { ReportingService } from "../../Applications/Reporting/ReportingService";
 import type { IIdentityHttpDependencies } from "../composition";
 import { requireAuthentication } from "../Guards/authentication";
@@ -17,6 +17,13 @@ export function createReportingOpenApi()
             },
         },
     };
+    const reportLabelLanguage = [{
+        name: "Accept-Language",
+        in: "header",
+        required: false,
+        description: "Use en or th to sort by displayed labels before pagination.",
+        schema: z.toJSONSchema(reportLabelLocaleSchema),
+    }];
     return {
         openapi: "3.1.0",
         info: { title: "Reporting API", version: "1.0.0" },
@@ -25,6 +32,7 @@ export function createReportingOpenApi()
             "/api/v1/reports/requests/search": {
                 post: {
                     security: [{ bearerAuth: [] }],
+                    parameters: reportLabelLanguage,
                     requestBody: reportRequestBody,
                     responses: {
                         "200": { ...response(z.array(reportAggregateRowSchema)), headers: { "X-Pagination": { schema: { type: "string" } } } },
@@ -35,6 +43,7 @@ export function createReportingOpenApi()
             "/api/v1/reports/requests/pdf": {
                 post: {
                     security: [{ bearerAuth: [] }],
+                    parameters: reportLabelLanguage,
                     requestBody: reportRequestBody,
                     responses: {
                         "200": {
@@ -76,7 +85,8 @@ async function parseReportSearchBody(request: Request)
     {
         throw new HttpError("VALIDATION_ERROR");
     }
-    return query.data;
+    const labelLocale = reportLabelLocaleSchema.safeParse(request.headers.get("accept-language")).data;
+    return { query: query.data, labelLocale };
 }
 
 export function registerReportingRoutes(app: {
@@ -91,15 +101,15 @@ export function registerReportingRoutes(app: {
     app.route("POST", "/api/v1/reports/requests/search", async ({ request }) =>
     {
         const actor = await requireAuthentication(request.headers.get("authorization"), identity.authenticate);
-        const query = await parseReportSearchBody(request);
-        const result = await service.Search(actor, query);
+        const { query, labelLocale } = await parseReportSearchBody(request);
+        const result = await service.Search(actor, query, labelLocale);
         return Response.json(z.array(reportAggregateRowSchema).parse(result.items), { headers: { "X-Pagination": JSON.stringify(result.pagination) } });
     }, { parse: "none" });
     app.route("POST", "/api/v1/reports/requests/pdf", async ({ request }) =>
     {
         const actor = await requireAuthentication(request.headers.get("authorization"), identity.authenticate);
-        const query = await parseReportSearchBody(request);
-        const pdfBytes = await service.ExportPdf(actor, query);
+        const { query, labelLocale } = await parseReportSearchBody(request);
+        const pdfBytes = await service.ExportPdf(actor, query, labelLocale);
         const payload = new Uint8Array(pdfBytes.byteLength);
         payload.set(pdfBytes);
         return new Response(payload, {

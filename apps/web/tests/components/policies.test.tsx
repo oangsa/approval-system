@@ -1,3 +1,5 @@
+import { createApprovalPolicySchema, createAssignmentRuleSchema, createBudgetPolicySchema } from "@workflow/contracts";
+import { configurationError } from "../../app/modules/admin/policies/configurationError";
 import { LanguageControl } from "../../app/components/preferences/LanguageControl";
 import { PreferencesProvider } from "../../app/modules/preferences/preferencesContext";
 import { translate } from "../../app/lib/i18n";
@@ -275,4 +277,16 @@ test("ConfigurationReference updates localized type label across en -> th -> en 
     await user.click(screen.getByRole("button", { name: "English" }));
     expect(screen.getByText("ONE — One")).toBeVisible();
     expect(lookupSelection).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+    [createApprovalPolicySchema.safeParse({ code: "", typeId: "", priority: 0, stages: [{ stageNumber: 1, reviewerAssignmentKeys: [] }] }), ["Policy code", "Request type", "Stage 1 assignment keys"], ["typeId", "reviewerAssignmentKeys"]],
+    [createAssignmentRuleSchema.safeParse({ key: "", reviewerUserIds: [], isActive: true }), ["Assignment key", "Eligible reviewers"], ["reviewerUserIds"]],
+    [createBudgetPolicySchema.safeParse({ typeId: "", maxAmount: "", isActive: true }), ["Request type", "Maximum amount"], ["typeId", "maxAmount"]],
+] as const)("configuration validation uses form labels and deduplicates field issues", (result, labels, rawFields) =>
+{
+    expect(result.success).toBe(false);
+    const error = configurationError(result.error, "Fallback", "en");
+    for (const label of labels) expect(error.split(label)).toHaveLength(2);
+    for (const rawField of rawFields) expect(error).not.toContain(rawField);
 });

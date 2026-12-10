@@ -490,3 +490,45 @@ test("FT-050-G concurrent PDF reads are internally consistent and create zero pe
     expect(await db.select().from(requestAuditEvents)).toEqual(beforeAudit);
     expect(await db.select().from(requestOutboxEvents)).toEqual(beforeOutbox);
 });
+
+test("Thai label sorting is applied before pagination and shared with PDF export", async () =>
+{
+    const fixture = await reportingFixture(db);
+    const actor = await fixture.actor(fixture.ownerId, ["REQUESTER"]);
+    const query = reportSearchSchema.parse({ dimension: "STATUS", orderBy: "label asc", pageSize: 2, pageNumber: 2 });
+
+    expect((await service.Search(actor, query)).items.map(({ key }) => key)).toEqual(["PENDING", "REJECTED"]);
+    const thai = await service.Search(actor, query, "th");
+    expect(thai.items.map(({ key }) => key)).toEqual(["REJECTED", "PENDING"]);
+    expect(thai.pagination).toMatchObject({ currentPage: 2, totalCount: 6, totalPages: 3 });
+    expect((await service.Search(actor, { ...query, pageNumber: 1 }, "th")).items.map(({ key }) => key))
+        .toEqual(["DRAFT", "WITHDRAWN"]);
+    expect((await service.Search(actor, { ...query, pageNumber: 1, orderBy: "label desc" }, "th")).items.map(({ key }) => key))
+        .toEqual(["APPROVED", "RETURNED"]);
+    const outcomes = reportSearchSchema.parse({ dimension: "OUTCOME", orderBy: "label asc", searchTerm: { name: "label", value: "REJ" } });
+    expect((await service.Search(actor, outcomes, "th")).items.map(({ key }) => key)).toEqual(["REJECTED"]);
+
+    const bytes = await service.ExportPdf(actor, query, "th");
+    const { fullText } = await extractPdfText(bytes);
+    expect(fullText).toContain("REJECTED 1");
+    expect(fullText).toContain("PENDING 1");
+    expect(fullText.indexOf("REJECTED 1")).toBeLessThan(fullText.indexOf("PENDING 1"));
+    expect(fullText).not.toContain("APPROVED 1");
+});
+
+test("Thai department labels sort using Thai collation, including the unassigned group", async () =>
+{
+    const fixture = await reportingFixture(db);
+    const actor = await fixture.actor(fixture.ownerId, ["REQUESTER"]);
+    const departmentId = randomUUID();
+    await db.update(departments).set({ name: `เก็บเอกสาร ${fixture.departmentId}` }).where(eq(departments.id, fixture.departmentId));
+    await db.insert(departments).values({ id: departmentId, code: departmentId, name: `ขนส่ง ${departmentId}` });
+    await db.insert(requests).values({
+        id: randomUUID(), requesterId: fixture.ownerId, typeId: fixture.typeId, departmentId,
+        title: "Delivery fixture", justification: "Private", priority: "MEDIUM", status: "DRAFT",
+    });
+
+    const query = reportSearchSchema.parse({ dimension: "DEPARTMENT", orderBy: "label asc" });
+    expect((await service.Search(actor, query, "th")).items.map(({ key }) => key))
+        .toEqual([fixture.departmentId, departmentId, "UNASSIGNED"]);
+});

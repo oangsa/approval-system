@@ -123,7 +123,10 @@ describe("AttachmentRules", () =>
                 bytes: new Uint8Array(0),
                 existingRevisionAttachmentCount: 0,
             }),
-        ).toThrowError(expect.objectContaining<Partial<RequestError>>({ code: "VALIDATION_ERROR" }));
+        ).toThrowError(expect.objectContaining<Partial<RequestError>>({
+            code: "VALIDATION_ERROR",
+            details: [expect.objectContaining({ field: "file", code: "ATTACHMENT_EMPTY" })],
+        }));
 
         for (const badName of ["...", "   ", "../../", "\"\"\x01"])
         {
@@ -220,6 +223,9 @@ describe("AttachmentRules", () =>
                 bytes: pdfBytes(),
                 existingRevisionAttachmentCount: 10,
             }),
-        ).toThrowError(expect.objectContaining<Partial<RequestError>>({ code: "VALIDATION_ERROR" }));
+        ).toThrowError(expect.objectContaining<Partial<RequestError>>({
+            code: "VALIDATION_ERROR",
+            details: [expect.objectContaining({ field: "file", code: "ATTACHMENT_LIMIT_REACHED" })],
+        }));
     });
 });
