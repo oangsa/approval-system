@@ -45,7 +45,7 @@ Both report endpoints accept a single `Accept-Language: en` or `Accept-Language:
   - CORS headers when `Origin` is allowed (`Access-Control-Expose-Headers` includes `X-Pagination, X-Request-Id, Location, Content-Disposition`).
 - **Body:** Raw PDF binary bytes (`%PDF-1.x` header through `%%EOF` trailer) rendered by PDFKit with embedded Sarabun. **No JSON success wrapper.**
 - **Scope & Content Parity:**
-  - Exported rows, group labels, counts, and page totals (`currentPage` / `totalPages` / `totalCount`) are produced from the exact `ReportingService.Search()` snapshot for the same `ReportSearch` payload.
+  - Exported rows, group labels, counts, and page totals (`currentPage` / `totalPages` / `totalCount`) are produced from the exact `ReportingService.Search()` snapshot for the same `ReportSearch` payload and label-sort language.
   - **Requester only:** aggregates over own requests.
   - **Reviewer only:** aggregates over requests with an actionable non-self slot in the active stage/cycle; historic-only handlers gain zero visibility.
   - **Administrator:** organization-wide aggregate counts only; zero private request titles, fields, line items, comments, attachments, or requester PII appear in the PDF.

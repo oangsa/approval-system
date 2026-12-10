@@ -7600,3 +7600,31 @@ reflection/output: Reproduced the lost rejection reason after a stale-task reloa
 @oangsa
 prompt: commit, and push
 reflection/output: Prepared the verified stale-task draft retention fix and its regression tests for the existing PR #120 branch. The workspace check passed 1,025 Vitest tests, and all eight Chromium approval tests passed.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: B01 — Incomplete issue and acceptance-test traceability
+Blocking
+Documentation and acceptance coverage · Medium severity
+Violated requirements: AGENTS.md Testing and Git Rules, Sprint 3 delivery rules, Issue #17 traceability requirements, I17-AC02, I17-AC03, D17-01.
+
+Affected files:
+PR #120 description
+docs/features/pdf-report-design-localization/acceptance-criteria.md
+docs/features/pdf-report-design-localization/sts.md
+docs/features/pdf-report-design-localization/verification.md
+docs/specs/api-specs.md
+docs/specs/test.md
+docs/specs/traceability.md
+
+Current behavior
+
+The PR introduces a new API behavior through the Accept-Language header, which determines server-side report ordering before pagination.
+
+This behavior is implemented across the API, application, repository and frontend layers. The feature API and UI contracts have been updated, and executable tests exist.
+
+However, the new behavior is not completely propagated through the authoritative specifications and acceptance-test mappings. 
+
+Please update the specs and commit before push
+reflection/output: Recorded locale-aware report ordering and export parity in API §6.8, Issue #17 acceptance criteria, the STS, central test and traceability specifications, and the verification ledger. Reran the focused web, API, PostgreSQL and Chromium suites for PR #120.
