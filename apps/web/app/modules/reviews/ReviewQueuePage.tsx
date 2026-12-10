@@ -1,5 +1,5 @@
 import { UrlParameterNotice } from "~/components/navigation/UrlParameterNotice";
-import { useRecoverableSearchParams } from "~/components/navigation/useRecoverableSearchParams";
+import { dateRangeParams, useRecoverableSearchParams } from "~/components/navigation/useRecoverableSearchParams";
 import { CollectionFilterButton, CollectionFilterChips, CollectionFilterEditor } from "~/components/collections/CollectionFilterControls";
 import { CollectionSearchField } from "~/components/collections/CollectionSearchField";
 import { useI18n } from "~/lib/i18n";
@@ -41,7 +41,7 @@ function writeFilters(params: URLSearchParams, filters: typeof emptyFilters)
     return next;
 }
 
-const reviewQueryGroups = ["search", "stage", "due", "status", ["dueFrom", "dueTo"], "sort", "page", "pageSize"] as const;
+const reviewQueryGroups = ["search", "stage", "due", "status", dateRangeParams("dueFrom", "dueTo"), "sort", "page", "pageSize"] as const;
 const parseReviewUrl = (params: URLSearchParams) => buildReviewQueueQuery(params).query ?? null;
 
 export function ReviewQueuePage()

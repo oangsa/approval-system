@@ -1,5 +1,5 @@
 import { UrlParameterNotice } from "~/components/navigation/UrlParameterNotice";
-import { useRecoverableSearchParams } from "~/components/navigation/useRecoverableSearchParams";
+import { dateRangeParams, useRecoverableSearchParams } from "~/components/navigation/useRecoverableSearchParams";
 import { useI18n } from "~/lib/i18n";
 import { presentLocalizedFailure } from "~/lib/i18n/errors";
 import { formatInstantBangkok } from "~/lib/i18n/formatters";
@@ -40,8 +40,8 @@ interface IRequesterListContentProps
 
 const requestQueryGroups = [
     "page", "pageSize", "sort", "search", "typeId", "priority",
-    ["status", "statusCondition"], ["createdFrom", "createdTo"], ["updatedOn", "updatedFrom", "updatedTo"],
-    ["submitted", "submittedFrom", "submittedTo"], ["number", "numberCondition"], ["title", "titleCondition"],
+    ["status", "statusCondition"], dateRangeParams("createdFrom", "createdTo"), dateRangeParams("updatedFrom", "updatedTo", "updatedOn"),
+    dateRangeParams("submittedFrom", "submittedTo", "submitted"), ["number", "numberCondition"], ["title", "titleCondition"],
 ] as const;
 const parseRequestUrl = (params: URLSearchParams) => buildRequestQuery(params).query ?? null;
 

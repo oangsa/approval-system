@@ -85,6 +85,45 @@ for (const { path, invalid, kept, endpoint, email, expected } of searchRecoveryC
     });
 }
 
+const rangeRecoveryCases = [
+    { path: "/requests", from: "createdFrom", to: "createdTo", kept: "priority=HIGH", field: "createdAt", endpoint: "/requests/search", email: "requester-a@example.test" },
+    { path: "/reviews", from: "dueFrom", to: "dueTo", kept: "stage=2", field: "dueAt", endpoint: "/approval-tasks/search", email: "reviewer@example.test" },
+    { path: "/reports", from: "createdFrom", to: "createdTo", kept: "dimension=TYPE", field: "createdAt", endpoint: "/reports/requests/search", email: "requester-a@example.test" },
+    { path: "/admin/escalations", from: "dueFrom", to: "dueTo", kept: "stage=2", field: "dueAt", endpoint: "/admin/approval-tasks/search", email: "admin@example.test" },
+];
+
+for (const { path, from, to, kept, field, endpoint, email } of rangeRecoveryCases)
+{
+    test(`${path} keeps a valid new date bound when the previous companion conflicts`, async ({ page, context, baseURL }) =>
+    {
+        const admin = path === "/admin/escalations";
+        const suffix = admin ? "T09%3A00" : "";
+        const independent = admin ? kept : `${kept}&unrelated=keep`;
+        const previous = `${path}?${from}=2026-12-01${suffix}&${to}=2026-12-05${suffix}&${independent}`;
+        const proposed = `${path}?${from}=2026-12-10${suffix}&${to}=bad&${independent}#main-content`;
+        await context.addCookies([{ name: "workflow_lang", value: "en", url: baseURL! }]);
+        await loginIssue17(page, email);
+        await context.addCookies([{ name: "workflow_lang", value: "th", url: baseURL! }]);
+        const initial = page.waitForResponse((response) => response.url().endsWith(endpoint));
+        await page.goto(previous);
+        expect((await initial).status()).toBe(200);
+        const request = page.waitForRequest((item) => item.url().endsWith(endpoint));
+        await page.evaluate((url) =>
+        {
+            const state = { ...window.history.state, idx: window.history.state.idx + 1, key: "range-recovery-test" };
+            window.history.pushState(state, "", url);
+            window.dispatchEvent(new PopStateEvent("popstate", { state }));
+        }, proposed);
+        await expect(page.getByRole("status").filter({ hasText: "ตัวเลือกใน URL ไม่ถูกต้อง ระบบกู้คืนการตั้งค่าแล้ว" })).toBeVisible();
+        await expect(page).toHaveURL(`${path}?${from}=2026-12-10${suffix}&${independent}#main-content`);
+        expect((await request).postDataJSON().search.filter((filter: { name: string }) => filter.name === field)).toEqual([
+            { name: field, condition: "GREATEROREQUAL", value: admin ? "2026-12-10T02:00:00.000Z" : "2026-12-09T17:00:00.000Z" },
+        ]);
+        await page.goBack();
+        await expect(page).toHaveURL(previous);
+    });
+}
+
 test("sign in clears an invalid return destination", async ({ page }) =>
 {
     await page.goto("/auth/login?from=%2F%5Coutside.example");

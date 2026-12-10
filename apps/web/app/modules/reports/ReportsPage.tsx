@@ -1,6 +1,6 @@
 import { FeedbackNotice } from "~/components/feedback/FeedbackNotice";
 import { UrlParameterNotice } from "~/components/navigation/UrlParameterNotice";
-import { useRecoverableSearchParams } from "~/components/navigation/useRecoverableSearchParams";
+import { dateRangeParams, useRecoverableSearchParams } from "~/components/navigation/useRecoverableSearchParams";
 import { useI18n } from "~/lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { Download, Loader2 } from "lucide-react";
@@ -20,7 +20,7 @@ import { ReportFiltersDialog } from "./ReportFilters";
 import { buildReportQuery, emptyReportFilters, readReportFilters, writeReportFilters } from "./reportQuery";
 
 const reportQueryGroups = ["dimension", "page", "pageSize", "sort", "search", "typeId", "departmentId",
-    ["status", "statusCondition"], ["createdFrom", "createdTo"]] as const;
+    ["status", "statusCondition"], dateRangeParams("createdFrom", "createdTo")] as const;
 const parseReportUrl = (params: URLSearchParams) => buildReportQuery(params).query ?? null;
 
 export function ReportsPage()
