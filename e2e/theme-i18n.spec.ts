@@ -19,8 +19,14 @@ test("E2E-14: first-paint preferences, manual overrides and live system theme su
     expect(html).toContain('data-theme="system"');
     await expect(page.locator("html")).toHaveClass(/dark/);
     await expect(page.locator("html")).toHaveAttribute("lang", "th");
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(page.locator("html")).not.toHaveClass(/dark/);
+    await expect(page.getByRole("button", { name: "เปลี่ยนเป็นธีมมืด", exact: true })).toBeVisible();
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect(page.locator("html")).toHaveClass(/dark/);
     const background = await page.locator("body").evaluate((body) => getComputedStyle(body).backgroundColor);
-    await page.getByRole("combobox", { name: "ธีม", exact: true }).selectOption("light");
+    const switchToLight = page.getByRole("button", { name: "เปลี่ยนเป็นธีมสว่าง", exact: true });
+    await switchToLight.press("Enter");
     await expect(page.locator("html")).not.toHaveClass(/dark/);
     const english = page.getByRole("button", { name: "English", exact: true });
     await expect(english).toHaveText("ไทย / EN");
@@ -33,10 +39,11 @@ test("E2E-14: first-paint preferences, manual overrides and live system theme su
     const cookies = await context.cookies();
     expect(cookies.find((cookie) => cookie.name === "workflow_theme")?.value).toBe("light");
     expect(cookies.find((cookie) => cookie.name === "workflow_lang")?.value).toBe("en");
-    await page.getByRole("combobox", { name: "Theme", exact: true }).selectOption("system");
     await page.emulateMedia({ colorScheme: "light" });
     await expect(page.locator("html")).not.toHaveClass(/dark/);
     await page.emulateMedia({ colorScheme: "dark" });
+    await expect(page.locator("html")).not.toHaveClass(/dark/);
+    await page.getByRole("button", { name: "Switch to dark mode", exact: true }).click();
     await expect(page.locator("html")).toHaveClass(/dark/);
     await page.getByRole("button", { name: "ไทย", exact: true }).click();
     await page.reload();
@@ -59,7 +66,7 @@ test("OPS-05: delivered authenticated screens use persisted locale/theme without
     await page.locator("header").getByRole("button", { name: "ไทย", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("lang", "th");
     await expect(page.locator('input[id="title"]')).toHaveValue("Preference continuity evidence");
-    await page.locator("header").getByRole("combobox", { name: "ธีม", exact: true }).selectOption("light");
+    await page.locator("header").getByRole("button", { name: "เปลี่ยนเป็นธีมสว่าง", exact: true }).click();
     await expect(page.locator('input[id="title"]')).toHaveValue("Preference continuity evidence");
     for (const path of ["/dashboard", "/requests", "/reports", "/settings"])
     {
@@ -123,7 +130,7 @@ test("OPS-05: public account forms preserve drafts across locale changes and sha
     await expect(page.getByRole("heading", { name: "สร้างบัญชี", exact: true })).toBeVisible();
     await expect(name).toHaveValue("Account integration draft");
     await expect(email).toHaveValue("draft@example.test");
-    await page.getByRole("combobox", { name: "ธีม", exact: true }).selectOption("dark");
+    await page.getByRole("button", { name: "เปลี่ยนเป็นธีมมืด", exact: true }).click();
     await expectNoPageOverflow(page);
     await page.screenshot({ path: testInfo.outputPath("register-th-dark-mobile.png"), fullPage: true });
     await page.reload();
@@ -135,7 +142,7 @@ test("OPS-05: public account forms preserve drafts across locale changes and sha
         await page.goto(path);
         await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
         await expect(page.getByRole("button", { name: "English", exact: true })).toHaveText("ไทย / EN");
-        await expect(page.getByRole("combobox", { name: "ธีม", exact: true })).toHaveValue("dark");
+        await expect(page.getByRole("button", { name: "เปลี่ยนเป็นธีมสว่าง", exact: true })).toBeVisible();
         await expectNoPageOverflow(page);
     }
 });

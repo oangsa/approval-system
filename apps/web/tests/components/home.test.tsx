@@ -25,7 +25,7 @@ test("public landing explains the workflow with working sign-in and overview des
     expect(screen.queryByText(/Lab 5 release/)).not.toBeInTheDocument();
     expect(within(screen.getByRole("main")).queryByRole("button")).not.toBeInTheDocument();
     const header = within(screen.getByRole("banner"));
-    expect(header.getByRole("combobox", { name: "Theme" })).toBeVisible();
+    expect(header.getByRole("button", { name: "Switch to dark mode" })).toBeVisible();
     expect(header.getByRole("button", { name: "ไทย" })).toBeVisible();
 });
 

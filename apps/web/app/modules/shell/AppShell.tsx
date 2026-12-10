@@ -159,7 +159,7 @@ export function AppShell({ children }: IAppShellProps)
                                 <div className="border-b px-3 py-2"><p className="truncate text-sm font-medium">{user.displayName}</p><p className="mt-1 truncate text-xs text-muted-foreground">{user.email}</p><p className="mt-1 text-xs text-muted-foreground">{user.roles.map((role) => t(`roles.${role}`)).join(", ")}</p></div>
                                 <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2 sm:hidden">
                                     <LanguageControl variant="compact" />
-                                    <ThemeControl variant="compact" />
+                                    <ThemeControl variant="toggle" />
                                 </div>
                                 <ActionButton variant="danger" type="button" className="mt-1 w-full justify-start px-3" onClick={() => void handleSignOut()}><LogOut aria-hidden="true" className="size-4" />{t("shell.signOut")}</ActionButton>
                             </div>}

@@ -20,9 +20,9 @@
 
 ## 2. Theme Contract (`System / Light / Dark`, `O24`, `D17-02`)
 
-- **Controls:** Accessible `System / Light / Dark` selector placed in:
-  1. The `AppShell` sticky header (always reachable across authenticated routes) and public header/landing/auth shell (reachable on first visit before sign-in).
-  2. `/settings` under a `Preferences` / `Appearance` section.
+- **Controls**
+  - The public header and authenticated shell use a Sun/Moon button that switches between Light and Dark. Its localized accessible name describes the next theme. On narrow authenticated screens it sits in the account panel.
+  - The `/settings` preferences section offers System, Light, and Dark.
 - **Initial Resolution & Persistence:**
   - First visit (no `workflow_theme` cookie) defaults to `system` and follows OS `prefers-color-scheme`.
   - Switching to `light` or `dark` writes `workflow_theme` cookie (`Path=/; SameSite=Lax`) and applies/removes `.dark` on `<html>`.
