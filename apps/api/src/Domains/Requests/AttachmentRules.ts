@@ -297,7 +297,7 @@ export function ValidateAttachmentUpload(
         throw new RequestError("VALIDATION_ERROR", [
             {
                 field: "file",
-                code: "VALIDATION_ERROR",
+                code: "ATTACHMENT_LIMIT_REACHED",
                 message: `A revision can contain at most ${MAX_ATTACHMENTS_PER_REVISION} attachments.`,
             },
         ]);
@@ -308,7 +308,7 @@ export function ValidateAttachmentUpload(
     if (input.bytes.byteLength <= 0)
     {
         throw new RequestError("VALIDATION_ERROR", [
-            { field: "file", code: "VALIDATION_ERROR", message: "Attachment file must not be empty." },
+            { field: "file", code: "ATTACHMENT_EMPTY", message: "Attachment file must not be empty." },
         ]);
     }
 

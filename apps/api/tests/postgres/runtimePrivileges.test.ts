@@ -1,3 +1,8 @@
+import { AccountService } from "../../src/Applications/Accounts/AccountService";
+import { AccountRepository } from "../../src/Infrastructures/Database/Repositories/AccountRepository";
+import { LoginThrottle } from "../../src/Infrastructures/Security/LoginThrottle";
+import { PasswordHasher } from "../../src/Infrastructures/Security/PasswordHasher";
+import { RecoverySecrets } from "../../src/Infrastructures/Security/RecoverySecrets";
 import { ConfigurationService } from "../../src/Applications/Policies/ConfigurationService";
 import { ConfigurationRepository } from "../../src/Infrastructures/Database/Repositories/ConfigurationRepository";
 import { randomUUID } from "node:crypto";
@@ -14,7 +19,7 @@ import { RequestService } from "../../src/Applications/Requests/RequestService";
 import { RequestTypeService } from "../../src/Applications/RequestTypes/RequestTypeService";
 import { DecisionService } from "../../src/Applications/Approvals/DecisionService";
 import { RequestTypeRepository } from "../../src/Infrastructures/Database/Repositories/RequestTypeRepository";
-import { approvalTaskSearchSchema, attachmentQuerySchema, bulkDecisionRequestSchema, commentQuerySchema, delegationSearchSchema, notificationSearchSchema } from "@workflow/contracts";
+import { approvalTaskSearchSchema, attachmentQuerySchema, bulkDecisionRequestSchema, commentQuerySchema, configurationSearchSchema, delegationSearchSchema, notificationSearchSchema } from "@workflow/contracts";
 import { AssignmentService } from "../../src/Applications/Assignments/AssignmentService";
 import { AttachmentService } from "../../src/Applications/Requests/AttachmentService";
 import { CommentService } from "../../src/Applications/Requests/CommentService";
@@ -445,6 +450,78 @@ test("scoped runtime grants support workflow and identity operations without sch
         expect(publishedPolicy.versionNumber).toBe(1);
         const budget = await configuration.Budget(adminActor, null, { typeId: createdType.id, departmentId: null, maxAmount: "100.10", isActive: true });
         expect((await configuration.Budget(adminActor, budget.id, { expectedVersion: 0, maxAmount: "100.20" })).version).toBe(1);
+
+        // Simulate an upgrade from older runtime grants with migrations 0024–0026 already repaired.
+        const approveOrReject = [];
+        for (const decision of ["APPROVE", "REJECT"] as const)
+        {
+            const pendingDraft = await requests.Mutate(requester, "create", null, {
+                typeId: seededTypeId, formDefinitionVersionId: seededVersionId, title: `Runtime ${decision}`,
+                justification: "Verify decision privileges", priority: "MEDIUM", fields: { category: "OPERATIONS" },
+            }, randomUUID());
+            const pending = await requests.Mutate(requester, "submit", pendingDraft.id, { expectedVersion: 0 }, randomUUID());
+            const currentTask = pending.currentApprovers[0]!;
+            const body = decision === "APPROVE"
+                ? { decision, expectedVersion: 0 }
+                : { decision, expectedVersion: 0, reason: "Synthetic rejection reason" };
+            approveOrReject.push({ requestId: pending.id, slotId: currentTask.slotId, body, key: randomUUID() });
+        }
+
+        const clock = { Now: () => new Date() };
+        const accounts = new AccountService({ Run: (operation) => tx.transaction((nested) => operation(new AccountRepository(nested))) },
+            new PasswordHasher(), new RecoverySecrets(), new LoginThrottle(clock), clock);
+        const policySearch = configurationSearchSchema("approval-policies").parse({
+            search: [{ name: "code", condition: "EQUAL", value: draftPolicy.code }],
+        });
+        const searchPolicies = () => tx.transaction((nested) =>
+            new ConfigurationService({ Run: (operation) => operation(new ConfigurationRepository(nested)) })
+                .Search(adminActor, "approval-policies", policySearch));
+        const departmentInput = { code: "RUNTIME_UAT", name: "Runtime test department" };
+        const createUser = (departmentId: string) => accounts.CreateUser(adminActor, {
+            email: `runtime-${adminId}@example.invalid`, displayName: "Runtime requester",
+            initialPassword: "Synthetic-test-password-42!", departmentId, roles: ["REQUESTER"],
+        });
+        const createType = () => tx.transaction((nested) =>
+            new RequestTypeService({ Run: (operation) => operation(new RequestTypeRepository(nested)) })
+                .Create(adminActor, { code: "RUNTIME_UAT", name: { en: "Runtime test type" }, monetary: false, supportsLineItems: false, fields: [] }, randomUUID()));
+
+        await tx.execute(sql`RESET ROLE`);
+        await tx.execute(sql`REVOKE UPDATE (updated_at) ON public.approval_slots FROM approval_runtime`);
+        await tx.execute(sql`REVOKE SELECT ON public.approval_policies, public.request_type_idempotency_records FROM approval_runtime`);
+        await tx.execute(sql`REVOKE INSERT ON public.departments, public.users FROM approval_runtime`);
+        await tx.execute(sql`SET LOCAL ROLE approval_runtime`);
+        const denied = (table: string) => ({ cause: { code: "42501", message: `permission denied for table ${table}` } });
+        for (const { requestId, slotId, body, key } of approveOrReject)
+        {
+            await expect(decisions.Decide(reviewer, slotId, body, key)).rejects.toMatchObject(denied("approval_slots"));
+            expect(await tx.execute(sql`SELECT status FROM public.requests WHERE id = ${requestId}`)).toEqual([{ status: "PENDING" }]);
+            expect(await tx.execute(sql`SELECT id FROM public.approval_decisions WHERE slot_id = ${slotId}`)).toEqual([]);
+        }
+        await expect(searchPolicies()).rejects.toMatchObject(denied("approval_policies"));
+        await expect(accounts.CreateDepartment(adminActor, departmentInput)).rejects.toMatchObject(denied("departments"));
+        await expect(createUser(requester.department!.id)).rejects.toMatchObject(denied("users"));
+        await expect(createType()).rejects.toMatchObject(denied("request_type_idempotency_records"));
+
+        await tx.execute(sql`RESET ROLE`);
+        const workflowGrants = readFileSync(new URL("../../src/Infrastructures/Database/migrations/0027_workflow-admin-runtime-grants.sql", import.meta.url), "utf8");
+        await tx.execute(sql.raw(workflowGrants));
+        await tx.execute(sql.raw(workflowGrants));
+        await tx.execute(sql`SET LOCAL ROLE approval_runtime`);
+        for (const { requestId, slotId, body, key } of approveOrReject)
+        {
+            const status = body.decision === "APPROVE" ? "APPROVED" : "REJECTED";
+            const result = await decisions.Decide(reviewer, slotId, body, key);
+            expect(result.requestStatus).toBe(status);
+            expect(await decisions.Decide(reviewer, slotId, body, key)).toEqual(result);
+            expect(await tx.execute(sql`SELECT status FROM public.requests WHERE id = ${requestId}`)).toEqual([{ status }]);
+            expect(await tx.execute(sql`SELECT event_type AS "eventType" FROM public.audit_events WHERE decision_id = ${result.decisionId}`))
+                .toEqual([{ eventType: `DECISION_${body.decision}` }]);
+        }
+        expect((await searchPolicies()).items).toEqual(expect.arrayContaining([expect.objectContaining({ id: draftPolicy.id })]));
+        const department = await accounts.CreateDepartment(adminActor, departmentInput);
+        expect(department).toMatchObject(departmentInput);
+        expect((await createUser(department!.id)).summary).toMatchObject({ roles: ["REQUESTER"], department: { id: department!.id } });
+        expect(await createType()).toMatchObject({ code: "RUNTIME_UAT" });
 
         await tx.execute(sql`RESET ROLE`);
         await tx.execute(sql`UPDATE public.user_roles SET role_code = 'REVIEWER' WHERE user_id = ${requester.account.id} AND role_code = 'REQUESTER'`);

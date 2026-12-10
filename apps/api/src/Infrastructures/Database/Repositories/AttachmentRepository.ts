@@ -224,7 +224,7 @@ export class AttachmentRepository implements IAttachmentRepository
                 details: [
                     {
                         field: "file",
-                        code: "VALIDATION_ERROR",
+                        code: "ATTACHMENT_LIMIT_REACHED",
                         message: `A revision can contain at most ${MAX_ATTACHMENTS_PER_REVISION} attachments.`,
                     },
                 ],

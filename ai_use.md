@@ -7241,3 +7241,390 @@ reflection/output: Reproduced PostgreSQL 42501 on comment reads and posts after 
 @oangsa
 prompt: make sure I can run for all roles then commit push and open pr to sprint-3-staging before request @kittipicha as a reviewer
 reflection/output: Extended the restricted PostgreSQL regression to cover a foreign requester, a read-only owner, a reviewer after their decision, and an active delegate before and after revocation. All 24 targeted PostgreSQL tests passed. Prepared scoped commits for the staging PR. Verified that the requested spelling returns GitHub 404 and that @kittipichcha is the repository collaborator who reviewed PR #114.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: verify these finding and fix if true
+
+# Consolidated black-box, security and UAT report
+
+Target: https://approval-system.oangsa.com/auth/login  
+Test date: 10 December 2026, Asia/Bangkok  
+Overall recommendation: **hold UAT sign-off**. Core decisions, comments and several administrative creation flows failed. Some expanded scenarios remain unfinished because browser execution was rejected on reported usage-limit grounds.
+
+This is the single master report for all testing in this chat. It includes all recorded functional findings, UAT observations, security exposure and hardening notes, executed results, role coverage, retained test data and remaining work. Other role reports, screenshots, JSON and the PDF remain supporting evidence; reading them is not required to identify the findings and gaps below. No live tests were repeated merely to consolidate this document.
+
+## Method, UML and execution limits
+
+Requester, reviewer, administrator and security agents tested the deployed interface and externally observable browser traffic. Independent work ran in parallel; shared checks used explicit before/after handoffs. Application source, internal specifications and database were not inspected. No existing supplied account, live business rule or real request decision was changed. No application repairs, commits, pushes or deployment were performed.
+
+The [UML use-case map](extended/use-cases.png), [SVG](extended/use-cases.svg) and [PlantUML source](extended/use-cases.puml) preceded the [X01-X12 cross-role plan](extended/cross-role-plan.md). A visible management area does not establish that every CRUD action exists or works. Formal specification compliance, stakeholder sign-off, exhaustive penetration testing and database transaction correctness are not claimed.
+
+After an interruption, a fresh requester list confirmed exactly one REQ-00000017; it was not resubmitted. Automatic approval review rejected the reviewer's Chrome launch for a reported usage limit before execution. No reviewer READY was given, so REQ17 was not withdrawn. Already-approved results were retained; no rejected command was bypassed. This execution limit is distinct from the application's HTTP 500 failures.
+
+An initial reviewer login failure was caused by a tester omitting password punctuation. Correct credentials worked; the tester error and earlier local browser/DNS failures are excluded from application findings. Secrets, raw authentication payloads and session tokens are not included.
+
+## Findings register
+
+All findings and observations from the initial, expanded, role and UX reports appear here. Repeated observations are merged under the existing IDs. Similar HTTP errors do not establish a common internal cause. Severity describes the observed impact; untested scenarios are not findings or passes.
+
+| ID | Severity / classification | Finding | Status |
+| --- | --- | --- | --- |
+| F-01 | High, functional | Approval and rejection return HTTP 500; tested requests remain Pending. | Confirmed on test requests. |
+| F-02 | Medium, functional | Administrator approval-policy list and Retry return HTTP 500. | Reproduced. |
+| F-03 | High for discussion workflow | Comments fail to load for requester and assigned reviewer; no comment input appears. | Confirmed on REQ14; wider record scope unknown. |
+| F-04a | High, functional | Test department creation returns HTTP 500. | Attempt absent from refreshed visible list. |
+| F-04b | High, functional | Synthetic requester creation returns HTTP 500. | Attempt absent from refreshed visible list. |
+| F-04c | High, functional | Test draft request-type creation returns HTTP 500. | Attempt absent from refreshed visible list. |
+| U-01 | Medium, UAT | Cancelled rejection reason carries into approval. | Reproduced without submitting the carried text. |
+| U-02 | Low, UAT | Unicode title counter and accepted character limit disagree. | Reproduced in unsaved wizard. |
+| U-03 | Low, UAT | Empty-file and file-count errors do not identify the specific cause. | Rejected inputs enforced; feedback unclear. |
+| U-04 | Potential Low, usability | Thai report UI exports English headings and raw status/filter codes. | Observed; intended export locale unverified. |
+| U-05 | Low, UAT | Policy, routing and budget validation exposes raw field keys and repeated errors. | Observed; no credential disclosure demonstrated. |
+| S-01 | Low, security exposure | Public login can be framed by another origin. | Embedding reproduced; no credential theft or authenticated exploit demonstrated. |
+| H-01 | Hardening observation, not an exploited vulnerability | HSTS, X-Content-Type-Options and Referrer-Policy absent on the inspected login response; framing headers also absent under S-01. | Response-specific; other endpoints not exhaustively checked. |
+
+H-01 preserves the previously unnumbered header observations; it is not a new test result. The local UX scoring/checklist artifacts restate the UAT issues above and do not add independent defects.
+
+## Functional findings across all passes
+
+These operations failed independently; similar errors do not establish a common cause.
+
+| ID / severity | Action and observed result | Evidence and blocked work |
+| --- | --- | --- |
+| F-01 / High | Assigned reviewer approval on REQ14 and rejection on REQ15 returned HTTP 500. Fresh requester/reviewer views remained Pending. | [Initial reviewer report](reviewer/report.md). Decision success, later stages and simultaneous write races remain blocked. |
+| F-02 / Medium | Admin approval-policy listing and Retry returned HTTP 500 on POST /api/v1/admin/approval-policies/search. | [Admin report](extended/roles/admin/report.md), [initial retry screenshot](admin/policies-retry.png). |
+| F-03 / High for discussion | Comments GET for REQ14 returned HTTP 500 on requester load and Retry, and as assigned reviewer. No input rendered. References include fb70c4c4-65ed-47ee-9de7-a90ffcaf9cfe and a731df38-b7d2-49ca-97b6-0b05d6852c2f. | [Comments report](extended/comments/report.md), [requester screenshot](extended/comments/detail.png), [reviewer screenshot](extended/comments/reviewer.png). Posting, input limits, rendering, edit/delete and comment notifications remain blocked. Wider record scope is unverified. |
+| F-04a / High | Owned department creation POST /api/v1/departments returned HTTP 500, reference aa3d5045-a7cb-4f2a-a037-64f6edd49d607. Fresh list showed only the prior four rows. | [Department screenshot](extended/roles/admin/department-create-500.png). Owned edit/deactivation and in-use tests blocked. |
+| F-04b / High | Synthetic requester creation in Operations, POST /api/v1/users, returned HTTP 500, reference 332b832d-d88e-49e8-b7a8-f49eaece4f5c. Fresh eight-user list did not contain the address. | [User screenshot](extended/roles/admin/user-create-500.png). Synthetic role/status/recovery/session mutations blocked. Reviewer account creation was not attempted. |
+| F-04c / High | Isolated draft request-type creation POST /api/v1/admin/request-types returned HTTP 500, reference caa9be7f-db5e-4b8a-ad5f-a2ad4eedf2fe8. Fresh list contained only GENERAL. | [Type screenshot](extended/roles/admin/type-create-500.png). Own type edit/publish/version/delete and isolated policy/routing/budget changes blocked. |
+
+Reproduction for F-04a/b/c: administrator opens the relevant create form, enters the labeled test fixture described in its role report, submits, then reloads the visible list. [Admin report](extended/roles/admin/report.md) records values, endpoints and results. Fresh-list absence is a black-box observation, not a database-state assertion. Existing configuration was not modified to work around failures.
+
+## Input handling and UI observations
+
+| ID / severity | Observed behavior | Evidence / interpretation |
+| --- | --- | --- |
+| U-01 / Medium | Cancelled rejection text reappears in Approve; reproduced without submitting unintended text. | [Initial reviewer evidence](reviewer/report.md). |
+| U-02 / Low | Title advertises 200 characters excluding outer spaces. ASCII 200 advances, 201 rejects, and trimming works. However, 101 emoji display 202/200 and advance; 200 emoji display 400/200 and advance; 201 emoji reject. | [Boundary results](extended/ui/boundaries.json), [screenshot](extended/ui/emoji-200-before.png). Counter and validator disagree. This proves unsaved wizard behavior, not backend save acceptance. |
+| U-03 / Low | Empty file and eleventh file reject with HTTP 422 but show generic field-validation instructions rather than the specific file cause. | [File report](extended/files/report.md), [boundary screenshot](extended/files/boundaries.png). Enforcement worked; correction feedback is unclear. |
+| U-04 / Potential Low | Thai report UI exports English headings, raw status codes and query operators. Counts and dates match. | [PDF](extended/notifications-reports/export.pdf), [rendered page](extended/notifications-reports/pdf-page-1.png). Intended export locale was not checked against a product contract. |
+| U-05 / Low | Empty policy, routing and budget forms show raw schema field names and repeated errors. | [Admin inventory](extended/roles/admin/action-inventory.md). Clarity issue, not proof of a secret leak. |
+
+Whitespace-only title/justification correctly showed summary and field warnings. Justification lengths 4000 and 4001 advanced, but no maximum was advertised; no violation or saved-data claim is made. Inspected icon-only controls had accessible labels and SVGs. Mobile menu opened and Escape closed it. Dashboard, Reports and new-request pages had no horizontal overflow at a 390px viewport. These are representative checks, not every icon or page. See [UI report](extended/ui/report.md).
+
+## Administrative creation reproduction data
+
+For F-04a, sign in as administrator, open Departments, choose Add department, enter code BB-XROLE-20261210 and name BB-UAT-XROLE-20261210 Department, then save. Expected: successful creation and a reloadable row. Actual: HTTP 500 and no matching row on the refreshed four-row list.
+
+For F-04b, open Users and create a clearly labeled synthetic requester using bb-uat-xrole-20261210-requester@example.invalid, requester role and Operations department, with otherwise valid required inputs. Expected: a created, reloadable account. Actual: HTTP 500 and no matching address on the refreshed eight-row list. The supplied test password is intentionally excluded from this report.
+
+For F-04c, open Request types and create an isolated draft using code BB-UAT-XROLE-20261210 and valid required inputs, then save draft. Expected: a reloadable draft type before publication. Actual: HTTP 500 and only GENERAL on the refreshed list. No publication was attempted. These values identify historical test attempts; use a fresh unique suffix when retesting and confirm current absence before retrying a failed write.
+
+## Detailed initial findings: F-01, F-02, U-01 and S-01
+
+### F-01 — High: approval and rejection fail
+
+**Expected:** an assigned reviewer confirms a valid decision, receives success feedback, and sees the workflow and history update appropriately.
+
+**Actual:** the supplied active reviewer could see the newly submitted test requests, but both decision paths displayed system errors. The approval failed again on a monitored retry after requester and reviewer independently checked that the record was still Pending.
+
+| Action | Test record | Externally observed result |
+| --- | --- | --- |
+| Approve | REQ-00000014 | First attempt showed reference `4e511a8c-a067-4c5a-a6c0-d6c502aeba7a`; monitored retry returned HTTP 500 on `POST /api/v1/approval-tasks/fc2baa8d-5e70-4fa9-b42d-253ebd828f5b/decisions`, reference `ef23e4e7-6dab-4009-b7f8-7f11bd156af6`. |
+| Reject with valid reason | REQ-00000015 | HTTP 500 on `POST /api/v1/approval-tasks/f9e0d241-277d-4459-9876-d2e1d1c13fd3/decisions`, reference `58213ac3-a56c-41f4-94ad-16528a9544db`. |
+
+Reproduce: create and submit a General request as requester in Operations; open its assigned task as reviewer; select Approve or Reject, supply the required reason for rejection, and confirm. Use fresh labeled records rather than changing existing requests. On REQ-00000014, the requester independently observed Pending and history containing creation, draft save, and submission, with no approval entry after the initial failure. Fresh reviewer detail pages after testing showed both records Pending, step 1 actionable, and zero approvals; the requester also observed both Pending on a fresh list.
+
+Impact: the tested approval workflow cannot complete. No internal cause is asserted, and failure on these records does not prove every historical request is affected.
+
+Evidence: [reviewer report](reviewer/report.md), [approval result](reviewer/approval-result.png), [rejection result](reviewer/reject-result.png).
+
+### F-02 — Medium: administrator approval-policy list fails
+
+Reproduce: sign in as administrator, navigate to `/admin/approval-policies`, then use Retry.
+
+Expected: view the policy list and be able to inspect its entries. Actual: a generic system error replaces the list. `POST /api/v1/admin/approval-policies/search` returned HTTP 500 on navigation and Retry, reproduced in fresh sessions. References include `26567299-76ff-4fa0-a104-5be765927ebc` and `8c936ac2-e8e2-453d-8e2b-f570f9d1de65`. The dashboard displayed one active policy, but its list could not be inspected. No configuration was changed.
+
+Evidence: [admin report](admin/report.md), [policy retry screenshot](admin/policies-retry.png).
+
+### U-01 — Medium: cancelled rejection text carries into approval
+
+The reviewer typed a rejection reason, cancelled the rejection dialog, and opened Approve. The earlier rejection text appeared in the approval dialog; this was reproduced. The tester cleared it before the approval attempt, and no unintended reason was submitted.
+
+UAT expectation: cancelling a decision should discard its unsaved, action-specific text, or the product should clearly indicate that it is shared draft text. Carryover may confuse the reviewer and put an inappropriate explanation into a later decision. This expectation is based on the observed user flow, not an inspected product specification.
+
+Evidence: [reviewer report](reviewer/report.md), [carryover screenshot](reviewer/approval-reason-carryover.png).
+
+### S-01 — Low: cross-origin embedding of public login is allowed
+
+A page under a different origin successfully embedded the live login page in an iframe. Both login inputs rendered. The security agent reproduced this, and the orchestrator independently repeated it with a locally fulfilled parent at `https://bb-uat-parent.test/` and the live target iframe. No credential entry or authenticated action was attempted in the iframe. This establishes framing exposure; credential theft and account compromise were not demonstrated.
+
+The complete HTTP 200 login response headers lacked Content-Security-Policy and X-Frame-Options. HSTS, X-Content-Type-Options, and Referrer-Policy were also absent on that response; those are hardening observations rather than separately exploited vulnerabilities. Consider an appropriate `frame-ancestors` policy and the other headers in light of legitimate hosting requirements.
+
+Evidence: [security report](security/report.md), [independent result](security-frame.json), [frame screenshot](security-frame.png), [credential-free reproduction script](verify-framing.cjs).
+
+## Authentication, public UI and baseline workflow results
+
+| Area | Executed checks and result |
+| --- | --- |
+| Authentication | All three supplied roles logged in successfully. Wrong-password testing showed a generic error. The initial reviewer failure was a tester omission of password punctuation and is excluded from application findings. |
+| Public warnings | Empty login showed email/password warnings. Empty registration and recovery showed an email warning. No registration or recovery was submitted. |
+| Public errors and layout | Unknown URL returned HTTP 404 with readable explanation and Back action. Login, registration, recovery, and 404 pages had no horizontal overflow at 390 × 844. |
+| Public controls | Thai-to-English switch worked and persisted after reload. Dark theme persisted after reload. Password visibility toggled text/password using dummy input. |
+| Requester | Dashboard and list loaded; required type gated Next/Save Draft; empty title/justification showed summary and field warnings. Draft persisted across sessions; edit values loaded; edited draft and a direct new request submitted with confirmation warnings. |
+| Withdrawal | On separate REQ-00000016, warning explained that withdrawal ends pending approval work and retains prior decisions. Cancel kept Pending; confirmation changed it to Withdrawn, persisting after fresh login/list reload. |
+| Search and filters | Requester search located labeled records; advanced filter controls opened. Reviewer unmatched search showed an empty state and step filter showed active chips. Admin unmatched user search showed a zero-result state. Full filter combinations and pagination were not verified. |
+| Reviewer warnings | Empty and short rejection reasons disabled confirmation. Cancelling a decision was exercised. Successful decision completion was blocked by F-01. |
+| Administrator | Dashboard, users, departments, escalation list, request types, reviewer assignments, and budget-policy empty state loaded. Empty new-user and department forms showed warnings; neither saved data. |
+| Anonymous access | Dashboard redirected to login; observed dashboard API returned 401. |
+| Admin access boundaries | Requester saw admin-only warnings on seven admin pages. Exact observed `POST /api/v1/users/search` returned 200 for admin, 401 anonymously, and 403 with the authenticated requester header. Requester dashboard HTTP 200 established the session before the latter check. |
+| Session handling | Refresh cookie was Secure, HttpOnly, SameSite=Strict, scoped to `/api/v1/auth`; storage had no keys immediately after login. Logout removed the cookie and dashboard navigation returned to login. Existing access-token revocation and other sessions were not verified. |
+
+Public evidence: [forms and mobile checks](public-results.json), [language persistence](public-locale.json), [theme and visibility](public-controls.json). API permission evidence: [sanitized request/status results](admin-api-boundary.json). This one endpoint check does not establish authorization correctness for every endpoint.
+
+## Attachments: actual boundaries, integrity and access
+
+The UI advertises PDF, PNG, JPEG, WebP and text, at most 10 files and 10 MB per file. The actual tested size boundary was 10,485,760 bytes (10 MiB), displayed as 10.0 MB.
+
+| Case | Result |
+| --- | --- |
+| Tiny text | HTTP 201; 40-byte name/type/size and download/delete controls displayed; persisted after reopening. |
+| Exact size / one byte over | 10,485,760 bytes accepted with 201; 10,485,761 rejected with 413 and size explanation. |
+| Unsupported .bin | Rejected with 415 and supported-type feedback. |
+| Empty text | Rejected with 422 and generic feedback. |
+| File count | Ten stored; eleventh rejected with 422. Failed attempts did not appear in persisted count. |
+| Unicode filename | Thai/space filename uploaded and displayed correctly. |
+| Owner download | HTTP 200, expected filename, attachment disposition and text/plain. All 40 bytes matched the original SHA-256: 84c9d903ea6c60164fd784039e408d07695111340a8746275ab82c2a91d472bc. |
+| Anonymous download | Fresh browser context returned 401. |
+| Authenticated unassigned reviewer | Reviewer dashboard returned 200; its observed bearer remained only in memory. Draft, attachment list and exact download each returned 404. No payload access observed. |
+
+[File report and inventory](extended/files/report.md). Valid PDF/PNG/JPEG/WebP uploads, MIME-content mismatch, duplicate names, binary integrity, preview/cancel, individual removal and draft cleanup remain unrun. Input accept attributes alone do not prove those formats work.
+
+## Notifications and reports
+
+All supplied roles opened Notifications and Reports. The UI says report totals cover requests the actor may access. Requester total 14 matched its request-list footer at that snapshot; reviewer and admin scopes differed. Aggregate agreement does not prove every record permission.
+
+The reviewer saw the test assignment and withdrawal events. REQ16 withdrawal said no further review was needed and had no review link. Opening REQ14 assignment loaded the correct review and marked the event read; badge changed from 6 to 5 and the state persisted after navigation/reload. Unrelated events were not marked read.
+
+For cross-role mutation verification, reviewer first identified its unread REQ15 event and acknowledged READY. Authenticated requester PATCH to that observed read URL returned 404. Reviewer independently reloaded search (200), confirming readAt remained null, card unread, badge 5 unchanged. See [before/after evidence](extended/ui/notification-access.json) and [observer report](extended/roles/reviewer/report.md).
+
+Reversed report dates showed an inline warning and sent no search. A valid old period returned the empty state. Bangkok inclusive-day filters used matching UTC boundaries. A date-filtered aggregate PDF downloaded as one readable A4 page with Draft 2, Pending 3, Withdrawn 1, total 6 matching the UI at that snapshot. No unrelated detailed personal dataset was exported.
+
+CSV controls were not observed. All dimensions/pages, midnight boundary records, email delivery, comment-triggered events and notification mutation failures were not verified. See [notification/report evidence](extended/notifications-reports/report.md).
+
+## Security and disclosure
+
+- S-01 public-login framing exposure remains documented in the [initial security report](security/report.md). Another origin could embed public login; credential theft or authenticated action was not demonstrated.
+- Anonymous notification/report searches returned 401. Anonymous HTML shells for the synthetic request, reports and admin users contained no known synthetic title, supplied account emails or basic stack/SQL patterns. Raw bodies were not retained. Shell HTTP 200 alone is not a leak.
+- Earlier user-search returned 401 anonymously and 403 with an authenticated requester. Seven admin pages showed requester permission warnings; other admin APIs are not thereby certified.
+- Authorized admin user-search and own request-detail field-name inspections found no obvious password/hash/recovery/refresh/session-secret fields in those responses. Sensitive values under innocuous names were not ruled out.
+- Malformed bearer to the observed dashboard returned 401. Tested untrusted-Origin preflight and authenticated GET returned 403 without CORS allow headers. One external login return URL resolved internally to /dashboard; no external request was attempted. Basic comments-error scans found no obvious SQL or stack trace.
+
+[Supplemental security report](extended/roles/security/report.md), [anonymous evidence](extended/ui/anonymous-leakage.json). No new exploit was verified in that supplemental pass. CSRF, active XSS/injection, refresh replay, broad horizontal access, exhaustive redirect encodings and file-content attacks were not comprehensively tested. No scanner, password guessing or high-volume traffic was used.
+
+## X01-X12 coverage and role handoffs
+
+| Plan | Actual coverage |
+| --- | --- |
+| X01 users/departments | Selected lists/validation and owned creation attempts executed; create failed. Own edit/deactivate/reset/in-use cases blocked. |
+| X02 type/forms | Form inspected and own draft creation attempted; failed. Publication/version/propagation blocked. |
+| X03 policies/routing/budget | Policy list failed; empty forms validated. Safe isolated valid mutations blocked by missing fixtures. |
+| X04 draft CRUD | Initial draft persistence/edit/submit passed. File draft opened read-only; removal and deletion unrun. |
+| X05 request/review | Submission and assignment observed. Decision writes failed. New REQ17 submission confirmed exactly once after interruption; later-stage success blocked. |
+| X06 delegation/escalation | Delegation list, scope gating, eligible-recipient display and Cancel tested without save. Valid scoped delegation/reassignment blocked by missing synthetic setup. |
+| X07 comments/files | Comments failed before input; posting/edit/delete blocked. Text boundaries/download/privacy tested; binary formats and deletion unfinished. |
+| X08 notifications | Correct target/read-state persistence and cross-role denial independently verified. Other event types/preferences/delete not established. |
+| X09 reports | Selected scope/totals/date/empty/PDF checks passed. Full dimensions/pagination and lifecycle count comparisons unfinished. |
+| X10 access/sessions | Selected role boundaries, token/CORS/redirect and disclosure checks executed. Synthetic account/session changes blocked by creation failure. |
+| X11 stale/concurrent work | Old withdrawn REQ16 task returned 404 with no decisions: after-only evidence. Reviewer never reached READY for live REQ17 due execution rejection. Sequential stale test unfinished; true race blocked by valid decision failures. |
+| X12 shared UI | Representative limits, warnings, labels, controls and mobile checks executed, with recorded defects. Every state/control was not tested. |
+
+Admin read-only follow-up verified dashboard Reload (200), disabled-user filter (one result), admin-role filter (one result), and clear followed by a fresh search. Department picker opened but selection and remaining sorts, pagination and several filters were not completed. Exposed controls are not counted as passes.
+
+Detailed records: [admin inventory](extended/roles/admin/action-inventory.md), [requester inventory](extended/roles/requester/action-inventory.md), [reviewer report](extended/roles/reviewer/report.md), [security report](extended/roles/security/report.md).
+
+**All admin flows have not been fully exercised.** Independent checks were parallel, and the notification ownership handoff was verified across roles. Fixture-dependent admin transactions and the live stale-task handoff remain blocked or unfinished. No complete parallel-transaction claim is made.
+
+## Retained records and cleanup
+
+| Record | Final known state | Continuation |
+| --- | --- | --- |
+| REQ14: 6f4e1a5f-872c-49da-b72b-83c97e181dbd | Pending after failed approval | Preserve failure evidence. |
+| REQ15: 43544a42-1122-4c07-bd19-13f77aa0821f | Pending after failed rejection | Preserve decision/notification evidence. |
+| REQ16: c213d035-020c-412d-9826-dc3f041be305 | Withdrawn after fresh login | Retained history evidence. |
+| Draft: 778babf6-41de-4b04-b065-1d0d01072a06 | Unsubmitted; original ten synthetic files, no requester removals | Cleanup NOT done. Includes one 10 MiB file. |
+| REQ17: 60859b3a-188c-4165-aeba-f94dfe7265da | Pending, exactly one found after interruption | Do not resubmit; reviewer must give READY before planned withdrawal. |
+| Admin fixtures | No IDs; attempts absent from fresh visible lists | No owned admin fixture available for cleanup. |
+
+## Additional reviewer interaction details
+
+The queue found the two test submissions assigned at step 1. A nonexistent search gave a clear zero-result state; a step-2 filter showed no rows when only step-1 tasks were present, and clear restored the list. Bulk approval with no selection was disabled. Rejection confirmation was disabled for empty or five-character reasons, with a stated minimum of ten characters. Cancel closed the dialog. Valid approve/reject then failed as recorded under F-01.
+
+Delegation list showed zero entries. The create form defaults to all eligible tasks, including future tasks; its explanation says original and delegate share one decision and the first successful result wins. Turning off all-tasks exposes selection with a stated maximum of 100. Recipient selection is disabled without a selected task in that mode. The broad-scope picker showed two eligible reviewers and stated that eligibility is checked again on confirmation. No delegation was saved. Reversed dates with no recipient left submit disabled, so date validation itself was not isolated. Cancel left the list empty. Edit, revocation, expiry and delegated concurrency remain untested.
+
+Revisiting the old withdrawn REQ16 task returned 404 with no decision controls. This is after-only evidence, not proof of live stale-tab behavior. A transient unavailable-detail fallback while a row loaded later resolved and is not asserted as a defect. REQ17's submission still displayed Submitting after eight seconds, but a fresh list confirmed Pending; no persistent loading defect or submission failure is asserted from that interval alone.
+
+## Remaining work and acceptance
+
+When browser execution is available, resume the [checkpoint](checkpoint.md) and role mini-plans, inspecting current state before mutations. Complete REQ17 reviewer READY, withdrawal, stale-action denial and fresh-state checks. Complete remaining benign binary upload/download cases, own attachment removal and draft deletion/cleanup, then remaining admin read-only controls. Do not edit existing configuration to bypass failed fixture creation.
+
+Repair and retest failed operations before acceptance. Valid decisions must persist one correct history/outcome across roles. Admin create must produce a reloadable fixture before edit/delete and propagation can be tested. Comments must load before input/rendering/event checks can run. No application repair is authorized by the testing request.
+
+The [saved UX evaluation](extended/uxui-evaluation.json) is a local fallback sample, api_enriched false; its heuristic score is not product acceptance or a full research audit. The [earlier flow checklist](extended/flow-checker.json) is historical local evidence, also unenriched. No application typecheck/lint/build/unit tests ran because this was deployed black-box testing without application changes.
+
+## Detailed role action inventories
+
+The following inventories are included in this same report so untested actions are visible alongside the findings. Statements about a particular pass do not override earlier positive or failed evidence; the consolidated coverage ledger above gives the combined outcome.
+
+## Appendix: Administrator action inventory
+
+Scope: deployed UI, 2026-12-10. Checked means inspected or exercised as stated, not that all related transactions passed. Shared dashboard, notifications and reports were assigned to other passes; they are listed without implying complete validation.
+
+| Area / visible action | Status and evidence |
+| --- | --- |
+| Sign in | Checked: POST /api/v1/auth/login 200, admin dashboard shown. |
+| Dashboard reload and summary | Checked: summary displayed; follow-up Reload returned GET 200. Resulting summary values were not independently rechecked. |
+| Notifications and reports navigation | Exposed; validation assigned to other passes. |
+| Users: search, filters, clear, reload, sort, pagination, open account | Checked: list/search 200, reload and account detail; follow-up disabled/admin-role filters each returned one matching row, clear removed the chip and requested a fresh search. Full restored-list state, department selection, sort and pagination remain unverified. |
+| Users: create, roles, department picker, cancel | Failed: selected Operations and requester role; POST /api/v1/users 500. Cancel and reload checked, no new account in eight-row list. [Screenshot](extended/roles/admin/user-create-500.png). |
+| Users: edit display name/status, roles, department, recovery code, reload detail | Exposed on existing detail; save, deactivate, reset and their validation blocked because no owned account. UI promises role/status/department changes sign out sessions, and recovery codes expire after 15 minutes. No delete control observed on detail. |
+| Departments: search, status filter, reload, sort, pagination | Checked: list/search 200, reload checked; other controls not individually exercised. |
+| Departments: create and cancel | Failed: POST /api/v1/departments 500; cancel and reload checked, no new department in four-row list. [Screenshot](extended/roles/admin/department-create-500.png). |
+| Departments: edit, status | Exposed edit row control; owned edit/deactivation, duplicate validation and in-use restrictions blocked by failed create. UI says code cannot be edited and submitted requests retain previous department data. No delete control observed in list. |
+| Request types: search/filter/sort/pagination, open, disable | Exposed; list 200, existing row displayed. Existing record left unchanged. |
+| Request types: add, fields, amount settings, preview, preview locale/check/reset, draft save | Form inspected; POST /api/v1/admin/request-types 500 on owned draft. Fresh list has only GENERAL. [Screenshot](extended/roles/admin/type-create-500.png). Field edit/version/publish/disable/deletion and cross-role verification blocked by failed creation. UI says published version is immutable. |
+| Approval policies: search/filter/retry and add | List POST /api/v1/admin/approval-policies/search 500, retry not exercised. Add form visible: code, priority, type, department, amount bounds, reviewer key, SLA, optional second stage, preview and draft save. Empty draft rejected with field errors; valid save/publish/edit/delete blocked by absence of isolated type. UI promises highest priority selection and immutable published content. |
+| Reviewer routing: search/filter/sort/pagination, create, edit | List search 200; create form and empty save checked. Empty submission shows reviewerUserIds and key errors. Form offers eligible reviewer, department and active status, save; valid create/edit/deactivate blocked without isolated fixture. No delete control observed in list. |
+| Budget: filter, create, type/department picker, maximum, active and save | Search 200, empty list. Empty save rejected with typeId and maxAmount errors. Valid create/edit/deactivate/in-use deletion blocked without isolated type. No delete control observed in list. |
+| Escalations: search/reload/clear; status, stage, overdue, date, sort and reviewer filters; change reviewer | List search 200; controls visible, three preexisting overdue tasks shown. Reassignment blocked: no owned eligible assignment or recipient. No bulk operation observed in list. |
+| Settings: theme, language, password change, recovery-code rotation, sign out | Controls exposed; not exercised because supplied account must not be modified. |
+| Shared navigation, language toggle, account menu | Exposed; navigation used. Account menu actions not individually exercised. |
+
+The policy, routing and budget empty-form errors expose internal field keys and duplicate some messages; this is a user-facing clarity issue, not proof of a security leak. Actions described as exposed but unexercised are not passes. Absence of a control is limited to the screens actually inspected.
+
+### Read-only follow-up
+
+- Dashboard reload: clicked, loading state followed by GET /api/v1/dashboard 200; resulting summary values were not independently rechecked.
+- User status filter: disabled returned one disabled account; user role filter: administrator returned one admin account. Clear removed the filter chip and triggered a fresh search; the full restored list was not independently checked. Department picker opened and loaded; selection was not completed.
+- User sort, department filter selection, department status/sort/reset, request-type filters/clear, escalation filters/sort/clear, and pagination disabled states remain not run. A separate browser execution was rejected by automatic approval review because of a reported usage limit; this follow-up stopped without retrying that rejection.
+
+## Appendix: Requester action inventory
+
+Results distinguish prior evidence from this pass; absence of a control is limited to inspected surfaces. [Requester baseline](requester/report.md), [attachments](extended/files/report.md), [notifications and reports](extended/notifications-reports/report.md), [comments](extended/comments/report.md).
+
+| Surface / action | Result | Evidence or limitation |
+| --- | --- | --- |
+| Sign in, dashboard, navigate My Requests | Passed | Baseline report; fresh login and list in this pass. |
+| New request: choose type, required basic fields, category, steps, review, submit | Passed | Baseline and REQ17 fresh Pending listing; submit response itself not captured. |
+| Save draft, resume, edit and reload | Passed | Baseline earlier draft; handed-off attachment draft edit persistence not repeated. |
+| Request list search | Passed | Baseline; exact matching REQ17 confirmed visually. |
+| Filters | Blocked | Opened in baseline; combinations not exercised. |
+| Sort, paginate, page size | Blocked | Controls visible; effects not exercised in this pass. |
+| View request and detail tabs | Partial | Owned detail/navigation and history checked; comments returned 500. File behavior is reported separately; this row does not claim every tab content passed. |
+| Cancel / confirm withdrawal | Passed | Prior REQ16 baseline; no REQ17 withdrawal without reviewer READY. |
+| Stale decision after withdrawal | Blocked | Reviewer Chrome launch rejected by approval review; no READY or withdrawal. |
+| Draft deletion and cancellation | Not exposed | No delete control observed on list/detail; edit form not fully inspected, so availability elsewhere remains unknown. |
+| Upload text, download, size/type/count validation | Passed | File report: text byte/hash match, stated size and count enforcement, unsupported type rejected. Error specificity for zero/count was poor. |
+| Remove attachment, confirm denial afterward | Blocked | Not run; ten files retained. |
+| Upload valid PDF, PNG, JPEG, WebP and compare binary download | Blocked | Not run. |
+| Comments create/edit/delete | Blocked | Comments failed to load with 500; see comments report. |
+| Notifications list/bell | Passed | Requester empty when observed; reviewer event handling in shared report. |
+| Notification read/unread, delete, preferences | Blocked | No owned requester event mutation exercised; preferences not seen in reviewer settings. |
+| Reports filters, empty range, PDF aggregate | Passed | Shared report verified date validation, empty result, PDF count and date correspondence. |
+| Reports CSV / record drilldown | Not exposed | Not seen during shared report pass. |
+| Language/theme and account settings | Partial | Public language/theme persistence passed; English toggle worked during requester session. Account/password/recovery mutations remain unrun because no owned synthetic account was created. |
+| Sign out | Passed in baseline | Logout removed the refresh cookie and subsequent dashboard navigation returned to login; not repeated in the requester role pass. |
+
+
+You might have to create another branches from sprint-3-staging but you have to pull from origin first to make sure local branches are up-to-date
+reflection/output: Pulled origin/sprint-3-staging and verified the current checkout. Reproduced the decision, policy search, account creation, department creation and request-type creation failures with the older effective PostgreSQL grants, then added a scoped forward grant migration and regression checks. Fixed decision cancel state, Unicode title counting, attachment validation feedback and configuration field labels. Verified the public login header gaps and added response headers to the release proxy. Compared the PDF with the approved report design, which specifies English headings and canonical report labels. The final workspace check passed 1,023 Vitest tests, typecheck, lint and build. Fresh disposable PostgreSQL passed 321 tests with two opt-in listener checks skipped. All 12 selected Chromium tests and 14 release tests passed. Changes remain local.
+
+## Issue #13 assistance
+
+@oangsa
+prompt: for comments, I already pushed the fix but needed to verify
+reflection/output: Verified migration 0026 with the restricted PostgreSQL role, including requester, current reviewer, delegate and unrelated actors. The public login release header identifies 83d1057, which predates the pushed comment fix af0752f. Production comment behavior after promotion remains unverified.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: commit, push, open pr to sprint-3-staging and let @kittipicha as a reviewer.
+reflection/output: Split the verified UAT changes into scoped commits for a pull request to sprint-3-staging. GitHub returned 404 for kittipicha and confirmed kittipichcha has write access, matching the teammate identified in the prior staging review.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: New finding: Thai report name sorting does not follow the displayed Thai labels.
+reflection/output: Reproduced canonical label ordering in Thai with a paginated PostgreSQL report. Applied locale-aware server ordering before pagination, reused the same order in PDF export, and verified canonical search behavior, ascending and descending status ordering, Thai department collation, and export parity.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: For report, can we use Sarabun as a font?
+reflection/output: Switched the PDF export to bundled Sarabun Regular and Bold from Google Fonts with the SIL Open Font License. Updated the PDF contract, rendered a sample with Thai department names, and verified that both fonts are embedded.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: commit, and push
+reflection/output: Prepared scoped commits for localized report sorting, Sarabun PDF typography, and the corresponding documentation on the existing branch for PR #120. Verified the patch against the passing workspace check, 323 PostgreSQL tests, and seven Chromium reporting tests before pushing.
+
+## Issue #5 assistance
+
+@oangsa
+prompt: found this
+
+B01 — Switching decisions can silently discard a retained stale-task reason
+Blocking
+Implementation regression · Medium severity
+Affected files:
+DecisionActions.tsx:35–44
+ReviewTaskPage.tsx:79–82
+Violated requirements: U-01, DEC-AC-08, frozen UI-06 §10.3, UI-20.
+
+The original UAT issue was that a rejection reason appeared inside an approval dialog. The implementation correctly prevents this, but it accomplishes that by deleting the previous reason whenever the action changes. 
+
+but before changes, please tell me how impactful this can be
+reflection/output: Traced the stale-task reload and decision switching path. Assessed the silent loss of an unsaved review reason as a medium-severity acceptance blocker.
+
+## Issue #5 assistance
+
+@oangsa
+prompt: maybe just fix
+reflection/output: Reproduced the lost rejection reason after a stale-task reload. Preserved separate reasons for each decision within the current reviewer and task scope. Verified alternate dialogs cannot carry over the original reason, the original action can recover it, and explicit discard remains available when the task is closed or unavailable.
+
+## Issue #5 assistance
+
+@oangsa
+prompt: commit, and push
+reflection/output: Prepared the verified stale-task draft retention fix and its regression tests for the existing PR #120 branch. The workspace check passed 1,025 Vitest tests, and all eight Chromium approval tests passed.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: B01 — Incomplete issue and acceptance-test traceability
+Blocking
+Documentation and acceptance coverage · Medium severity
+Violated requirements: AGENTS.md Testing and Git Rules, Sprint 3 delivery rules, Issue #17 traceability requirements, I17-AC02, I17-AC03, D17-01.
+
+Affected files:
+PR #120 description
+docs/features/pdf-report-design-localization/acceptance-criteria.md
+docs/features/pdf-report-design-localization/sts.md
+docs/features/pdf-report-design-localization/verification.md
+docs/specs/api-specs.md
+docs/specs/test.md
+docs/specs/traceability.md
+
+Current behavior
+
+The PR introduces a new API behavior through the Accept-Language header, which determines server-side report ordering before pagination.
+
+This behavior is implemented across the API, application, repository and frontend layers. The feature API and UI contracts have been updated, and executable tests exist.
+
+However, the new behavior is not completely propagated through the authoritative specifications and acceptance-test mappings. 
+
+Please update the specs and commit before push
+reflection/output: Recorded locale-aware report ordering and export parity in API §6.8, Issue #17 acceptance criteria, the STS, central test and traceability specifications, and the verification ledger. Reran the focused web, API, PostgreSQL and Chromium suites for PR #120.

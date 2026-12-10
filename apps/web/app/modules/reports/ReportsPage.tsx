@@ -29,7 +29,9 @@ export function ReportsPage()
     const { generation, user } = useSession();
     const { params, setParams, query, recovered: urlRecovered, dismiss } = useRecoverableSearchParams(parseReportUrl, reportQueryGroups, `${generation}:${user?.id ?? ""}`, !!user);
     const serialized = params.toString();
-    const scope = `${generation}:${user?.id ?? ""}:${[...(user?.roles ?? [])].sort().join(",")}:${user?.department?.id ?? ""}:${serialized}`;
+    const labelLocale = query?.orderBy.startsWith("label ") ? locale : undefined;
+    const scopePrefix = `${generation}:${user?.id ?? ""}:${[...(user?.roles ?? [])].sort().join(",")}:${user?.department?.id ?? ""}:${labelLocale ?? ""}:`;
+    const scope = scopePrefix + serialized;
     const [attempt, setAttempt] = useState(0);
     const [open, setOpen] = useState(false);
     const [state, setState] = useState<{ scope: string; attempt: number; result?: Awaited<ReturnType<typeof searchReports>>; error?: unknown } | null>(null);
@@ -54,7 +56,7 @@ export function ReportsPage()
         if (!query || !user) return;
         const controller = new AbortController();
         setState((previous) => previous?.scope === scope && previous.attempt === attempt ? null : previous);
-        searchReports(query, controller.signal, generation).then((result) =>
+        searchReports(query, controller.signal, generation, labelLocale).then((result) =>
         {
             if (controller.signal.aborted) return;
             const last = Math.max(1, result.pagination.totalPages);
@@ -62,7 +64,7 @@ export function ReportsPage()
             {
                 const next = new URLSearchParams(serialized);
                 if (last === 1) next.delete("page"); else next.set("page", String(last));
-                recovered.current = `${generation}:${user.id}:${[...user.roles].sort().join(",")}:${user.department?.id ?? ""}:${next.toString()}`;
+                recovered.current = scopePrefix + next.toString();
                 setParams(next, { replace: true });
                 return;
             }
@@ -72,7 +74,7 @@ export function ReportsPage()
  if (!controller.signal.aborted) setState({ scope, attempt, error });
 });
         return () => controller.abort();
-    }, [query, generation, scope, serialized, attempt, setParams, user]);
+    }, [query, generation, scope, scopePrefix, serialized, attempt, setParams, user, labelLocale]);
     function update(key: string, value: string)
     {
         const next = new URLSearchParams(serialized);
@@ -143,6 +145,7 @@ export function ReportsPage()
             await exportReportPdf(query, {
                 signal: controller.signal,
                 expectedGeneration: generation,
+                labelLocale,
             });
             if (controller.signal.aborted || pdfAttemptRef.current !== attemptId)
             {

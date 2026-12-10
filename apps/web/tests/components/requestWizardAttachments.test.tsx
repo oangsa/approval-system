@@ -926,7 +926,10 @@ test("ATT-UI-LC-05 preserves UNKNOWN without automatic confirmation when multipl
     expect(screen.getByRole("button", { name: /^Next$/ })).toBeDisabled();
 });
 
-test("ATT-UI-LC-06 offers Retry and Dismiss on definite validation failure without locking wizard navigation", async () =>
+test.each([
+    ["ATTACHMENT_EMPTY", "Attachment file must not be empty."],
+    ["ATTACHMENT_LIMIT_REACHED", "A revision can contain at most 10 attachments."],
+])("ATT-UI-LC-06 offers Retry and Dismiss on definite validation failure without locking wizard navigation", async (detailCode, detailMessage) =>
 {
     globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
     vi.spyOn(requestApi, "create").mockResolvedValue(makeDraftDetail());
@@ -935,7 +938,7 @@ test("ATT-UI-LC-06 offers Retry and Dismiss on definite validation failure witho
     const user = userEvent.setup({ applyAccept: false });
     await advanceToStep4(user, false);
 
-    const file = new File(["bad"], "invalid.bin", { type: "application/octet-stream" });
+    const file = new File([detailCode === "ATTACHMENT_EMPTY" ? "" : "content"], "upload.txt", { type: "text/plain" });
     await user.upload(screen.getByLabelText("Attach supporting file"), file);
     await waitFor(() => expect(xhrInstances).toHaveLength(1));
 
@@ -947,16 +950,19 @@ test("ATT-UI-LC-06 offers Retry and Dismiss on definite validation failure witho
             code: "VALIDATION_ERROR",
             message: "Invalid attachment",
             error: "VALIDATION_ERROR",
+            requestId: "3c9c1f24-6d0e-4f6a-9d2b-5a7f0c8e4b31",
+            details: [{ field: "file", code: detailCode, message: detailMessage }],
         });
         xhrInstances[0]!.onload?.();
     });
 
+    expect(await screen.findByText(detailMessage, { exact: false })).toBeVisible();
     expect(await screen.findByRole("button", { name: "Retry" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Dismiss invalid.bin" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Dismiss upload.txt" })).toBeVisible();
     expect(screen.getByRole("button", { name: /^Next$/ })).toBeEnabled();
 
-    await user.click(screen.getByRole("button", { name: "Dismiss invalid.bin" }));
-    expect(screen.queryByText("invalid.bin")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Dismiss upload.txt" }));
+    expect(screen.queryByText("upload.txt")).not.toBeInTheDocument();
 });
 
 test("ATT-UI-LC-07 distinguishes failed Step 5 attachment refresh from an empty collection and allows retry", async () =>

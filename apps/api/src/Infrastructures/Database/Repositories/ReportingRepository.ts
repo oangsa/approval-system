@@ -1,5 +1,5 @@
 import { and, count, eq, isNull, sql, type SQL } from "drizzle-orm";
-import { dashboardSchema, reportAggregateRowSchema, type ReportSearch } from "@workflow/contracts";
+import { dashboardSchema, reportAggregateRowSchema, requestStatusLabels, unassignedDepartmentLabels, type ReportLabelLocale, type ReportSearch } from "@workflow/contracts";
 import type { IActor } from "../../../Domains/Identity/Identity";
 import { isCurrentIdentity } from "../../../Domains/Identity/Identity";
 import { RequestError } from "../../../Domains/Requests/RequestRules";
@@ -56,7 +56,7 @@ export class ReportingRepository implements IReportingRepository
         const unreadNotifications = unreadRow?.count ?? 0;
         return dashboardSchema.parse({ roleContext: actor.roles, generatedAt: now.toISOString(), unreadNotifications, ...(scope.requester || scope.reviewer ? { summary } : {}), ...sections });
     }
-    public async Search(actor: IActor, scope: IReportingScope, query: ReportSearch)
+    public async Search(actor: IActor, scope: IReportingScope, query: ReportSearch, labelLocale?: ReportLabelLocale)
     {
         const predicates: SQL[] = [];
         if (!scope.administrator)
@@ -80,10 +80,24 @@ export class ReportingRepository implements IReportingRepository
         const key = query.dimension === "TYPE" ? sql`r.type_id::text` : query.dimension === "DEPARTMENT" ? sql`coalesce(r.department_id::text, 'UNASSIGNED')` : sql`r.status`;
         const label = query.dimension === "TYPE" ? sql`t.code` : query.dimension === "DEPARTMENT" ? sql`coalesce(dep.name, 'No department')` : sql`r.status`;
         const labelFilter = query.searchTerm ? sql`where label ilike ${`%${query.searchTerm.value.replace(/[\\%_]/g, "\\$&")}%`}` : sql``;
-        const [field, direction] = query.orderBy.split(" ");
-        const order = sql.raw(`${field} ${direction}, key asc`);
-        const pageOrder = sql.raw(`page.${field} ${direction}, page.key asc`);
-        const rows = await this.db.execute<{ key: string | null; label: string | null; count: number | null; total: number }>(sql`with grouped as (select ${key} as key, ${label} as label, count(*)::int as count from requests r join request_types t on t.id = r.type_id left join departments dep on dep.id = r.department_id ${predicates.length ? sql`where ${sql.join(predicates, sql` and `)}` : sql``} group by ${key}, ${label}), filtered as (select * from grouped ${labelFilter}), total as (select count(*)::int as total from filtered), page as (select * from filtered order by ${order} limit ${query.pageSize} offset ${(query.pageNumber - 1) * query.pageSize}) select page.key, page.label, page.count, total.total from total left join page on true order by ${pageOrder}`);
+        const [field] = query.orderBy.split(" ");
+        const direction = query.orderBy.endsWith(" desc") ? sql`desc` : sql`asc`;
+        let sortField = sql`${sql.identifier(field!)}`;
+        if (field === "label" && labelLocale)
+        {
+            if (query.dimension === "STATUS" || query.dimension === "OUTCOME")
+            {
+                sortField = sql`(${JSON.stringify(requestStatusLabels[labelLocale])}::jsonb ->> key::text)`;
+            }
+            else if (query.dimension === "DEPARTMENT")
+            {
+                sortField = sql`case when key = 'UNASSIGNED' then ${unassignedDepartmentLabels[labelLocale]} else label end`;
+            }
+            const collation = labelLocale === "th" ? sql`pg_catalog."th-x-icu"` : sql`pg_catalog."en-x-icu"`;
+            sortField = sql`(${sortField}) collate ${collation}`;
+        }
+        const order = sql`${sortField} ${direction}, key asc`;
+        const rows = await this.db.execute<{ key: string | null; label: string | null; count: number | null; total: number }>(sql`with grouped as (select ${key} as key, ${label} as label, count(*)::int as count from requests r join request_types t on t.id = r.type_id left join departments dep on dep.id = r.department_id ${predicates.length ? sql`where ${sql.join(predicates, sql` and `)}` : sql``} group by ${key}, ${label}), filtered as (select * from grouped ${labelFilter}), total as (select count(*)::int as total from filtered), page as (select * from filtered order by ${order} limit ${query.pageSize} offset ${(query.pageNumber - 1) * query.pageSize}) select page.key, page.label, page.count, total.total from total left join page on true order by ${order}`);
         const totalCount = rows[0]!.total;
         const totalPages = Math.ceil(totalCount / query.pageSize);
         return { items: rows.filter((row) => row.key !== null).map((row) => reportAggregateRowSchema.parse({ dimension: query.dimension, key: row.key, label: row.label, count: row.count })), pagination: { currentPage: query.pageNumber, pageSize: query.pageSize, totalPages, totalCount, hasPrevious: query.pageNumber > 1, hasNext: query.pageNumber < totalPages } };

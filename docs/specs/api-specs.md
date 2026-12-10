@@ -799,7 +799,8 @@ Example:
 - `POST /internal/jobs/sla-process` authenticates a dedicated trusted service identity, processes due scheduled logical events, writes durable deduplicated notification/outbox records and returns internal counts. Administrator escalation **notifies** operators; it does not auto-reassign or auto-decide.
 - `GET /dashboard` returns role-appropriate permitted counts/recent items derived from current database truth. No client-selected roles or unauthorized request IDs can broaden scope.
 - `POST /reports/requests/search` accepts bounded status/type/department/date/report-dimension inputs and returns only authorized aggregate rows; when paged, it exposes `X-Pagination`. Admin reporting is limited to policy-safe aggregate metadata and does not expose private request bodies.
-- `POST /reports/requests/pdf` uses **the same authorized filter schema and visibility restrictions** as corresponding reports, returning a streamed PDF file. No export of hidden or disallowed private detail rows; safe PDF filename and `Cache-Control: no-store`.
+- Both report endpoints accept the same strict `ReportSearch` body and optional `Accept-Language` header. The single values `en` and `th` select the displayed-label sort for `label asc` and `label desc`. The server orders authorized, filtered groups before pagination using the selected locale’s PostgreSQL ICU collation and ascending group key as a stable tie-breaker. A missing or unsupported header uses canonical label order. The header applies only to label sorting. `searchTerm` matches canonical labels, and JSON and PDF retain canonical group labels.
+- `POST /reports/requests/pdf` uses the same actor visibility, filters, sort direction, label-sort language, and page as the corresponding search. The PDF contains the resulting aggregate rows in search order, with their counts and page totals. It uses a safe filename, `Cache-Control: no-store`, and embedded Sarabun. Private detail rows are excluded.
 
 ### 6.9 Additional public DTO and write-schema contracts
 
@@ -960,7 +961,7 @@ A response may **omit fields not authorized for that viewer** (particularly dash
 | `POST /requests/:id/attachments`                   | Multipart `file`, optional `workingRevisionId`               | Owner, DRAFT/RETURNED only, private storage                                                        |
 | `PATCH /notifications/:id/read`                    | Empty body                                                   | Recipient only; repeated calls harmless                                                            |
 | `POST /notifications/mark-all-read`                | Empty body                                                   | Recipient only; return `updatedCount`                                                              |
-| `POST /reports/requests/search` / `pdf`            | Authorized report filter + dimension; no private body fields | Scope isolation; PDF and JSON use same visibility rules                                            |
+| `POST /reports/requests/search` / `pdf`            | Authorized report criteria and optional label-sort language | JSON and PDF share scope, filtering, ordering, and pagination                                            |
 | `POST /internal/jobs/sla-process`                  | Internal invocation identity, optional bounded batch size    | Machine authentication; event deduplication; forbidden on public credentials                       |
 
 | `POST /admin/approval-tasks/search` | Standard bounded `POST /search` object; omitted filters default overdue actionable | Admin only; minimum routing metadata, no private request payload; `422` for invalid filter |
