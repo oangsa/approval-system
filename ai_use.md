@@ -7552,3 +7552,21 @@ reflection/output: Verified migration 0026 with the restricted PostgreSQL role, 
 @oangsa
 prompt: commit, push, open pr to sprint-3-staging and let @kittipicha as a reviewer.
 reflection/output: Split the verified UAT changes into scoped commits for a pull request to sprint-3-staging. GitHub returned 404 for kittipicha and confirmed kittipichcha has write access, matching the teammate identified in the prior staging review.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: New finding: Thai report name sorting does not follow the displayed Thai labels.
+reflection/output: Reproduced canonical label ordering in Thai with a paginated PostgreSQL report. Applied locale-aware server ordering before pagination, reused the same order in PDF export, and verified canonical search behavior, ascending and descending status ordering, Thai department collation, and export parity.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: For report, can we use Sarabun as a font?
+reflection/output: Switched the PDF export to bundled Sarabun Regular and Bold from Google Fonts with the SIL Open Font License. Updated the PDF contract, rendered a sample with Thai department names, and verified that both fonts are embedded.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: commit, and push
+reflection/output: Prepared scoped commits for localized report sorting, Sarabun PDF typography, and the corresponding documentation on the existing branch for PR #120. Verified the patch against the passing workspace check, 323 PostgreSQL tests, and seven Chromium reporting tests before pushing.

@@ -31,6 +31,8 @@ Exports the **current** filtered, searched, sorted, and paged report view as an 
   - `orderBy`: `"key asc" | "key desc" | "label asc" | "label desc" | "count asc" | "count desc"` (default `"key asc"`)
   - Unknown keys (`strictObject`), unsupported operators, non-UTC timestamps, or invalid UUIDs are rejected.
 
+Both report endpoints accept a single `Accept-Language: en` or `Accept-Language: th` header for label sorts. The server sorts by the displayed labels using that language's PostgreSQL ICU collation, with group key as the stable tie-breaker, before selecting the page. An absent or unsupported value retains canonical ordering. Report labels in JSON and PDF, canonical search matching, and key/count sorts keep their existing semantics.
+
 ### 1.2 Success Response (`200 OK`)
 
 - **Status:** `200 OK`
@@ -41,7 +43,7 @@ Exports the **current** filtered, searched, sorted, and paged report view as an 
   - `X-Content-Type-Options: nosniff`
   - `X-Request-Id: <uuid>`
   - CORS headers when `Origin` is allowed (`Access-Control-Expose-Headers` includes `X-Pagination, X-Request-Id, Location, Content-Disposition`).
-- **Body:** Raw PDF binary bytes (`%PDF-1.x` header through `%%EOF` trailer) rendered by PDFKit with embedded Noto Sans Thai. **No JSON success wrapper.**
+- **Body:** Raw PDF binary bytes (`%PDF-1.x` header through `%%EOF` trailer) rendered by PDFKit with embedded Sarabun. **No JSON success wrapper.**
 - **Scope & Content Parity:**
   - Exported rows, group labels, counts, and page totals (`currentPage` / `totalPages` / `totalCount`) are produced from the exact `ReportingService.Search()` snapshot for the same `ReportSearch` payload.
   - **Requester only:** aggregates over own requests.
