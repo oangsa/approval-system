@@ -7149,3 +7149,9 @@ B04 | Delegations cannot recover from invalid URL parameters (e.g., pageSize=101
 </body>
 </html> for invalid URL Parameter just have a toast or sonnet or something else to tell that the value is invalid and recover the previous value. For invalid URL Path, just redirect into Invalid URL page and have the button `Back` to return to the previous page. Pleae align the UI to be the same as the rest, if there's nothing document about this, you can add. Also please capture that page and invalid URL Params for push and I can review through github.
 reflection/output: Reproduced and fixed invalid Delegations page, page size, sort, and status URLs. The page restores the last valid setting for the active session or a default and displays localized feedback. Unmatched paths redirect to a localized HTTP 404 page with Back navigation and a landing-page fallback. Added browser coverage, documented the behavior, and captured both screens for PR #114.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: resume
+reflection/output: Continued PR #114 verification. A browser test with the Navigation API disabled exposed a direct-entry Back failure. Updated the fallback to use confirmed history or a same-origin referring page, with the landing page for direct entry. The fresh-tab Chromium regression and independent re-review passed.
