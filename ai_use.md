@@ -6972,3 +6972,260 @@ prompt: "Two blocking findings in the inline comments. The notification grant re
 
 for UI specs diff, if its from my requests, you can change specs and says that @oangsa is approved.
 reflection/output: Reproduced B01 and B02 from PR #109 with failing Chromium regressions. Shared the three-mode theme selector across both headers and documented the owner-approved clarification. Made shared applied-filter chips wrap and use the displayed value in their localized removal names. Both regressions and three adjacent browser scenarios passed on fresh PostgreSQL. The notification grant repair was outside the remediation scope. Prepared the final remediation head for GitHub Verification.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: $caveman
+reflection/output: Enabled concise replies at the default full intensity for this conversation.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: change to branch fix/theme-switch from sprint-3-staging, make sure ists up to  date before do so
+reflection/output: Fetched sprint-3-staging from origin, confirmed the local and remote-tracking branches matched, and created and switched to fix/theme-switch at that commit. Preserved the existing uncommitted assistance record.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: change theme switcher to toggle [Image #1]
+see /home/oangsa/code/repos/RoLauncher-web, remove system is fine
+reflection/output: Adapted RoLauncher's Sun/Moon button for public and authenticated headers, including the mobile account panel. The button switches away from the effective theme and has a localized next-action label. Settings still offers System, Light, and Dark. Recorded the owner-approved header change in the UI specification and aligned related contracts and tests. Workspace typecheck, lint, build, all 975 Vitest tests, and five focused Chromium tests passed.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: open pr to sprint-3-staging
+reflection/output: Verified the target branch exists on GitHub and prepared the pull request description with the theme changes and verification results. Checked for an existing pull request from fix/theme-switch.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: Commit and push
+reflection/output: Authorized scoped commits and publication of fix/theme-switch for the requested pull request into sprint-3-staging.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: can you open server for me to test?
+reflection/output: Started the web development server on port 5173 using the existing healthy API on port 3001. Verified that the landing page renders the new theme toggle and the frontend proxy reaches the authenticated API endpoint.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: fix ci errors
+reflection/output: Traced PR #112's failing browser test to an unbroken request title in Dashboard's recent requests list. Extended the existing requester scenario to reproduce the overflow against its own saved title. Added wrapping to the dashboard links and confirmed the new regression and the original failing theme scenario both pass against disposable PostgreSQL.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: Commit and push the fix
+reflection/output: Authorized committing the dashboard overflow fix and its regression and pushing them to the branch behind PR #112.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: These are the issues we found
+
+# Approval System: Production Issues
+
+**Test date:** December 10, 2026 (Asia/Bangkok)  
+**Environment:** [Production](https://approval-system.oangsa.com)  
+**Release observed during testing:** `6fcac96161a9f18a787de47609cd1e42c55c55cf` ([deployment job](https://github.com/oangsa/approval-system/actions/runs/48375744805/job/148566073852))  
+**Scope:** Signed-in checks with Admin, Reviewer, and Requester test accounts. No approval, rejection, delegation, or submission was performed.
+
+## Summary
+
+- **Reviewer:** Dashboard, My Reviews, and Delegations returned HTTP 500. Notifications, Reports, and Settings opened successfully.
+- **Requester:** Saving a draft worked, but listing attachments and attempting to upload a valid test PDF returned HTTP 500. The upload stayed `UNKNOWN` after a status check.
+- **Admin:** Dashboard loaded data. Notifications and the notification bell opened without errors for an account with no notifications.
+- **Root cause:** Unconfirmed. The failures were reproduced on production, but the corresponding Cloud Logging entries were not inspected.
+
+## 1. Reviewer pages return HTTP 500
+
+**Impact:** A Reviewer cannot see their dashboard summary, load their review queue, or view existing delegations through these pages.
+
+**Steps to reproduce:** Sign in as a Reviewer, then open each page from the sidebar and wait for its data to load.
+
+| Page | Failing API path | Observed result | Request / Support ID |
+| --- | --- | --- | --- |
+| Dashboard (`/dashboard`) | `/api/v1/dashboard` | HTTP 500 | `aea104f8-fb2c-46f3-9528-ad6dff1b6c5a` |
+| My Reviews (`/reviews`) | `/api/v1/approval-tasks/search` | HTTP 500 | `c550b3f3-443c-4ccf-b1b2-81df20fb42da` |
+| Delegations (`/delegations`) | `/api/v1/delegations/search` | HTTP 500 | `a9f0b37e-25ad-452c-b233-580a5c2c3d81` |
+
+**Expected:** Each page loads its data or shows a normal empty state.  
+**Actual:** Each page displayed “The service encountered an unexpected error. Try again.”
+
+**Where to start:** The [Reviewer Dashboard](https://github.com/oangsa/approval-system/blob/6fcac96/apps/api/src/Infrastructures/Database/Repositories/ReportingRepository.ts#L38) calls the approval task search, which uses [delegation authority](https://github.com/oangsa/approval-system/blob/6fcac96/apps/api/src/Infrastructures/Database/Repositories/ReviewerAuthority.ts#L7); the [Delegations search](https://github.com/oangsa/approval-system/blob/6fcac96/apps/api/src/Infrastructures/Database/Repositories/AssignmentRepository.ts#L129) also reads `public.reviewer_delegations`. Correlate the IDs in Cloud Logging and check whether the active runtime DB role has effective `SELECT` on that table. Migration `0024` grants notification permissions only; the shared table is a lead, not proof of the cause.
+
+## 2. Requester attachment list and PDF upload return HTTP 500
+
+**Impact:** A Requester can save a draft, but cannot reliably list or attach supporting files.
+
+**Steps to reproduce:**
+
+1. Sign in as a Requester. Open **My Requests → New request → General request**.
+2. Enter a clearly marked synthetic title and justification, then **Save Draft**. Complete the required request details and advance to **Items & Attachments**.
+3. Wait for the attachment list to load. Choose **Attach supporting file** and select a small, valid PDF. If the upload becomes `UNKNOWN`, choose **Verify status** rather than uploading it again.
+
+| Step | Observed result | Request ID |
+| --- | --- | --- |
+| Save draft | Successful. No request number or approval task was created. | Not applicable |
+| Load attachment list | HTTP 500 before a file was selected. | `ea7973b7-5b97-4e10-a485-74c83b308ae0` |
+| Upload `synthetic-upload-test.pdf` | HTTP 500; UI showed `UNKNOWN`. | `250e92a7-34ab-40b9-a1a7-4cd142c074f3` |
+| Verify status | Another error; file still `UNKNOWN`, with `0 / 10 files` displayed. | `d17c1008-1034-4e5e-b171-8c1e5bfcdcde` |
+
+**Expected:** The list loads, the PDF shows as uploaded, and the file remains listed after reopening the draft.  
+**Actual:** Listing and upload failed at the draft's `/api/v1/requests/{id}/attachments` endpoint. Neither the UI nor the status check established whether the file was persisted. No second upload was attempted and the draft was not submitted.
+
+**Synthetic test record:** `[TEST] Attachment upload smoke`, draft ID `8b19135e-4ce0-4963-92c5-9b88e5289e61`.
+
+**Where to start:** Trace the list error first. It happens before file selection, so check the runtime role's effective access to `public.attachments`. Then trace the upload separately, including reservation permissions and GCS access if the logs point there. Compare effective grants with the [reviewed runtime grants manifest](https://github.com/oangsa/approval-system/blob/6fcac96/deploy/runtime-grants.sql). Do not infer that GCS failed or that no object was written from the failed status check alone.
+
+- For the dashboard and notification, I used to fix this for an admin pages, you may have to find that commit fix and try to fix them.
+- You may have to trace the file upload too.
+- Please align the same UI principle in every roles, right now for datatable the updated/latest version of admin datatables are fixed but for the reviewer and requester still using the same old version, please fix.
+- Confirm and change UI to be the same accross the app, uses Admin as an example.
+reflection/output: Traced Issue #13 attachment and Issue #14 Reviewer failures using the restricted PostgreSQL runtime role. Reproduced missing delegation and attachment privileges before object storage. Added a migration using the existing notification grant repair as a pattern and verified listing, upload, and delete with a private in-memory storage adapter. Removed the redundant attachment row lock while retaining the request lock. Reused Admin collection controls on My Reviews, Delegations, Reports, and Notifications, and confirmed My Requests already uses the Admin table and filter components. Production log access and the reported PDF's persistence were unavailable.
+
+## Issue #13 assistance
+
+@oangsa
+prompt: Where else I can get more detail, this is prod and this changes never effect.
+reflection/output: Verified production still serves release 6fcac96 from its public release header. The December 10 service request log confirms HTTP 500 and identifies the serving revision. For the database cause, use Supabase Postgres logs near that timestamp or query the effective runtime role privileges. The November 28 cleanup job error predates the pipeline commit that synchronizes the job image. The reported release includes the cleanup command and synchronizes the job when CLEANUP_JOB_NAME is configured. The cleanup job's current configuration and recent execution results require production read access.
+
+## Issue #13 assistance
+
+@oangsa
+prompt: after I run in prod, but changes still not effect because it only in local now
+
+| relation                              | can_select | can_insert |
+| ------------------------------------- | ---------- | ---------- |
+| public.reviewer_delegations           | false      | false      |
+| public.attachments                    | false      | false      |
+| public.attachment_upload_reservations | false      | false      |
+reflection/output: The owner's read-only production check confirmed missing SELECT and INSERT grants on the three relations for approval_runtime. This matches the locally reproduced permission failures. Migration 0025 remains in the working tree and will repair the grants when the reviewed main release runs it.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: commit and push then open pr to sprint-3-staging then request @kittipicha to review
+reflection/output: Prepared separate database repair, collection UI, and assistance-record commits for publication to sprint-3-staging with a review request for kittipicha.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: <html>
+<body>
+<!--StartFragment--><div><div></div><div><div><h2><span><strong>PR #114 — Blocking Findings</strong></span></h2><div><div>
+ID | Blocking finding | Requirement / Constraint | What needs to change | How to fix
+-- | -- | -- | -- | --
+B01 | Incomplete runtime grant migration regression coverage. Tests can pass even if assignment, delegation or bulk-decision privileges are not restored. | Issue #13, #14; AC-044, AC-045, AC-049; OPS-08 | runtimePrivileges.test.ts | Revoke privileges on all seven affected tables before executing migration 0025. Verify restored permissions, prohibited operations, delegation creation/revocation, reassignment, bulk decisions and migration rerun safety.
+B02 | Delegations remains on an invalid page when revocation removes the last matching item. | BR-073; UI §11.1; Filter and Search Guideline §4.6 | DelegationsPage.tsx and related tests | Reuse the pagination recovery pattern from Reports. Automatically navigate to the last valid page, preserve filters/sorting/page size, and prevent refetch loops.
+B03 | Mandatory CI verification was incomplete when reviewed. | AGENTS.md — Testing and Git Rules | GitHub Actions verification | Complete all CI checks against the final corrected HEAD, including PostgreSQL and Chromium tests. No code change is required unless a test fails.
+
+</div></div><p><span><span><strong>Verdict:</strong></span></span><span> ⚠️ Changes Requested</span></p><p><span>B01 is a test coverage defect, B02 is an implementation gap, and B03 is a pending merge gate. Independent local execution and the additional mandatory review skills remain unverified.</span></p></div></div></div><div></div><!--EndFragment-->
+</body>
+</html>
+reflection/output: Expanded the restricted-role migration regression to remove and verify permissions on all seven tables, exercise delegation creation and revocation, reassignment and bulk approval, and verify ACLs and replay after a migration rerun. Reproduced and fixed Delegations page recovery after a revoke, preserving status, sort, and page size. An additional test verifies a second out-of-range response cannot loop.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: also fix CI failed
+reflection/output: Identified the failed Chromium assertion in run 48484512950. The report table rendered multiple loading rows on back navigation. Updated the assertions to wait for the expected accessible data cell while retaining the server pagination and browser history checks.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: <html>
+<body>
+<!--StartFragment--><div><div></div><div><div><h3><strong>PR #114 — Remaining Blocking Findings</strong></h3><div><div>
+ID | Blocking finding | Requirement / Constraint | What needs to change | How to fix
+-- | -- | -- | -- | --
+B04 | Delegations cannot recover from invalid URL parameters (e.g., pageSize=101 or sort=invalid). Retry repeatedly executes the same invalid query, while pagination and sorting controls are unavailable. | FR-040, AC-040, BR-073; Filter and Search Guideline §3(4), §3(6) | DelegationsPage.tsx, delegationCreation.test.tsx | Validate URL parameters using delegationSearchSchema.safeParse() before fetching. Display a localized validation error with a Reset Filters button, following the Reports and My Reviews patterns. Add regression tests for invalid page, page size, sort, status and successful reset.
+
+</div></div><p><span><strong>Previous blockers:</strong></span> B01, B02 and B03 are resolved.</p><p><span><strong>Verdict:</strong></span> Changes Requested — one confirmed implementation blocker remains. After fixing B04, rerun CI and complete the independent review. The supplementary review skills remain unverified.</p></div></div></div><div></div><!--EndFragment-->
+</body>
+</html> for invalid URL Parameter just have a toast or sonnet or something else to tell that the value is invalid and recover the previous value. For invalid URL Path, just redirect into Invalid URL page and have the button `Back` to return to the previous page. Pleae align the UI to be the same as the rest, if there's nothing document about this, you can add. Also please capture that page and invalid URL Params for push and I can review through github.
+reflection/output: Reproduced and fixed invalid Delegations page, page size, sort, and status URLs. The page restores the last valid setting for the active session or a default and displays localized feedback. Unmatched paths redirect to a localized HTTP 404 page with Back navigation and a landing-page fallback. Added browser coverage, documented the behavior, and captured both screens for PR #114.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: resume
+reflection/output: Continued PR #114 verification. A browser test with the Navigation API disabled exposed a direct-entry Back failure. Updated the fallback to use confirmed history or a same-origin referring page, with the landing page for direct entry. The fresh-tab Chromium regression and independent re-review passed.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: I want to know about the invalid Params handling we implemented is covered for all pages? RIGHT?
+reflection/output: Confirmed that automatic query-parameter recovery and its notice cover Delegations only. Unmatched paths use the app-wide Invalid URL route. Other pages retain their existing page-specific query validation.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: Please apply to all pages, make it cover across the app.
+reflection/output: Applied shared URL parameter recovery to all nine query consumers. Recovery validates known parameters with each feature’s existing rules, keeps valid settings, restores prior values or defaults, and replaces the invalid history entry with a localized notice. Added coverage across roles, Sign in, and request details.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: PR114 is approved, we might have to open another PRs
+reflection/output: Started the app-wide work on fix/app-url-parameters from sprint-3-staging after PR #114 merged so it can be reviewed separately.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: make sure that local sprint-3-staging is up-to-date
+reflection/output: Fast-forwarded local sprint-3-staging to the remote tip 227a0ff and verified that the new fix branch starts there.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: we have shared toast-like thing, we might have to add that too all warning, success, and error. Using 3 colors yellow, green, and red
+reflection/output: Reused the app’s semantic status colors and shared action button in a feedback notice with yellow warning, green success, and red error variants. Applied it to URL recovery, operation confirmations, and shared error displays while preserving live-region roles and field-level feedback.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: like to like when saved, created, and more
+reflection/output: Used green notices for confirmed draft, user, department, request-type and configuration saves, creations, delegation changes, and recorded decisions. Added browser assertions for warning, success, and error feedback.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: commit push and open pr to sprint-3-staging and request @kittipicha to review.
+reflection/output: Separated URL recovery and shared feedback into scoped commits for the staging pull request and verified the intended reviewer’s GitHub handle against PR #114.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: my previous changes is not aligned with the old specs? because
+
+Requirement: docs/specs/ui-specs.md requires restoring invalid parameters from previous valid values or defaults while preserving other valid settings.
+
+In apps/web/app/components/navigation/useRecoverableSearchParams.ts, recoverSearchParams validates each proposed value against the previous group. A valid new value may be discarded if it conflicts with a stale companion value. Example: previous range Dec 1–5, proposed start Dec 10 and malformed end. If the parser supports open-ended ranges, recovery should retain Dec 10 and clear/default the incompatible end rather than restore Dec 1–5.
+
+Required changes before merge:
+
+Reproduce against actual page parsers; distinguish individually invalid values from incompatible combinations.
+In the shared recovery function, preserve valid proposed values where the route contract permits; prefer compatible previous values for invalid companions, then compatible defaults, and restore the previous group only if no valid combination exists. For genuinely conflicting valid values, document a deterministic group policy.
+Clarify this precedence in docs/specs/ui-specs.md and add regression tests for compatible/incompatible previous values, direct entry, duplicate values, and dependent groups. Cover affected date-range consumers and verify history replacement, localized warning, and preservation of unrelated parameters.
+Run relevant component/browser tests and provide results.
+This is a provisional acceptance concern from static review, not a reproduced runtime defect. If the existing route contract requires atomic group restoration, demonstrate that contract and clarify the specification before changing behavior.
+
+Please verify me and suggest something
+reflection/output: Reproduced the loss of a valid new date bound with the shared hook and the actual My Requests, Reports, My Reviews, and Admin Escalations parsers. Compared behavior with compatible history, direct entry, duplicates, and reversed bounds, and reran the existing Chromium URL suite against disposable PostgreSQL. Recommended route-aware recovery precedence and deterministic handling of reversed bounds before merge.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: Fix
+reflection/output: Fixed dependent URL recovery to preserve compatible proposed values, use compatible history or defaults for invalid companions, and recover reversed date bounds together. Clarified the precedence in the UI specification and added React Router and Chromium coverage for four date-range consumers, submission filters, localization, and history replacement.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: commit and push
+reflection/output: Prepared scoped fix and assistance-record commits for the existing PR #115 branch, using the verified web and Chromium results.

@@ -1,3 +1,4 @@
+import { FeedbackNotice } from "~/components/feedback/FeedbackNotice";
 import { useI18n } from "~/lib/i18n";
 import { Inbox } from "lucide-react";
 import type { Notification } from "@workflow/contracts";
@@ -34,14 +35,14 @@ export function NotificationList({
     if (error && items.length === 0)
     {
         return (
-            <div role="alert" className="space-y-3 rounded-lg border bg-card p-6">
-                <p className="text-sm text-destructive">{error}</p>
+            <FeedbackNotice tone="error">
+                <p>{error}</p>
                 {onRetry && (
                     <ActionButton type="button" variant="outline" onClick={onRetry}>
                         {t("notification.retry")}
                     </ActionButton>
                 )}
-            </div>
+            </FeedbackNotice>
         );
     }
 
@@ -76,14 +77,14 @@ export function NotificationList({
     return (
         <div className="space-y-3" aria-busy={refreshing}>
             {error && (
-                <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4">
-                    <p className="text-sm text-destructive">{error}</p>
+                <FeedbackNotice tone="error">
+                    <p>{error}</p>
                     {onRetry && (
                         <ActionButton type="button" variant="outline" size="small" onClick={onRetry}>
                             {t("notification.retry")}
                         </ActionButton>
                     )}
-                </div>
+                </FeedbackNotice>
             )}
             {refreshing && (
                 <p role="status" className="text-sm text-muted-foreground">

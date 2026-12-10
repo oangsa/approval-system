@@ -1,3 +1,4 @@
+import { FeedbackNotice } from "~/components/feedback/FeedbackNotice";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { compareDecimals, moneySchema, policyContentSchema, type ApprovalPolicyDTO, type PolicyContent } from "@workflow/contracts";
@@ -93,8 +94,8 @@ export function ApprovalPolicyEditorPage()
     const match = validBounds && validSample && (content.minAmount === null || compareDecimals(sample, content.minAmount) >= 0) && (content.maxAmount === null || compareDecimals(sample, content.maxAmount) <= 0);
     return <div className="min-w-0 space-y-6 wrap-anywhere">
         <PageHeader title={record ? t("admin.policyTitle", { code: record.code }) : t("admin.newApprovalPolicy")} description={t("admin.policyDescription")} actions={<Link className="text-sm underline" to="/admin/approval-policies">{t("admin.backPolicies")}</Link>} />
-        {notice && <p role="status" className="text-sm">{notice}</p>}
-        {error && <div role="alert" className="space-y-2 rounded-xl border p-4"><p className="text-destructive">{error}</p>{id !== "new" && <ActionButton type="button" onClick={() => setRetry((value) => value + 1)}>{t("admin.reloadServer")}</ActionButton>}</div>}
+        {notice && <FeedbackNotice tone="success">{notice}</FeedbackNotice>}
+        {error && <FeedbackNotice tone="error"><p className="text-destructive">{error}</p>{id !== "new" && <ActionButton type="button" onClick={() => setRetry((value) => value + 1)}>{t("admin.reloadServer")}</ActionButton>}</FeedbackNotice>}
         {(record || id === "new") && <>
             <section className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4 text-sm">
                 <p>{record ? `${record.isPublished ? t("admin.publishedV", { version: record.versionNumber ?? "—" }) : t("admin.editableDraft")} · ${t("admin.versionValue", { version: record.version })} · ${record.isEnabled ? t("admin.enabled") : t("admin.disabled")}` : t("admin.unpublishedDraft")}</p>

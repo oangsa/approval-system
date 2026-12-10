@@ -85,6 +85,8 @@ export const en = {
     "preferences.theme.system": "System",
     "preferences.theme.light": "Light",
     "preferences.theme.dark": "Dark",
+    "preferences.theme.switchToLight": "Switch to light mode",
+    "preferences.theme.switchToDark": "Switch to dark mode",
     "preferences.language.label": "Language",
     "preferences.language.en": "English",
     "preferences.language.th": "ไทย",
@@ -158,6 +160,11 @@ export const en = {
     "auth.login.retrySignOut": "Retry sign out",
 
     "root.notFound": "Page not found",
+    "root.invalidUrl": "Invalid URL",
+    "root.invalidUrlDescription": "This address does not match a page. Go back to continue.",
+    "root.invalidParameters": "Invalid URL parameters. Valid settings were restored.",
+    "root.dismissNotice": "Dismiss notice",
+    "root.back": "Back",
     "root.errorGeneric": "Unable to display this page",
 
     "errors.UNAUTHENTICATED": "Your session has expired. Sign in again to continue.",

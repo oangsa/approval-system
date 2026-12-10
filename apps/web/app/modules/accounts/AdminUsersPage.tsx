@@ -1,8 +1,10 @@
+import { UrlParameterNotice } from "~/components/navigation/UrlParameterNotice";
+import { useRecoverableSearchParams } from "~/components/navigation/useRecoverableSearchParams";
 import { CollectionFilterButton, CollectionFilterChips, CollectionFilterEditor } from "~/components/collections/CollectionFilterControls";
 import { ConfigurationReference } from "~/modules/admin/policies/ConfigurationReference";
 import { CollectionSearchField } from "~/components/collections/CollectionSearchField";
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { ActionButton } from "~/components/actions/ActionButton";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { RequestCollection } from "~/components/collections/RequestCollection";
@@ -10,10 +12,34 @@ import { useSession } from "~/modules/auth/sessionContext";
 import { ConfigurationLookup } from "~/modules/admin/policies/ConfigurationLookup";
 import { useI18n } from "~/lib/i18n";
 import { formatAccountProblem, useAccountDocumentTitle, type AccountProblem } from "./accountPresentation";
-import { userRoleSchema } from "@workflow/contracts";
+import { accountSearchSchema, userRoleSchema } from "@workflow/contracts";
 import { searchManagedUsers } from "~/services/adminAccountService";
 import { CreateUserDialog } from "./AdminUserForms";
 const emptyFilters = { active: "", role: "", department: "" };
+
+const userQueryGroups = ["page", "size", "active", "role", "department", "sort", ["field", "search"]] as const;
+
+function parseUserUrl(params: URLSearchParams)
+{
+    const active = params.get("active");
+    const role = params.get("role");
+    const department = params.get("department");
+    const search = params.get("search");
+    const field = params.get("field") ?? "displayName";
+    if (!accountSearchSchema.shape.searchTerm.unwrap().shape.name.safeParse(field).success) return null;
+    const parsed = accountSearchSchema.safeParse({
+        pageNumber: Number(params.get("page") ?? 1),
+        pageSize: Number(params.get("size") ?? 20),
+        orderBy: params.get("sort") ?? undefined,
+        ...(search ? { searchTerm: { name: field, value: search } } : {}),
+        search: [
+            ...(active === null ? [] : [{ name: "isActive", condition: "EQUAL", value: active === "true" ? true : active === "false" ? false : null }]),
+            ...(role === null ? [] : [{ name: "role", condition: "EQUAL", value: role }]),
+            ...(department === null ? [] : [{ name: "departmentId", condition: "EQUAL", value: department }]),
+        ],
+    });
+    return parsed.success ? parsed.data : null;
+}
 
 export function AdminUsersPage()
 {
@@ -21,7 +47,7 @@ export function AdminUsersPage()
     const { t, locale } = useI18n();
     useAccountDocumentTitle("account.users.title");
     const admin = !!user?.roles.includes("ADMINISTRATOR");
-    const [params, setParams] = useSearchParams();
+    const { params, setParams, query, recovered, dismiss } = useRecoverableSearchParams(parseUserUrl, userQueryGroups, `${generation}:${user?.id ?? ""}`, admin);
     const serialized = params.toString(), navigate = useNavigate();
     const [refresh, setRefresh] = useState(0);
     const key = `${generation}:${serialized}:${refresh}`;
@@ -35,14 +61,9 @@ export function AdminUsersPage()
     }, [serialized, generation]);
     useEffect(() =>
     {
-        if (!admin) return;
-        const controller = new AbortController(), query = new URLSearchParams(serialized);
-        const filters = [
-            ...(query.get("active") ? [{ name: "isActive", condition: "EQUAL", value: query.get("active") === "true" }] : []),
-            ...(query.get("role") ? [{ name: "role", condition: "EQUAL", value: query.get("role") }] : []),
-            ...(query.get("department") ? [{ name: "departmentId", condition: "EQUAL", value: query.get("department") }] : []),
-        ];
-        void Promise.resolve().then(() => searchManagedUsers({ pageNumber: Number(query.get("page") ?? 1), pageSize: Number(query.get("size") ?? 20), search: filters, ...(query.get("search") ? { searchTerm: { name: query.get("field") ?? "displayName", value: query.get("search") } } : {}), orderBy: query.get("sort") ?? "displayName asc" }, controller.signal, generation)).then((result) =>
+        if (!admin || !query) return;
+        const controller = new AbortController();
+        void searchManagedUsers(query, controller.signal, generation).then((result) =>
         {
             if (!controller.signal.aborted) setState({ key, result });
         }).catch((failure) =>
@@ -50,7 +71,7 @@ export function AdminUsersPage()
             if (!controller.signal.aborted) setState({ key, problem: { failure } });
         });
         return () => controller.abort();
-    }, [admin, key, serialized, generation]);
+    }, [admin, key, query, generation]);
     const current = state?.key === key ? state : null;
     function update(name: string, value: string)
     {
@@ -76,6 +97,7 @@ export function AdminUsersPage()
     }
     return <div className="space-y-6"><PageHeader title={t("account.users.title")} description={t("account.users.description")} actions={admin && <ActionButton variant="primary" onClick={() => setCreate(true)}>{t("account.users.new")}</ActionButton>} />
         {!admin ? <p role="alert">{t("account.adminRequired")}</p> : <>
+            <UrlParameterNotice visible={recovered} dismiss={dismiss} />
             <section aria-label={t("admin.searchFilters")} className="space-y-3 rounded-lg border bg-card p-4">
                 <form className="flex flex-wrap items-end gap-3" onSubmit={(event) =>
                 {
@@ -131,6 +153,6 @@ export function AdminUsersPage()
                 <ConfigurationLookup kind="departments" label={t("admin.departmentFilter")} optional values={draft.department ? [draft.department] : []} onChange={(ids) => setDraft({ ...draft, department: ids[0] ?? "" })} />
             </>}</CollectionFilterEditor>}
             <RequestCollection items={current?.result?.items ?? []} pagination={current?.result?.pagination ?? null} loading={!current} error={formatAccountProblem(current?.problem, locale)} loadingMessage={t("account.users.loading")} onRetry={() => setRefresh((value) => value + 1)} columns={[t("account.users.column"), t("settings.roles"), t("admin.department"), t("admin.status")]} emptyMessage={t("account.users.empty")} onPageChange={(page) => update("page", String(page))} sort={{ orderBy: params.get("sort") ?? "displayName asc", fields: { [t("account.users.column")]: "displayName" }, onChange: (value) => update("sort", value) }} pageSize={{ value: params.get("size") ?? "20", options: [10, 20, 50, 100], onChange: (value) => update("size", value) }} renderDesktopRow={(item) => <><td className="p-3"><Link className="underline" to={`/admin/users/${item.id}`}>{item.displayName}</Link><p className="text-sm">{item.email}</p></td><td className="p-3">{item.roles.map((role) => t(`roles.${role}`)).join(", ")}</td><td className="p-3">{item.department?.name ?? t("account.users.unassigned")}</td><td className="p-3">{item.isActive ? t("settings.statusActive") : t("settings.statusDisabled")}</td></>} renderMobileCard={(item) => <div className="space-y-2"><Link className="font-medium underline" to={`/admin/users/${item.id}`}>{item.displayName}</Link><p>{item.email}</p><p>{item.roles.map((role) => t(`roles.${role}`)).join(", ")} · {item.isActive ? t("settings.statusActive") : t("settings.statusDisabled")}</p><p>{item.department?.name ?? t("account.user.noDepartment")}</p></div>} />
-        </>}{admin && create && <CreateUserDialog key={generation} onClose={() => setCreate(false)} onCreated={(id) => void navigate(`/admin/users/${id}`)} />}
+        </>}{admin && create && <CreateUserDialog key={generation} onClose={() => setCreate(false)} onCreated={(id) => void navigate(`/admin/users/${id}`, { state: { createdId: id, generation } })} />}
     </div>;
 }

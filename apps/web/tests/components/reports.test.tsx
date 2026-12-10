@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { http as mockHttp, HttpResponse } from "msw";
 import { MemoryRouter, useNavigate } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -32,8 +32,8 @@ test("renders server aggregates and filters to an authorized department", async 
 {
     const search = vi.spyOn(reportingApi, "search").mockResolvedValue({ items: [{ dimension: "DEPARTMENT", key: "7bb91ef4-5982-405f-8bd5-61b5c3cf410b", label: "Finance", count: 3 }], pagination });
     render(<MemoryRouter initialEntries={["/reports?dimension=DEPARTMENT"]}><ReportsPage /></MemoryRouter>);
-    expect(await screen.findByText("Finance")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Filter to this department" }));
+    expect(await screen.findByText("Finance", { selector: "td" })).toBeVisible();
+    fireEvent.click(within(screen.getByRole("table")).getByRole("button", { name: "Filter to this department" }));
     await waitFor(() => expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ search: [{ name: "departmentId", condition: "EQUAL", value: "7bb91ef4-5982-405f-8bd5-61b5c3cf410b" }] }), expect.any(AbortSignal), 0));
     expect(screen.getByText(/Selected department/)).toBeVisible();
 });
@@ -96,7 +96,7 @@ test("UI-19 exports current normalized query as PDF, revokes object URL, and pre
         </MemoryRouter>,
     );
 
-    expect(await screen.findByText("Operations")).toBeVisible();
+    expect(await screen.findByText("Operations", { selector: "td" })).toBeVisible();
     const downloadButton = screen.getByRole("button", { name: "Download current page as PDF" });
     expect(downloadButton).toBeEnabled();
 
@@ -121,8 +121,9 @@ test("UI-19 exports current normalized query as PDF, revokes object URL, and pre
     expect(downloadedHref).toBe("blob:http://localhost/report-page-2");
     expect(downloadedName).toBe("requests-report-type-page-2.pdf");
     expect(revokeObjectUrl).toHaveBeenCalledWith("blob:http://localhost/report-page-2");
-    expect(screen.getByText("Operations")).toBeVisible();
-    expect(screen.getByText("25 groups · Page 2 of 3")).toBeVisible();
+    expect(screen.getByText("Operations", { selector: "td" })).toBeVisible();
+    expect(screen.getByText("25 results")).toBeVisible();
+    expect(screen.getByText("Page 2 of 3")).toBeVisible();
     endSession();
 });
 
@@ -139,7 +140,7 @@ test("UI-19 prevents duplicate PDF export clicks while busy and announces status
     }));
 
     render(<MemoryRouter initialEntries={["/reports"]}><ReportsPage /></MemoryRouter>);
-    expect(await screen.findByText("Pending approval")).toBeVisible();
+    expect(await screen.findByText("Pending approval", { selector: "td" })).toBeVisible();
 
     const downloadButton = screen.getByRole("button", { name: "Download current page as PDF" });
     fireEvent.click(downloadButton);
@@ -177,7 +178,7 @@ test("UI-19 retains filters and loaded table on PDF error with Support ID and re
         .mockResolvedValueOnce(undefined);
 
     render(<MemoryRouter initialEntries={["/reports?status=APPROVED&search=App"]}><ReportsPage /></MemoryRouter>);
-    expect(await screen.findByText("Approved")).toBeVisible();
+    expect(await screen.findByText("Approved", { selector: "td" })).toBeVisible();
     expect(screen.getByText("Label: App")).toBeVisible();
 
     fireEvent.click(screen.getByRole("button", { name: "Download current page as PDF" }));
@@ -185,14 +186,14 @@ test("UI-19 retains filters and loaded table on PDF error with Support ID and re
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("The service encountered an unexpected error. Try again.");
     expect(alert).toHaveTextContent("Support ID: req-pdf-500");
-    expect(screen.getByText("Approved")).toBeVisible();
+    expect(screen.getByText("Approved", { selector: "td" })).toBeVisible();
     expect(screen.getByText("Label: App")).toBeVisible();
     expect(screen.getByRole("button", { name: "Download current page as PDF" })).toBeEnabled();
 
     fireEvent.click(screen.getByRole("button", { name: "Retry PDF download" }));
     await waitFor(() => expect(exportPdf).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
-    expect(screen.getByText("Approved")).toBeVisible();
+    expect(screen.getByText("Approved", { selector: "td" })).toBeVisible();
 });
 
 test("UI-19 allows downloading after returning to an aborted filter scope", async () =>
@@ -215,7 +216,7 @@ test("UI-19 allows downloading after returning to an aborted filter scope", asyn
         return <button type="button" onClick={() => navigate(-1)}>Back</button>;
     }
     render(<MemoryRouter initialEntries={["/reports?dimension=STATUS"]}><BackButton /><ReportsPage /></MemoryRouter>);
-    await screen.findByText("Draft");
+    await screen.findByText("Draft", { selector: "td" });
     const button = screen.getByRole("button", { name: "Download current page as PDF" });
     fireEvent.click(button);
     expect(button).toBeDisabled();
@@ -267,7 +268,7 @@ test("UI-19 aborts and discards in-flight PDF export when filters or session gen
         });
 
     const view = render(<MemoryRouter initialEntries={["/reports?dimension=STATUS"]}><ReportsPage /></MemoryRouter>);
-    expect(await screen.findByText("Draft")).toBeVisible();
+    expect(await screen.findByText("Draft", { selector: "td" })).toBeVisible();
 
     fireEvent.click(screen.getByRole("button", { name: "Download current page as PDF" }));
     expect(exportPdf).toHaveBeenCalledTimes(1);
@@ -281,7 +282,7 @@ test("UI-19 aborts and discards in-flight PDF export when filters or session gen
     });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
-    expect(await screen.findByText("Draft")).toBeVisible();
+    expect(await screen.findByText("Draft", { selector: "td" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Download current page as PDF" }));
     expect(exportPdf).toHaveBeenCalledTimes(2);
     expect(signals[1]?.aborted).toBe(false);
@@ -333,16 +334,16 @@ test("report labels and filter accessibility switch languages without changing t
     ], pagination });
     const exportPdf = vi.spyOn(reportingApi, "exportPdf").mockResolvedValue(undefined);
     render(<PreferencesProvider initialLanguage="en" detectClientLanguage={false}><MemoryRouter initialEntries={["/reports?dimension=OUTCOME&status=APPROVED&departmentId=ISNULL&createdFrom=2026-11-01"]}><LanguageControl /><ReportsPage /></MemoryRouter></PreferencesProvider>);
-    expect(await screen.findByText("No department")).toBeVisible();
+    expect(await screen.findByText("No department", { selector: "td" })).toBeVisible();
     expect(screen.getByText("Approved", { selector: "td" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Remove Created from filter" })).toBeVisible();
+    expect(screen.getByRole("button", { name: /Remove Created from: 2026-11-01/ })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "ไทย" }));
     expect(screen.getByText("อนุมัติแล้ว", { selector: "td" })).toBeVisible();
     expect(screen.getByText("ไม่ได้ระบุแผนก", { selector: "td" })).toBeVisible();
-    expect(screen.getByText("Finance")).toBeVisible();
-    expect(screen.getByText("Fallback")).toBeVisible();
-    expect(screen.getByRole("button", { name: "นำตัวกรอง วันที่สร้างตั้งแต่ ออก" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "นำตัวกรอง แผนก ออก" })).toBeVisible();
+    expect(screen.getByText("Finance", { selector: "td" })).toBeVisible();
+    expect(screen.getByText("Fallback", { selector: "td" })).toBeVisible();
+    expect(screen.getByRole("button", { name: /นำ วันที่สร้างตั้งแต่: 2026-11-01 ออก/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: "นำ ไม่ได้ระบุแผนก ออก" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "ดาวน์โหลดหน้านี้เป็น PDF" }));
     const expectedQuery = search.mock.calls[0]?.[0];
     expect(expectedQuery).toBeDefined();
@@ -511,16 +512,14 @@ test("IR-N01 wraps 200-character unbroken English and Thai search chips without 
     );
     const englishQuery = search.mock.calls[1]?.[0];
 
-    const appliedFiltersEn = screen.getByLabelText("Applied filters");
-    expect(appliedFiltersEn).toHaveClass("max-w-full", "min-w-0");
     const englishChip = screen.getByText(`Label: ${longEnglish}`);
-    expect(englishChip).toHaveClass("max-w-full", "min-w-0", "wrap-anywhere");
+    expect(englishChip).toHaveClass("min-w-0", "wrap-anywhere");
 
     fireEvent.click(screen.getByRole("button", { name: "ไทย" }));
 
     const appliedFiltersTh = screen.getByLabelText("ตัวกรองที่ใช้");
     expect(appliedFiltersTh).toHaveClass("max-w-full", "min-w-0");
-    expect(screen.getByText(`ชื่อกลุ่ม: ${longEnglish}`)).toHaveClass("max-w-full", "min-w-0", "wrap-anywhere");
+    expect(screen.getByText(`ชื่อกลุ่ม: ${longEnglish}`)).toHaveClass("min-w-0", "wrap-anywhere");
     expect(search).toHaveBeenCalledTimes(2);
     expect(search.mock.calls[1]?.[0]).toEqual(englishQuery);
 
@@ -536,12 +535,12 @@ test("IR-N01 wraps 200-character unbroken English and Thai search chips without 
     const thaiQuery = search.mock.calls[2]?.[0];
 
     const thaiChip = screen.getByText(`ชื่อกลุ่ม: ${longThai}`);
-    expect(thaiChip).toHaveClass("max-w-full", "min-w-0", "wrap-anywhere");
+    expect(thaiChip).toHaveClass("min-w-0", "wrap-anywhere");
 
     fireEvent.click(screen.getByRole("button", { name: "English" }));
 
     expect(screen.getByLabelText("Applied filters")).toHaveClass("max-w-full", "min-w-0");
-    expect(screen.getByText(`Label: ${longThai}`)).toHaveClass("max-w-full", "min-w-0", "wrap-anywhere");
+    expect(screen.getByText(`Label: ${longThai}`)).toHaveClass("min-w-0", "wrap-anywhere");
     expect(search).toHaveBeenCalledTimes(3);
     expect(search.mock.calls[2]?.[0]).toEqual(thaiQuery);
 });

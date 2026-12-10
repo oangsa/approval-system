@@ -33,3 +33,10 @@ Ignored local evidence under `artifacts/ui-refinement/`: `requests-1440.png`, `r
 The first full browser run exposed an implicit-label regression in the revised Priority control; explicit labels corrected it without weakening the existing assertion. Screenshot review also corrected operator sizing, fieldset grid flow, native-date overflow, dark calendar icons and error placement. Final workspace and complete browser reruns passed. A separate synthetic screenshot harness initially lacked CORS handling for the final build's API origin; correcting that ignored harness allowed the final capture pass, without changing application CORS.
 
 Only the owner's AXONS and Maintenance Tracking System references were used. No backend behavior, wire schema, migration or dependency change; only optional cancellation/generation parameters were added to the existing frontend type-read adapter. Full-product theme/language preferences, notifications, reports, Review Queue advanced filters and additional query operators remain with their existing owners. This slice does not close #12 or #17. The owner subsequently authorized scoped commits, feature-branch push and a PR; merge and deployment remain unauthorized.
+
+## PR #114 URL recovery
+
+The Chromium captures use a disposable local database and synthetic fixture accounts.
+
+- [Invalid URL page](evidence/invalid-url-path.png). Opening `/unavailable-demo-path` redirected to `/invalid-url` with HTTP 404. Back returned to Sign in.
+- [Invalid Delegations parameter notice](evidence/invalid-url-parameters.png). Opening `/delegations?status=ACTIVE&pageSize=101&sort=endsAt+asc` removed the invalid page size and loaded 20 rows per page with the Active filter and end-date sort intact.

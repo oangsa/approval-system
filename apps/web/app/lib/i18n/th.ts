@@ -86,6 +86,8 @@ export const th = {
     "preferences.theme.system": "ตามระบบ",
     "preferences.theme.light": "สว่าง",
     "preferences.theme.dark": "มืด",
+    "preferences.theme.switchToLight": "เปลี่ยนเป็นธีมสว่าง",
+    "preferences.theme.switchToDark": "เปลี่ยนเป็นธีมมืด",
     "preferences.language.label": "ภาษา",
     "preferences.language.en": "English",
     "preferences.language.th": "ไทย",
@@ -159,6 +161,11 @@ export const th = {
     "auth.login.retrySignOut": "ลองออกจากระบบอีกครั้ง",
 
     "root.notFound": "ไม่พบหน้าที่ต้องการ",
+    "root.invalidUrl": "URL ไม่ถูกต้อง",
+    "root.invalidUrlDescription": "ไม่พบหน้าสำหรับที่อยู่นี้ กดกลับเพื่อใช้งานต่อ",
+    "root.invalidParameters": "ตัวเลือกใน URL ไม่ถูกต้อง ระบบกู้คืนการตั้งค่าแล้ว",
+    "root.dismissNotice": "ปิดข้อความแจ้งเตือน",
+    "root.back": "กลับ",
     "root.errorGeneric": "ไม่สามารถแสดงหน้านี้ได้",
 
     "errors.UNAUTHENTICATED": "หมดเวลาการใช้งาน โปรดเข้าสู่ระบบอีกครั้ง",
