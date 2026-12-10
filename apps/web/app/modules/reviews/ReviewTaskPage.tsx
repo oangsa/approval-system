@@ -1,6 +1,7 @@
+import type { DecisionRequest } from "@workflow/contracts";
 import { useI18n } from "~/lib/i18n";
 import { approverSlotLabel } from "~/modules/requests/requestPresentation";
-import { DecisionActions } from "./DecisionActions";
+import { DecisionActions, type DecisionReasons } from "./DecisionActions";
 import { AuditTimeline } from "~/modules/requests/AuditTimeline";
 import { useEffect, useState } from "react";
 import { useParams } from "react-router";
@@ -13,6 +14,12 @@ import { isApiFailure } from "~/api/errors";
 import { Button } from "~/components/ui/button";
 import { StatusBadge } from "~/components/status/StatusBadge";
 import { ApprovalProgress } from "~/modules/requests/ApprovalProgress";
+
+const decisionLabels = {
+    APPROVE: "reviews.Approve",
+    REJECT: "reviews.Reject",
+    RETURN: "reviews.Return",
+} as const;
 
 type TaskResult = Awaited<ReturnType<typeof readApprovalTaskResult>>;
 type TaskErrorKey = "reviews.CouldNotLoadThisTaskPleaseTryAgain" | "reviews.ThisTaskIsUnavailable";
@@ -30,7 +37,7 @@ export function ReviewTaskPage()
     const { t, locale } = useI18n();
     const { taskId } = useParams();
     const { status, user, generation } = useSession();
-    const [reasonState, setReasonState] = useState({ scope: "", value: "" });
+    const [reasonState, setReasonState] = useState<{ scope: string; reasons: DecisionReasons } | null>(null);
     const [acceptedScope, setAcceptedScope] = useState("");
     const scope = `${generation}:${user?.id}:${taskId}`;
     const [attempt, setAttempt] = useState(0);
@@ -60,7 +67,16 @@ export function ReviewTaskPage()
     const result = current?.result;
     const slots = result?.detail?.currentApprovers.filter((slot) => slot.stageNumber === result.detail?.currentStageNumber) ?? [];
     const validStage = result && result.detail?.currentStageNumber === result.task.stageNumber && slots.some((slot) => slot.slotId === result.task.slotId && slot.status === "ACTIONABLE");
-    const savedReason = reasonState.scope === scope ? reasonState.value : "";
+    const reasons = reasonState?.scope === scope ? reasonState.reasons : {};
+    const savedDecisions = (Object.keys(decisionLabels) as Array<keyof typeof decisionLabels>).filter((decision) => reasons[decision]);
+
+    function saveReason(value: string, decision: DecisionRequest["decision"])
+    {
+        setReasonState((previous) => ({
+            scope,
+            reasons: { ...(previous?.scope === scope ? previous.reasons : {}), [decision]: value },
+        }));
+    }
     return <div className="mx-auto max-w-3xl space-y-6">
         <h1 className="text-2xl font-semibold">{t("reviews.ReviewTask")}</h1>
         {!eligible && status !== "loading" && status !== "idle" ? <p role="alert">{t("reviews.ThisTaskIsUnavailable")}</p> : result && !result.task.canCurrentUserDecide ? <><section aria-label={t("reviews.HandledTask")} className="space-y-3 rounded-lg border bg-card p-6"><h2 className="text-xl font-semibold">{t("reviews.ReadOnlyHandledTask")}</h2><p>{t("reviews.Stage")} {result.task.stageNumber} · {approverSlotLabel(result.task.status, locale)}</p><p>{t("reviews.OnlyYourHandledDecisionIsAvailableHereCurrentRequestContentsAreNotIncluded")}</p></section>{result.revision && <RevisionViewer revision={result.revision} cycleId={result.task.cycleId} />}<AuditTimeline requestId={result.task.requestId} /></> : result && !validStage ? <div role="alert" className="space-y-3"><p>{t("reviews.ThisTaskIsUnavailable")}</p><Button onClick={() => setAttempt((value) => value + 1)}>{t("reviews.ReloadTask")}</Button></div> : current?.errorKey ? <div role="alert" className="space-y-3"><p>{t(current.errorKey)}</p>{current.requestId && <p className="select-text">{t("reviews.RequestId")}: {current.requestId}</p>}{current.retryable && <Button onClick={() => setAttempt((value) => value + 1)}>{t("reviews.Retry")}</Button>}</div> : result?.detail ? <>
@@ -75,9 +91,20 @@ export function ReviewTaskPage()
                 </dl>
                 <ApprovalProgress approvers={result.detail.currentApprovers} currentStageNumber={result.detail.currentStageNumber} />
             </section>}
-            <DecisionActions key={`${generation}:${taskId}:${result.task.version}`} task={result.task} requestLabel={result.detail.requestNumber ?? result.detail.title} reason={reasonState.scope === scope ? reasonState.value : ""} onReason={(value) => setReasonState({ scope, value })} onAccepted={() => setAcceptedScope(scope)} onUnavailable={() => setState({ key, result: null, errorKey: "reviews.ThisTaskIsUnavailable" })} onReload={() => setAttempt((value) => value + 1)} />
+            <DecisionActions key={`${generation}:${taskId}:${result.task.version}`} task={result.task} requestLabel={result.detail.requestNumber ?? result.detail.title} reasons={reasons} onReason={saveReason} onAccepted={() => setAcceptedScope(scope)} onUnavailable={() => setState({ key, result: null, errorKey: "reviews.ThisTaskIsUnavailable" })} onReload={() => setAttempt((value) => value + 1)} />
             {acceptedScope !== scope && <><RequestResult detail={result.detail} definition={result.definition} /><AuditTimeline requestId={result.task.requestId} /></>}
         </> : <p role="status">{t("reviews.LoadingTask")}</p>}
-        {savedReason && (current?.errorKey || result && !result.task.canCurrentUserDecide) && <section aria-label={t("reviews.SavedDecisionReason")} className="space-y-3"><p>{t("reviews.SavedReason")}: {savedReason}</p><Button onClick={() => setReasonState({ scope, value: "" })}>{t("reviews.DiscardSavedReason")}</Button></section>}
+        {savedDecisions.length > 0 && (current?.errorKey || result && !result.task.canCurrentUserDecide) && (
+            <section aria-label={t("reviews.SavedDecisionReason")} className="space-y-3">
+                {savedDecisions.map((decision) => (
+                    <div key={decision} className="space-y-2">
+                        <p>{t("reviews.SavedReason")} ({t(decisionLabels[decision])}): {reasons[decision]}</p>
+                        <Button aria-label={`${t("reviews.DiscardSavedReason")} (${t(decisionLabels[decision])})`} onClick={() => saveReason("", decision)}>
+                            {t("reviews.DiscardSavedReason")}
+                        </Button>
+                    </div>
+                ))}
+            </section>
+        )}
     </div>;
 }

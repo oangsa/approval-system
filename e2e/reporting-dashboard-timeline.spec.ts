@@ -1,5 +1,5 @@
 import { en } from "../apps/web/app/lib/i18n/en";
-import { requestStatusSchema } from "@workflow/contracts";
+import { requestStatusLabels, requestStatusSchema } from "@workflow/contracts";
 import { readFile } from "node:fs/promises";
 import { reportAggregateRowSchema } from "@workflow/contracts";
 import { extractPdfText } from "../apps/api/tests/helpers/pdfText";
@@ -258,6 +258,33 @@ test("persisted decision updates dashboard and owner history without historic de
     expect(foreignDepartment.status()).toBe(200);
     expect(await foreignDepartment.json()).toEqual([]);
     expect(JSON.parse(foreignDepartment.headers()["x-pagination"]!).totalCount).toBe(0);
+
+    const allGroups = await page.request.post(`${apiUrl.origin}/api/v1/reports/requests/search`, {
+        headers: { authorization: ownerToken }, data: { dimension: "STATUS", pageSize: 20 },
+    });
+    expect(allGroups.ok()).toBe(true);
+    const labels = requestStatusLabels.th;
+    const statuses = reportAggregateRowSchema.array().parse(await allGroups.json()).map(({ key }) => requestStatusSchema.parse(key));
+    const [firstThaiStatus] = statuses.sort((left, right) => labels[left].localeCompare(labels[right], "th"));
+    expect(firstThaiStatus).toBeDefined();
+
+    await page.getByRole("button", { name: "ไทย", exact: true }).click();
+    const sorted = page.waitForResponse((item) => item.url().endsWith("/reports/requests/search"));
+    await page.goto("/reports?sort=label+asc&pageSize=1");
+    const sortedResponse = await sorted;
+    expect(sortedResponse.ok()).toBe(true);
+    expect(sortedResponse.request().headers()["accept-language"]).toBe("th");
+    const [thaiRow] = reportAggregateRowSchema.array().parse(await sortedResponse.json());
+    expect(thaiRow?.key).toBe(firstThaiStatus);
+    await expectReportRow(labels[firstThaiStatus!]);
+
+    const thaiExport = page.waitForRequest((item) => item.url().endsWith("/reports/requests/pdf"));
+    const thaiDownload = page.waitForEvent("download");
+    await page.getByRole("button", { name: "ดาวน์โหลดหน้านี้เป็น PDF" }).click();
+    expect((await thaiExport).headers()["accept-language"]).toBe("th");
+    const exported = await thaiDownload;
+    const pdf = await extractPdfText(await readFile((await exported.path())!));
+    expect(pdf.fullText).toContain(`${thaiRow!.label} ${thaiRow!.count}`);
 });
 
 

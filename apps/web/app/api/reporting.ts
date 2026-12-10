@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { reportAggregateRowSchema, type ReportSearch } from "@workflow/contracts";
+import { reportAggregateRowSchema, type ReportLabelLocale, type ReportSearch } from "@workflow/contracts";
 import { abortFailure, httpBinary, httpPageFor } from "./http";
 import { ApiFailure } from "./errors";
 import { currentGeneration } from "./tokenStore";
@@ -9,6 +9,7 @@ export interface IExportReportPdfOptions
 {
     signal?: AbortSignal;
     expectedGeneration?: number;
+    labelLocale?: ReportLabelLocale;
 }
 
 export async function exportPdf(query: ReportSearch, options?: IExportReportPdfOptions): Promise<void>
@@ -20,6 +21,7 @@ export async function exportPdf(query: ReportSearch, options?: IExportReportPdfO
         body: query,
         signal: options?.signal,
         generation,
+        headers: options?.labelLocale ? { "Accept-Language": options.labelLocale } : undefined,
         expectedContentType: "application/pdf",
         accept: "application/pdf",
         fallbackFileName,
@@ -50,6 +52,10 @@ export async function exportPdf(query: ReportSearch, options?: IExportReportPdfO
 }
 
 export const reportingApi = {
-    search: (body: ReportSearch, signal?: AbortSignal, generation?: number) => httpPageFor("/v1/reports/requests/search", z.array(reportAggregateRowSchema), { method: "POST", body, signal, generation }),
+    search: (body: ReportSearch, signal?: AbortSignal, generation?: number, labelLocale?: ReportLabelLocale) =>
+        httpPageFor("/v1/reports/requests/search", z.array(reportAggregateRowSchema), {
+            method: "POST", body, signal, generation,
+            headers: labelLocale ? { "Accept-Language": labelLocale } : undefined,
+        }),
     exportPdf,
 };

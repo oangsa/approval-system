@@ -218,7 +218,8 @@ test("configured validation and Boolean review follow the selected language", as
     await user.selectOptions(await screen.findByRole("combobox", { name: "Request type (required)" }), type.id);
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByRole("textbox", { name: "Title (required)" }));
-    await user.paste("x".repeat(201));
+    await user.paste(`  ${"😀".repeat(201)}  `);
+    expect(document.getElementById("title.counter")).toHaveTextContent("201 / 200");
     await user.type(screen.getByRole("textbox", { name: "Justification (required)" }), "Reason");
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(document.getElementById("title.error")).toHaveTextContent("200");
@@ -227,7 +228,8 @@ test("configured validation and Boolean review follow the selected language", as
     expect(document.getElementById("title.error")).toHaveTextContent("ไม่เกิน");
     await user.click(screen.getByRole("button", { name: "English" }));
     await user.clear(screen.getByRole("textbox", { name: "Title (required)" }));
-    await user.type(screen.getByRole("textbox", { name: "Title (required)" }), "Title");
+    await user.paste(`  ${"😀".repeat(200)}  `);
+    expect(document.getElementById("title.counter")).toHaveTextContent("200 / 200");
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(document.getElementById("fields.requiredText.error")).toHaveTextContent("Name is required");

@@ -297,3 +297,20 @@ The initial workspace runs exposed a reproducible system-dark startup flash; the
 Two historical browser failures asserted obsolete raw network text; assertions now check the localized safe message while retaining recovery, preserved inputs and retry checks. Historical logs from prior sessions were used only as diagnostic leads and were not reported as results on this revision.
 
 The final workspace run passed with the committed two-worker configuration. The final PostgreSQL run passed all 256 tests in 172.49 seconds with built HTTP smoke enabled; the full Chromium run passed all 72 tests. Representative current-run screenshots of the Thai dark public page, Thai dark mobile administration page and English mobile Reports page were inspected for clipping and readability. This visual spot check is not a full accessibility certification.
+
+## PR #120 report label sorting and export
+
+[Issue #17](https://github.com/oangsa/approval-system/issues/17) · [PR #120](https://github.com/oangsa/approval-system/pull/120) · [API §6.8](../../specs/api-specs.md#68-sla-scheduler-dashboard-report-and-pdf) · [Acceptance criteria](acceptance-criteria.md) · [STS cases](sts.md#pr-120-report-label-sorting-and-export)
+
+The label-order regression failed on the original report implementation. With Thai display labels and page size two, the second status page returned `PENDING, REJECTED` in canonical order. The localized query returns `REJECTED, PENDING` in Thai order and exports that page in the same order. Implementation commits are `02069d1` for sorting and `dbf3d79` for embedded Sarabun.
+
+Focused verification reran on `96a4274` on 2026-12-10 in Asia/Bangkok.
+
+| Mapping | Command | Observed result |
+| --- | --- | --- |
+| `BIN-08-LABEL`, `I17-AC02` | `npm run test:integration --workspace @workflow/api -- reportingPdf.test.ts reportingDashboard.test.ts` | 28 passed on guarded localhost PostgreSQL. The mapped cases confirm Thai ordering before pagination, including descending status order and the unassigned department group, canonical outcome search, and exact PDF row order. |
+| `UI-19-LABEL`, `I17-AC03` | `npm exec vitest run -- --project web reports.test.tsx` | 17 passed. The mapped case confirms the `en` to `th` header switch, unchanged page criteria, updated row order, and matching PDF locale and body. |
+| `E2E-12-LABEL`, `I17-AC02`, `I17-AC03` | `npm run test:e2e -- e2e/reporting-dashboard-timeline.spec.ts` | 7 passed on Chromium with fresh disposable PostgreSQL. The mapped browser flow confirms both requests send `th`, the API selects the first group in Thai label order before paging, and the displayed label and exported group count correspond. |
+| `PDF-UNIT-01..03`, `D17-03`, `I17-AC01` | `npm exec vitest run -- --project api reportPdfRenderer.test.ts reporting.test.ts` | 7 passed. The earlier sample rendered with `pdftoppm` on 2026-12-10 displayed Thai text. `pdffonts` reported Sarabun Regular and Bold as embedded with Unicode mapping. |
+
+The PostgreSQL cases cover the omitted-language baseline. Review and hosted checks on PR #120 remain separate from these local executions. Production release and authenticated UAT remain pending.

@@ -33,6 +33,12 @@ test("same-origin proxy preserves prefix, body, auth, origin and multiple secure
         assert.match(response.headers.getSetCookie()[0]!, /Secure; HttpOnly; SameSite=Strict/);
         assert.equal(response.headers.get("x-release-sha"), "a".repeat(40));
         assert.equal(await (await fetch(`${origin}/requests`)).text(), "SSR page");
+        const login = await fetch(`${origin}/auth/login`);
+        assert.equal(login.headers.get("Content-Security-Policy"), "frame-ancestors 'none'");
+        assert.equal(login.headers.get("X-Frame-Options"), "DENY");
+        assert.equal(login.headers.get("X-Content-Type-Options"), "nosniff");
+        assert.equal(login.headers.get("Referrer-Policy"), "strict-origin-when-cross-origin");
+        assert.equal(login.headers.get("Strict-Transport-Security"), "max-age=31536000");
         assert.equal(await (await fetch(`${origin}/apiary`)).text(), "SSR page");
         assert.equal((await (await fetch(`${origin}/health`)).json()).url, "/health");
         assert.deepEqual(

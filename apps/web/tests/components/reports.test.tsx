@@ -34,7 +34,7 @@ test("renders server aggregates and filters to an authorized department", async 
     render(<MemoryRouter initialEntries={["/reports?dimension=DEPARTMENT"]}><ReportsPage /></MemoryRouter>);
     expect(await screen.findByText("Finance", { selector: "td" })).toBeVisible();
     fireEvent.click(within(screen.getByRole("table")).getByRole("button", { name: "Filter to this department" }));
-    await waitFor(() => expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ search: [{ name: "departmentId", condition: "EQUAL", value: "7bb91ef4-5982-405f-8bd5-61b5c3cf410b" }] }), expect.any(AbortSignal), 0));
+    await waitFor(() => expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ search: [{ name: "departmentId", condition: "EQUAL", value: "7bb91ef4-5982-405f-8bd5-61b5c3cf410b" }] }), expect.any(AbortSignal), 0, undefined));
     expect(screen.getByText(/Selected department/)).toBeVisible();
 });
 test("shows request failure rather than empty data", async () =>
@@ -509,6 +509,7 @@ test("IR-N01 wraps 200-character unbroken English and Thai search chips without 
         expect.objectContaining({ searchTerm: { name: "label", value: longEnglish } }),
         expect.any(AbortSignal),
         session.generation,
+        undefined,
     );
     const englishQuery = search.mock.calls[1]?.[0];
 
@@ -531,6 +532,7 @@ test("IR-N01 wraps 200-character unbroken English and Thai search chips without 
         expect.objectContaining({ searchTerm: { name: "label", value: longThai } }),
         expect.any(AbortSignal),
         session.generation,
+        undefined,
     );
     const thaiQuery = search.mock.calls[2]?.[0];
 
@@ -543,4 +545,50 @@ test("IR-N01 wraps 200-character unbroken English and Thai search chips without 
     expect(screen.getByText(`Label: ${longThai}`)).toHaveClass("min-w-0", "wrap-anywhere");
     expect(search).toHaveBeenCalledTimes(3);
     expect(search.mock.calls[2]?.[0]).toEqual(thaiQuery);
+});
+
+test("label sorting reloads the same page for the selected language and uses it for PDF", async () =>
+{
+    vi.stubEnv("VITE_API_BASE_URL", "http://localhost/api");
+    const searches: { locale: string | null; query: unknown }[] = [];
+    let exported: (typeof searches)[number] | undefined;
+    server.use(
+        mockHttp.post("http://localhost/api/v1/reports/requests/search", async ({ request }) =>
+        {
+            const locale = request.headers.get("accept-language");
+            searches.push({ locale, query: await request.json() });
+            const keys = locale === "th" ? ["REJECTED", "PENDING"] : ["PENDING", "REJECTED"];
+            return HttpResponse.json(
+                keys.map((key) => ({ dimension: "STATUS", key, label: key, count: 1 })),
+                { headers: { "X-Pagination": JSON.stringify({ ...pagination, currentPage: 2, pageSize: 2, totalPages: 3, totalCount: 6, hasPrevious: true, hasNext: true }) } },
+            );
+        }),
+        mockHttp.post("http://localhost/api/v1/reports/requests/pdf", async ({ request }) =>
+        {
+            exported = { locale: request.headers.get("accept-language"), query: await request.json() };
+            return new HttpResponse(new TextEncoder().encode("%PDF-1.4"), { headers: { "Content-Type": "application/pdf" } });
+        }),
+    );
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:http://localhost/thai-report");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const download = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+
+    render(<PreferencesProvider initialLanguage="en" detectClientLanguage={false}><MemoryRouter initialEntries={["/reports?sort=label+asc&page=2&pageSize=2"]}><LanguageControl /><ReportsPage /></MemoryRouter></PreferencesProvider>);
+    await screen.findByText("Pending approval", { selector: "td" });
+    expect(searches[0]?.locale).toBe("en");
+    fireEvent.click(screen.getByRole("button", { name: "ไทย" }));
+
+    await waitFor(() =>
+    {
+        const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
+        expect(rows[0]).toHaveTextContent("ไม่อนุมัติ");
+        expect(rows[1]).toHaveTextContent("รออนุมัติ");
+    });
+    expect(searches).toHaveLength(2);
+    expect(searches[1]).toEqual({ locale: "th", query: searches[0]?.query });
+    expect(searches[1]?.query).toMatchObject({ pageNumber: 2, pageSize: 2, orderBy: "label asc" });
+
+    fireEvent.click(screen.getByRole("button", { name: "ดาวน์โหลดหน้านี้เป็น PDF" }));
+    await waitFor(() => expect(download).toHaveBeenCalledOnce());
+    expect(exported).toEqual(searches[1]);
 });

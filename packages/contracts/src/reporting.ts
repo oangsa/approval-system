@@ -3,6 +3,30 @@ import { z } from "zod";
 import { requestStatusSchema } from "./requests";
 
 export const reportDimensionSchema = z.enum(["STATUS", "TYPE", "DEPARTMENT", "OUTCOME"]);
+export const reportLabelLocaleSchema = z.enum(["en", "th"]);
+export type ReportLabelLocale = z.infer<typeof reportLabelLocaleSchema>;
+
+export const requestStatusLabels = {
+    en: {
+        DRAFT: "Draft",
+        PENDING: "Pending approval",
+        RETURNED: "Returned for revision",
+        APPROVED: "Approved",
+        REJECTED: "Rejected",
+        WITHDRAWN: "Withdrawn",
+    },
+    th: {
+        DRAFT: "ฉบับร่าง",
+        PENDING: "รออนุมัติ",
+        RETURNED: "ส่งกลับเพื่อแก้ไข",
+        APPROVED: "อนุมัติแล้ว",
+        REJECTED: "ไม่อนุมัติ",
+        WITHDRAWN: "ถอนคำขอแล้ว",
+    },
+} as const satisfies Record<ReportLabelLocale, Record<z.infer<typeof requestStatusSchema>, string>>;
+
+export const unassignedDepartmentLabels = { en: "No department", th: "ไม่ได้ระบุแผนก" } as const;
+
 const filterSchema = z.union([
     z.strictObject({ name: z.literal("status"), condition: z.enum(["EQUAL", "NOTEQUAL"]), value: requestStatusSchema }),
     z.strictObject({ name: z.enum(["typeId", "departmentId"]), condition: z.literal("EQUAL"), value: z.uuid() }),
@@ -39,7 +63,7 @@ export const reportAggregateRowSchema = z.discriminatedUnion("dimension", [
     z.strictObject({ dimension: z.literal("STATUS"), key: requestStatusSchema, ...rowFields }),
     z.strictObject({ dimension: z.literal("OUTCOME"), key: z.enum(["APPROVED", "REJECTED", "WITHDRAWN"]), ...rowFields }),
     z.strictObject({ dimension: z.literal("TYPE"), key: z.uuid(), ...rowFields }),
-    z.strictObject({ dimension: z.literal("DEPARTMENT"), key: z.union([z.uuid(), z.literal("UNASSIGNED")]), ...rowFields }).refine((row) => row.key !== "UNASSIGNED" || row.label === "No department"),
+    z.strictObject({ dimension: z.literal("DEPARTMENT"), key: z.union([z.uuid(), z.literal("UNASSIGNED")]), ...rowFields }).refine((row) => row.key !== "UNASSIGNED" || row.label === unassignedDepartmentLabels.en),
 ]);
 export type ReportDimension = z.infer<typeof reportDimensionSchema>;
 export type ReportSearch = z.infer<typeof reportSearchSchema>;

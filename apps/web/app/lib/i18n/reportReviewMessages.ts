@@ -1,3 +1,5 @@
+import { unassignedDepartmentLabels } from "@workflow/contracts";
+
 export const reportReviewEn = {
     "reviews.ReasonTooShort": "Rejection reason must contain at least 10 characters after trimming surrounding whitespace.",
     "reviews.ReasonTooLong": "Reason must contain at most {maximum} characters after trimming surrounding whitespace.",
@@ -58,7 +60,7 @@ export const reportReviewEn = {
     "reports.AllStatuses": "All statuses",
     "reports.Department": "Department",
     "reports.AllDepartments": "All departments",
-    "reports.NoDepartment": "No department",
+    "reports.NoDepartment": unassignedDepartmentLabels.en,
     "reports.AnyAssignedDepartment": "Any assigned department",
     "reports.PreviouslySelectedDepartment": "Previously selected department",
     "reports.CreatedFromBangkok": "Created from (Bangkok)",
@@ -239,7 +241,7 @@ export const reportReviewTh = {
     "reports.AllStatuses": "ทุกสถานะ",
     "reports.Department": "แผนก",
     "reports.AllDepartments": "ทุกแผนก",
-    "reports.NoDepartment": "ไม่ได้ระบุแผนก",
+    "reports.NoDepartment": unassignedDepartmentLabels.th,
     "reports.AnyAssignedDepartment": "เฉพาะคำขอที่ระบุแผนก",
     "reports.PreviouslySelectedDepartment": "แผนกที่เลือกไว้ก่อนหน้า",
     "reports.CreatedFromBangkok": "วันที่สร้างตั้งแต่ (กรุงเทพฯ)",

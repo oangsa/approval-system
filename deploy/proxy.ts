@@ -8,6 +8,14 @@ function forwardedHeaders(headers: IncomingHttpHeaders): IncomingHttpHeaders
     return result;
 }
 
+const webSecurityHeaders = {
+    "content-security-policy": "frame-ancestors 'none'",
+    "x-frame-options": "DENY",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000",
+};
+
 export function createProxy(apiPort: number, webPort: number, releaseSha: string)
 {
     if (!/^[a-f0-9]{40}$/.test(releaseSha)) throw new Error("Release SHA required");
@@ -17,7 +25,11 @@ export function createProxy(apiPort: number, webPort: number, releaseSha: string
         const port = path === "/api" || path?.startsWith("/api/") || path === "/health" || path === "/internal/jobs/sla-process" ? apiPort : webPort;
         const upstream = request({ hostname: "127.0.0.1", port, path: incoming.url, method: incoming.method, headers: forwardedHeaders(incoming.headers) }, (response) =>
         {
-            outgoing.writeHead(response.statusCode ?? 502, { ...forwardedHeaders(response.headers), "x-release-sha": releaseSha });
+            outgoing.writeHead(response.statusCode ?? 502, {
+                ...forwardedHeaders(response.headers),
+                ...(port === webPort ? webSecurityHeaders : {}),
+                "x-release-sha": releaseSha,
+            });
             response.on("error", () => outgoing.destroy());
             response.pipe(outgoing);
         });
