@@ -14,14 +14,16 @@ import { RequestService } from "../../src/Applications/Requests/RequestService";
 import { RequestTypeService } from "../../src/Applications/RequestTypes/RequestTypeService";
 import { DecisionService } from "../../src/Applications/Approvals/DecisionService";
 import { RequestTypeRepository } from "../../src/Infrastructures/Database/Repositories/RequestTypeRepository";
-import { approvalTaskSearchSchema, attachmentQuerySchema, bulkDecisionRequestSchema, delegationSearchSchema, notificationSearchSchema } from "@workflow/contracts";
+import { approvalTaskSearchSchema, attachmentQuerySchema, bulkDecisionRequestSchema, commentQuerySchema, delegationSearchSchema, notificationSearchSchema } from "@workflow/contracts";
 import { AssignmentService } from "../../src/Applications/Assignments/AssignmentService";
 import { AttachmentService } from "../../src/Applications/Requests/AttachmentService";
+import { CommentService } from "../../src/Applications/Requests/CommentService";
 import { NotificationService } from "../../src/Applications/Notifications/NotificationService";
 import { ReportingService } from "../../src/Applications/Reporting/ReportingService";
 import { ApprovalTaskRepository } from "../../src/Infrastructures/Database/Repositories/ApprovalTaskRepository";
 import { AssignmentRepository } from "../../src/Infrastructures/Database/Repositories/AssignmentRepository";
 import { AttachmentRepository } from "../../src/Infrastructures/Database/Repositories/AttachmentRepository";
+import { CommentRepository } from "../../src/Infrastructures/Database/Repositories/CommentRepository";
 import { NotificationRepository } from "../../src/Infrastructures/Database/Repositories/NotificationRepository";
 import { ReportingRepository } from "../../src/Infrastructures/Database/Repositories/ReportingRepository";
 import { InMemoryPrivateObjectStorage } from "../../src/Infrastructures/Storage/InMemoryPrivateObjectStorage";
@@ -145,7 +147,7 @@ test("scoped runtime grants support workflow and identity operations without sch
         });
         const identities = new IdentityRepository(tx);
         const actors = [];
-        for (const fixture of [fixtureUsers[0]!, fixtureUsers[2]!, fixtureUsers[3]!, fixtureUsers[4]!])
+        for (const fixture of [fixtureUsers[0]!, fixtureUsers[2]!, fixtureUsers[3]!, fixtureUsers[4]!, fixtureUsers[1]!])
         {
             const familyId = randomUUID();
             await identities.InsertFamily({ id: familyId, userId: fixture.id, authVersion: 0, createdAt: new Date(), expiresAt: new Date(Date.now() + 3600000), revokedAt: null });
@@ -155,6 +157,7 @@ test("scoped runtime grants support workflow and identity operations without sch
         const reviewer = actors[1]!;
         const alternate = actors[2]!;
         const adminActor = actors[3]!;
+        const foreignRequester = actors[4]!;
         const requests = new RequestService({ Run: async (operation) => operation(new RequestRepository(tx)) });
         const draft = await requests.Mutate(requester, "create", null, { typeId: seededTypeId, formDefinitionVersionId: seededVersionId, title: "Runtime privilege fixture", justification: "Verify restricted database access", priority: "MEDIUM", fields: { category: "OPERATIONS" } }, randomUUID());
         const reporting = new ReportingService({ Run: (operation) => tx.transaction((nested) => operation(new ReportingRepository(nested))) });
@@ -240,10 +243,24 @@ test("scoped runtime grants support workflow and identity operations without sch
         await files.DeleteWorkingAttachment({ actor: requester, requestId: draft.id, attachmentId: uploaded.id });
         expect(await files.ListAttachments(requester, draft.id, attachmentQuery)).toMatchObject({ items: [] });
 
-        const commentId = randomUUID();
-        await tx.execute(sql`INSERT INTO public.request_comments (id, request_id, author_id, body) VALUES (${commentId}, ${draft.id}, ${requester.account.id}, 'Runtime comment')`);
-        const commentRows = await tx.execute<{ id: string }>(sql`SELECT id FROM public.request_comments WHERE id = ${commentId}`);
-        expect(commentRows).toHaveLength(1);
+        const comments = new CommentService({ Run: (operation) => tx.transaction((nested) => operation(new CommentRepository(nested))) });
+        const commentQuery = commentQuerySchema.parse({});
+        expect(await comments.ListComments(requester, draft.id, commentQuery)).toMatchObject({ items: [] });
+        await tx.execute(sql`RESET ROLE`);
+        await tx.execute(sql`REVOKE SELECT, INSERT ON public.request_comments FROM approval_runtime`);
+        await tx.execute(sql`SET LOCAL ROLE approval_runtime`);
+        const commentDenied = { cause: { code: "42501", message: "permission denied for table request_comments" } };
+        await expect(comments.ListComments(requester, draft.id, commentQuery)).rejects.toMatchObject(commentDenied);
+        await expect(comments.AddComment(requester, draft.id, "Runtime comment")).rejects.toMatchObject(commentDenied);
+
+        await tx.execute(sql`RESET ROLE`);
+        const commentGrants = readFileSync(new URL("../../src/Infrastructures/Database/migrations/0026_comment-runtime-grants.sql", import.meta.url), "utf8");
+        await tx.execute(sql.raw(commentGrants));
+        await tx.execute(sql`SET LOCAL ROLE approval_runtime`);
+        expect(await comments.ListComments(requester, draft.id, commentQuery)).toMatchObject({ items: [] });
+        const ownerComment = await comments.AddComment(requester, draft.id, "Runtime comment");
+        const commentId = ownerComment.id;
+        expect((await comments.ListComments(requester, draft.id, commentQuery)).items).toEqual([ownerComment]);
         await expect(tx.transaction(async (nested) => nested.execute(sql`UPDATE public.request_comments SET body = 'Edited' WHERE id = ${commentId}`))).rejects.toThrow();
         await expect(tx.transaction(async (nested) => nested.execute(sql`DELETE FROM public.request_comments WHERE id = ${commentId}`))).rejects.toThrow();
 
@@ -299,6 +316,14 @@ test("scoped runtime grants support workflow and identity operations without sch
         const assignments = new AssignmentService({ Run: (operation) => tx.transaction((nested) => operation(new AssignmentRepository(nested))) });
         const task = submitted.currentApprovers[0]!;
         const slotId = task.slotId;
+        expect((await comments.ListComments(reviewer, draft.id, commentQuery)).items).toEqual([ownerComment]);
+        const reviewerComment = await comments.AddComment(reviewer, draft.id, "Reviewer comment");
+        expect(reviewerComment.author.id).toBe(reviewerId);
+        for (const unrelated of [alternate, adminActor, foreignRequester])
+        {
+            await expect(comments.ListComments(unrelated, draft.id, commentQuery)).rejects.toMatchObject({ code: "NOT_FOUND" });
+            await expect(comments.AddComment(unrelated, draft.id, "Unauthorized comment")).rejects.toMatchObject({ code: "NOT_FOUND" });
+        }
         const grant = {
             delegateUserId: alternate.account.id,
             startsAt: new Date(Date.now() - 60_000).toISOString(),
@@ -311,9 +336,14 @@ test("scoped runtime grants support workflow and identity operations without sch
         expect((await searchTasks(alternate.account.id)).items).toEqual(expect.arrayContaining([
             expect.objectContaining({ id: slotId, canCurrentUserDecide: true }),
         ]));
+        expect((await comments.ListComments(alternate, draft.id, commentQuery)).items).toEqual([ownerComment, reviewerComment]);
+        const delegatedComment = await comments.AddComment(alternate, draft.id, "Delegated reviewer comment");
+        expect(delegatedComment.author.id).toBe(alternate.account.id);
         const revoked = await assignments.Revoke(reviewer, delegation.id, delegation.version);
         expect(revoked).toMatchObject({ status: "REVOKED", version: delegation.version + 1 });
         expect((await searchTasks(alternate.account.id)).items.some((item) => item.id === slotId)).toBe(false);
+        await expect(comments.ListComments(alternate, draft.id, commentQuery)).rejects.toMatchObject({ code: "NOT_FOUND" });
+        await expect(comments.AddComment(alternate, draft.id, "Revoked delegate comment")).rejects.toMatchObject({ code: "NOT_FOUND" });
 
         const reassign = { reviewerId: alternate.account.id, reason: "Runtime reassignment", expectedVersion: 0 };
         const reassignKey = randomUUID();
@@ -328,6 +358,8 @@ test("scoped runtime grants support workflow and identity operations without sch
         };
         const decided = await decisions.Bulk(alternate, batch, batchKey, describeFailure);
         expect(decided).toMatchObject({ succeeded: 1, failed: 0, results: [{ taskId: slotId, ok: true, result: { requestStatus: "APPROVED" } }] });
+        await expect(comments.ListComments(alternate, draft.id, commentQuery)).rejects.toMatchObject({ code: "NOT_FOUND" });
+        await expect(comments.AddComment(alternate, draft.id, "Former reviewer comment")).rejects.toMatchObject({ code: "NOT_FOUND" });
 
         await tx.execute(sql`RESET ROLE`);
         await tx.execute(sql.raw(featureGrants));
@@ -413,6 +445,13 @@ test("scoped runtime grants support workflow and identity operations without sch
         expect(publishedPolicy.versionNumber).toBe(1);
         const budget = await configuration.Budget(adminActor, null, { typeId: createdType.id, departmentId: null, maxAmount: "100.10", isActive: true });
         expect((await configuration.Budget(adminActor, budget.id, { expectedVersion: 0, maxAmount: "100.20" })).version).toBe(1);
+
+        await tx.execute(sql`RESET ROLE`);
+        await tx.execute(sql`UPDATE public.user_roles SET role_code = 'REVIEWER' WHERE user_id = ${requester.account.id} AND role_code = 'REQUESTER'`);
+        await tx.execute(sql`SET LOCAL ROLE approval_runtime`);
+        expect((await comments.ListComments(requester, draft.id, commentQuery)).items).toEqual([ownerComment, reviewerComment, delegatedComment]);
+        await expect(comments.AddComment(requester, draft.id, "Read-only owner comment")).rejects.toMatchObject({ code: "FORBIDDEN" });
+
         throw new Error("rollback-runtime-fixture");
     })).rejects.toThrow("rollback-runtime-fixture");
 });
