@@ -123,7 +123,7 @@ test.each(["page=0", "pageSize=101", "sort=invalid", "status=invalid", "status="
     {
         render(<MemoryRouter initialEntries={[`/delegations?${invalidParameter}`]}><DelegationsPage /><QueryLocation /></MemoryRouter>);
 
-        expect(await screen.findByText("Invalid URL parameters. Valid delegation settings were restored.")).toBeVisible();
+        expect(await screen.findByText("Invalid URL parameters. Valid settings were restored.")).toBeVisible();
         expect(screen.getByLabelText("Current query")).toBeEmptyDOMElement();
         expect(reviewerManagementApi.delegations).toHaveBeenCalledExactlyOnceWith(
             { pageNumber: 1, pageSize: 20, orderBy: "startsAt desc", search: [] }, expect.any(AbortSignal), 1,
@@ -145,14 +145,14 @@ test("restores previous values for invalid parameters and keeps valid changes", 
     vi.mocked(reviewerManagementApi.delegations).mockClear();
     fireEvent.click(screen.getByRole("link", { name: "Open edited URL" }));
 
-    expect(await screen.findByText("Invalid URL parameters. Valid delegation settings were restored.")).toBeVisible();
+    expect(await screen.findByText("Invalid URL parameters. Valid settings were restored.")).toBeVisible();
     expect(screen.getByLabelText("Current query")).toHaveTextContent("?pageSize=25&status=ACTIVE&sort=startsAt+asc");
     expect(reviewerManagementApi.delegations).toHaveBeenCalledExactlyOnceWith({
         pageNumber: 1, pageSize: 25, orderBy: "startsAt asc", search: [{ name: "status", condition: "EQUAL", value: "ACTIVE" }],
     }, expect.any(AbortSignal), 1);
     expect(await screen.findByLabelText("Rows per page")).toHaveValue("25");
     fireEvent.click(screen.getByRole("button", { name: "Dismiss notice" }));
-    expect(screen.queryByText("Invalid URL parameters. Valid delegation settings were restored.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Invalid URL parameters. Valid settings were restored.")).not.toBeInTheDocument();
 });
 
 test("creation dialog retains the normalized payload and key after an ambiguous result", async () =>

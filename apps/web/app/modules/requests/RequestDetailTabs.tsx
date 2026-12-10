@@ -1,10 +1,12 @@
+import { UrlParameterNotice } from "~/components/navigation/UrlParameterNotice";
+import { useRecoverableSearchParams } from "~/components/navigation/useRecoverableSearchParams";
 import { useI18n } from "~/lib/i18n";
 import { formatInstantBangkok } from "~/lib/i18n/formatters";
 import { RevisionHistory } from "./RevisionHistory";
 import { RequestOwnerActions } from "./RequestOwnerActions";
 import { ArrowLeft } from "lucide-react";
 import { AuditTimeline } from "./AuditTimeline";
-import { Link, useLocation, useSearchParams } from "react-router";
+import { Link, useLocation } from "react-router";
 import { useSession } from "~/modules/auth/sessionContext";
 import { useRef, type KeyboardEvent } from "react";
 import type { PublishedRequestType, RequestDetail } from "@workflow/contracts";
@@ -17,14 +19,20 @@ import { DiscussionFilesPanel } from "./DiscussionFilesPanel";
 
 const tabs = ["Overview", "Approval", "History", "Discussion / Files"] as const;
 const tabKeys = ["overview", "approval", "history", "discussion"] as const;
+const tabQueryGroups = ["tab"] as const;
+function parseTabUrl(params: URLSearchParams)
+{
+    const tab = params.get("tab");
+    return tab === null ? "overview" : tabKeys.find((key) => key === tab) ?? null;
+}
 interface IRequestDetailTabsProps { detail: RequestDetail; definition: PublishedRequestType | null; onChanged?: (detail: RequestDetail) => void; onUnavailable?: () => void; }
 export function RequestDetailTabs({ detail, definition, onChanged, onUnavailable }: IRequestDetailTabsProps)
 {
-    const { user } = useSession();
+    const { user, generation } = useSession();
     const { state } = useLocation();
     const requestListSearch: unknown = state?.requestListSearch;
-    const [params, setParams] = useSearchParams();
-    const selected = Math.max(0, tabKeys.findIndex((key) => key === params.get("tab")));
+    const { setParams, query, recovered, dismiss } = useRecoverableSearchParams(parseTabUrl, tabQueryGroups, generation);
+    const selected = tabKeys.indexOf(query ?? "overview");
     function setSelected(index: number)
     {
         setParams((current) =>
@@ -52,6 +60,7 @@ export function RequestDetailTabs({ detail, definition, onChanged, onUnavailable
     }
     return <div className="space-y-6">
         {user?.roles.includes("REQUESTER") && detail.requester.id === user.id && <Link to={{ pathname: "/requests", search: typeof requestListSearch === "string" ? requestListSearch : "" }} className="inline-flex min-h-11 items-center gap-2 rounded-md text-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"><ArrowLeft aria-hidden="true" className="size-4" />{t("requests.myRequests")}</Link>}
+        <UrlParameterNotice visible={recovered} dismiss={dismiss} />
         <header className="space-y-6 rounded-xl border bg-card p-5 sm:p-8">
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 space-y-1.5">

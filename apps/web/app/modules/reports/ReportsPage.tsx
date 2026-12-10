@@ -1,5 +1,7 @@
+import { UrlParameterNotice } from "~/components/navigation/UrlParameterNotice";
+import { useRecoverableSearchParams } from "~/components/navigation/useRecoverableSearchParams";
 import { useI18n } from "~/lib/i18n";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Download, Loader2 } from "lucide-react";
 import { reportDimensionSchema, requestStatusSchema, type ReportAggregateRow } from "@workflow/contracts";
 import { isApiFailure } from "~/api/errors";
@@ -13,17 +15,19 @@ import { useSession } from "~/modules/auth/sessionContext";
 import { requestStatusLabel } from "~/modules/requests/requestPresentation";
 import { presentLocalizedFailure } from "~/lib/i18n/errors";
 import { exportReportPdf, searchReports } from "~/services/reportingService";
-import { useSearchParams } from "react-router";
 import { ReportFiltersDialog } from "./ReportFilters";
 import { buildReportQuery, emptyReportFilters, readReportFilters, writeReportFilters } from "./reportQuery";
+
+const reportQueryGroups = ["dimension", "page", "pageSize", "sort", "search", "typeId", "departmentId",
+    ["status", "statusCondition"], ["createdFrom", "createdTo"]] as const;
+const parseReportUrl = (params: URLSearchParams) => buildReportQuery(params).query ?? null;
 
 export function ReportsPage()
 {
     const { t, locale } = useI18n();
     const { generation, user } = useSession();
-    const [params, setParams] = useSearchParams();
+    const { params, setParams, query, recovered: urlRecovered, dismiss } = useRecoverableSearchParams(parseReportUrl, reportQueryGroups, `${generation}:${user?.id ?? ""}`, !!user);
     const serialized = params.toString();
-    const criteria = useMemo(() => buildReportQuery(new URLSearchParams(serialized)), [serialized]);
     const scope = `${generation}:${user?.id ?? ""}:${[...(user?.roles ?? [])].sort().join(",")}:${user?.department?.id ?? ""}:${serialized}`;
     const [attempt, setAttempt] = useState(0);
     const [open, setOpen] = useState(false);
@@ -46,10 +50,10 @@ export function ReportsPage()
     }, [scope]);
     useEffect(() =>
     {
-        if (!criteria.query || !user) return;
+        if (!query || !user) return;
         const controller = new AbortController();
         setState((previous) => previous?.scope === scope && previous.attempt === attempt ? null : previous);
-        searchReports(criteria.query, controller.signal, generation).then((result) =>
+        searchReports(query, controller.signal, generation).then((result) =>
         {
             if (controller.signal.aborted) return;
             const last = Math.max(1, result.pagination.totalPages);
@@ -67,7 +71,7 @@ export function ReportsPage()
  if (!controller.signal.aborted) setState({ scope, attempt, error });
 });
         return () => controller.abort();
-    }, [criteria, generation, scope, serialized, attempt, setParams, user]);
+    }, [query, generation, scope, serialized, attempt, setParams, user]);
     function update(key: string, value: string)
     {
         const next = new URLSearchParams(serialized);
@@ -78,7 +82,7 @@ export function ReportsPage()
     const current = state?.scope === scope ? state : null;
     const error = current?.error ? presentLocalizedFailure(current.error, t("reports.CouldNotLoadReports"), locale) : null;
     const result = current?.result;
-    const reportReady = Boolean(criteria.query && user && result && current?.attempt === attempt && !current.error);
+    const reportReady = Boolean(query && user && result && current?.attempt === attempt && !current.error);
     const currentPdf = pdfState?.scope === scope ? pdfState : null;
     const isDownloadingPdf = currentPdf?.downloading ?? false;
     const presentedPdfError = currentPdf?.error ? presentLocalizedFailure(currentPdf.error, t("reports.CouldNotDownloadPdfReport"), locale) : null;
@@ -100,7 +104,7 @@ export function ReportsPage()
         { key: "createdFrom", label: filters.createdFrom && `${t("reports.CreatedFrom")}: ${filters.createdFrom}` },
         { key: "createdTo", label: filters.createdTo && `${t("reports.CreatedThrough")}: ${filters.createdTo}` },
     ].filter(({ label }) => label);
-    const pageSize = criteria.query?.pageSize ?? 20;
+    const pageSize = query?.pageSize ?? 20;
     const pageSizes = [...new Set([10, 20, 50, 100, pageSize])].sort((a, b) => a - b);
 
     function groupLabel(row: ReportAggregateRow)
@@ -122,7 +126,7 @@ export function ReportsPage()
 
     async function handleDownloadPdf()
     {
-        if (!reportReady || !criteria.query || !user || pdfAbortRef.current !== null)
+        if (!reportReady || !query || !user || pdfAbortRef.current !== null)
         {
             return;
         }
@@ -135,7 +139,7 @@ export function ReportsPage()
 
         try
         {
-            await exportReportPdf(criteria.query, {
+            await exportReportPdf(query, {
                 signal: controller.signal,
                 expectedGeneration: generation,
             });
@@ -158,6 +162,7 @@ export function ReportsPage()
     }
 
     return <div className="mx-auto max-w-7xl space-y-6"><PageHeader title={t("reports.Reports")} description={t("reports.ExploreRequestTotalsWithinYourAccess")} actions={<><ActionButton type="button" disabled={!reportReady || isDownloadingPdf} aria-busy={isDownloadingPdf ? "true" : undefined} onClick={() => void handleDownloadPdf()}>{isDownloadingPdf ? <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Download className="size-4" aria-hidden="true" />}<span>{t("reports.DownloadCurrentPageAsPdf")}</span></ActionButton><ActionButton type="button" onClick={() => setAttempt((value) => value + 1)}>{t("reports.RefreshReport")}</ActionButton></>} />
+        <UrlParameterNotice visible={urlRecovered} dismiss={dismiss} />
         <section aria-label={t("requests.searchFilters")} className="space-y-4 rounded-lg border bg-card p-4">
             <form className="flex flex-wrap items-end gap-3" onSubmit={(event) =>
             {
@@ -192,14 +197,7 @@ export function ReportsPage()
         }} />}
         {isDownloadingPdf && <p role="status" aria-live="polite" className="text-sm text-muted-foreground">{t("reports.GeneratingPdf")}</p>}
         {presentedPdfError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/50 bg-destructive/5 p-4 text-sm"><div className="min-w-0 space-y-1"><p>{presentedPdfError.message}</p>{pdfSupportId && <p className="text-muted-foreground">{t("reviews.SupportId")}: {pdfSupportId}</p>}</div>{!presentedPdfError.terminal && <ActionButton type="button" size="small" disabled={!reportReady || isDownloadingPdf} onClick={() => void handleDownloadPdf()}>{t("reports.RetryPdfDownload")}</ActionButton>}</div>}
-        {criteria.error ? <div role="alert" className="space-y-3 rounded-lg border bg-card p-6">
-            <p>{t(criteria.error)}</p>
-            <ActionButton type="button" onClick={() =>
-            {
-                setTerm("");
-                setParams(new URLSearchParams());
-            }}>{t("reviews.ResetFilters")}</ActionButton>
-        </div> : <RequestCollection
+        {query && <RequestCollection
             items={result?.items.map((row) => ({ id: row.key, ...row })) ?? []}
             pagination={result?.pagination ?? null}
             loading={!current}

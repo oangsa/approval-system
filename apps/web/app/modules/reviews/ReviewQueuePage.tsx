@@ -1,10 +1,12 @@
+import { UrlParameterNotice } from "~/components/navigation/UrlParameterNotice";
+import { useRecoverableSearchParams } from "~/components/navigation/useRecoverableSearchParams";
 import { CollectionFilterButton, CollectionFilterChips, CollectionFilterEditor } from "~/components/collections/CollectionFilterControls";
 import { CollectionSearchField } from "~/components/collections/CollectionSearchField";
 import { useI18n } from "~/lib/i18n";
 import { formatMessageFailure, type IMessageFailure } from "~/lib/i18n/errors";
 import { BulkApprovalPanel } from "./BulkApprovalPanel";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
 import { type ApprovalTask, type RequestDetail } from "@workflow/contracts";
 import { buildReviewQueueQuery, queuePageSizes, queueQueryKeys } from "./reviewQueueQuery";
 import { requestApi } from "~/api/requests";
@@ -39,15 +41,16 @@ function writeFilters(params: URLSearchParams, filters: typeof emptyFilters)
     return next;
 }
 
+const reviewQueryGroups = ["search", "stage", "due", "status", ["dueFrom", "dueTo"], "sort", "page", "pageSize"] as const;
+const parseReviewUrl = (params: URLSearchParams) => buildReviewQueueQuery(params).query ?? null;
+
 export function ReviewQueuePage()
 {
     const { t, locale } = useI18n();
     const { status, user, generation } = useSession();
     const eligible = status === "authenticated" && !!user?.roles.includes("REVIEWER");
-    const [params, setParams] = useSearchParams();
+    const { params, setParams, query, recovered, dismiss } = useRecoverableSearchParams(parseReviewUrl, reviewQueryGroups, `${generation}:${user?.id ?? ""}`, eligible);
     const serialized = params.toString();
-    const criteria = useMemo(() => buildReviewQueueQuery(new URLSearchParams(serialized)), [serialized]);
-    const query = criteria.query;
     const appliedTerm = (params.get("search") ?? "").trim();
     const filters = { ...emptyFilters };
     for (const name of filterKeys) filters[name] = params.get(name) ?? "";
@@ -192,7 +195,7 @@ export function ReviewQueuePage()
         });
         return () => controller.abort();
     }, [eligible, generation, key, query, setParams]);
-    const current = eligible && !criteria.error && draft.trim() === appliedTerm && state?.key === key ? state : null;
+    const current = eligible && query && draft.trim() === appliedTerm && state?.key === key ? state : null;
     const selectedIds = selection.key === key ? selection.ids : [];
     const selectedTasks = current?.result?.items.filter((task) => selectedIds.includes(task.id) && task.canCurrentUserDecide && task.status === "ACTIONABLE") ?? [];
     const assignmentLabel = (task: ApprovalTask) => task.assignedReviewer.id === user?.id
@@ -246,11 +249,6 @@ export function ReviewQueuePage()
     ];
     const clearFilters = () =>
     {
-        if (criteria.error)
-        {
-            handleReset();
-            return;
-        }
         const next = writeFilters(params, emptyFilters);
         next.delete("search");
         setDraft("");
@@ -276,6 +274,7 @@ export function ReviewQueuePage()
     return <div className="space-y-6">
         <PageHeader title={t("reviews.MyReviews")} />
         {!eligible && status !== "loading" && status !== "idle" ? <p role="alert">{t("reviews.ReviewQueueIsUnavailable")}</p> : <>
+            <UrlParameterNotice visible={recovered} dismiss={dismiss} />
             <section aria-label={t("requests.searchFilters")} className="space-y-4 rounded-lg border bg-card p-4">
                 <form className="flex flex-wrap items-end gap-3" onSubmit={(event) =>
                 {
@@ -320,7 +319,7 @@ export function ReviewQueuePage()
 {
  retryIds.current = { scope: `${generation}:${serialized}`, ids }; setAttempt((value) => value + 1);
 }} />
-            {criteria.error ? <div role="alert" className="space-y-3 rounded-lg border bg-card p-6"><p>{criteria.error.includes("due date") ? t("reviews.InvalidDates") : criteria.error.includes("rows per page") ? t("reviews.InvalidPageSize") : criteria.error.includes("filters") ? t("reviews.InvalidFilters") : t("reviews.InvalidSearch")}</p><Button type="button" onClick={handleReset}>{t("reviews.ResetFilters")}</Button></div> : <RequestCollection items={current?.result?.items ?? []} pagination={current?.result?.pagination ?? null} loading={!current || (!current.result && !current.error)} error={formatMessageFailure(current?.error, locale)} columns={[t("incoming.select"), t("reviews.Request"), t("reviews.Stage"), t("reviews.Status"), t("reviews.AssignedReviewer"), t("reviews.Due")]} loadingMessage={t("reviews.LoadingReviews")} emptyMessage={filtered ? t("reviews.NoReviewsMatchYourFilters") : t("reviews.NoReviewsAssigned")} onRetry={onRetry} emptyAction={filtered ? <Button onClick={clearFilters}>{t("reviews.ResetFilters")}</Button> : undefined} mobileSortHeader sort={{ orderBy, fields: { [t("reviews.Request")]: "requestNumber", [t("reviews.Stage")]: "stageNumber", [t("reviews.Due")]: "dueAt" }, onChange: (value) => update("sort", value) }} pageSize={{ value: query?.pageSize ?? 20, options: queuePageSizes, onChange: (value) => update("pageSize", value) }} onPageChange={applyPage} renderDesktopRow={(task) => <><td className="p-3">{checkbox(task)}</td><td className="p-3">{taskLink(task)}<div>{description(task)}</div></td><td className="p-3">{task.stageNumber}</td><td className="p-3"><StatusBadge status={task.status} /></td><td className="p-3">{assignmentLabel(task)}</td><td className="p-3">{formatDueLabel(task, locale)} {task.status === "ACTIONABLE" && task.dueAt && new Date(task.dueAt).getTime() <= Date.now() && <OverdueBadge />}</td></>} renderMobileCard={(task) => <div className="space-y-1 wrap-anywhere"><label className="flex items-center gap-2">{checkbox(task)}<span>{t("incoming.selectTask")}</span></label>{taskLink(task)}<p>{description(task)}</p><p>{t("reviews.Stage")} {task.stageNumber} · <StatusBadge status={task.status} /></p><p>{assignmentLabel(task)}</p><p>{formatDueLabel(task, locale)} {task.status === "ACTIONABLE" && task.dueAt && new Date(task.dueAt).getTime() <= Date.now() && <OverdueBadge />}</p></div>} />}
+            {query && <RequestCollection items={current?.result?.items ?? []} pagination={current?.result?.pagination ?? null} loading={!current || (!current.result && !current.error)} error={formatMessageFailure(current?.error, locale)} columns={[t("incoming.select"), t("reviews.Request"), t("reviews.Stage"), t("reviews.Status"), t("reviews.AssignedReviewer"), t("reviews.Due")]} loadingMessage={t("reviews.LoadingReviews")} emptyMessage={filtered ? t("reviews.NoReviewsMatchYourFilters") : t("reviews.NoReviewsAssigned")} onRetry={onRetry} emptyAction={filtered ? <Button onClick={clearFilters}>{t("reviews.ResetFilters")}</Button> : undefined} mobileSortHeader sort={{ orderBy, fields: { [t("reviews.Request")]: "requestNumber", [t("reviews.Stage")]: "stageNumber", [t("reviews.Due")]: "dueAt" }, onChange: (value) => update("sort", value) }} pageSize={{ value: query?.pageSize ?? 20, options: queuePageSizes, onChange: (value) => update("pageSize", value) }} onPageChange={applyPage} renderDesktopRow={(task) => <><td className="p-3">{checkbox(task)}</td><td className="p-3">{taskLink(task)}<div>{description(task)}</div></td><td className="p-3">{task.stageNumber}</td><td className="p-3"><StatusBadge status={task.status} /></td><td className="p-3">{assignmentLabel(task)}</td><td className="p-3">{formatDueLabel(task, locale)} {task.status === "ACTIONABLE" && task.dueAt && new Date(task.dueAt).getTime() <= Date.now() && <OverdueBadge />}</td></>} renderMobileCard={(task) => <div className="space-y-1 wrap-anywhere"><label className="flex items-center gap-2">{checkbox(task)}<span>{t("incoming.selectTask")}</span></label>{taskLink(task)}<p>{description(task)}</p><p>{t("reviews.Stage")} {task.stageNumber} · <StatusBadge status={task.status} /></p><p>{assignmentLabel(task)}</p><p>{formatDueLabel(task, locale)} {task.status === "ACTIONABLE" && task.dueAt && new Date(task.dueAt).getTime() <= Date.now() && <OverdueBadge />}</p></div>} />}
         </>}
     </div>;
 }

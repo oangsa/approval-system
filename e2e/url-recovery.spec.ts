@@ -52,11 +52,43 @@ test("invalid Delegations parameters are corrected without blocking the results"
         search: [{ name: "status", condition: "EQUAL", value: "ACTIVE" }],
     });
     await expect(page).toHaveURL(/\/delegations\?status=ACTIVE&sort=endsAt\+asc$/);
-    await expect(page.getByRole("status").filter({ hasText: "Invalid URL parameters" })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Invalid URL parameters" })).toHaveClass(/text-status-warning/);
     await expect(page.getByLabel("Rows per page")).toHaveValue("20");
     await expectNoPageOverflow(page);
     await page.screenshot({ path: testInfo.outputPath("invalid-url-parameters.png"), animations: "disabled" });
 
     await page.getByRole("button", { name: "Dismiss notice" }).click();
     await expect(page.getByRole("status").filter({ hasText: "Invalid URL parameters" })).toHaveCount(0);
+});
+
+const searchRecoveryCases = [
+    { path: "/requests", invalid: "pageSize=101", kept: "status=PENDING", endpoint: "/requests/search", email: "requester-a@example.test", expected: { pageSize: 20, search: [{ name: "status", condition: "EQUAL", value: "PENDING" }] } },
+    { path: "/reviews", invalid: "sort=invalid", kept: "stage=2", endpoint: "/approval-tasks/search", email: "reviewer@example.test", expected: { orderBy: "dueAt asc", search: [{ name: "stageNumber", condition: "EQUAL", value: 2 }] } },
+    { path: "/reports", invalid: "page=0", kept: "dimension=TYPE", endpoint: "/reports/requests/search", email: "requester-a@example.test", expected: { pageNumber: 1, dimension: "TYPE" } },
+    { path: "/notifications", invalid: "page=2x", kept: "filter=unread", endpoint: "/notifications/search", email: "requester-a@example.test", expected: { pageNumber: 1, pageSize: 20, search: [{ name: "readAt", condition: "ISNULL" }] } },
+    { path: "/admin/users", invalid: "active=maybe", kept: "role=REVIEWER", endpoint: "/users/search", email: "admin@example.test", expected: { search: [{ name: "role", condition: "EQUAL", value: "REVIEWER" }] } },
+    { path: "/admin/escalations", invalid: "taskId=invalid", kept: "status=WAITING", endpoint: "/admin/approval-tasks/search", email: "admin@example.test", expected: { search: [{ name: "status", condition: "EQUAL", value: "WAITING" }] } },
+];
+
+for (const { path, invalid, kept, endpoint, email, expected } of searchRecoveryCases)
+{
+    test(`${path} restores invalid parameters and keeps valid settings`, async ({ page, context, baseURL }) =>
+    {
+        await context.addCookies([{ name: "workflow_lang", value: "en", url: baseURL! }]);
+        await loginIssue17(page, email);
+        const request = page.waitForRequest((item) => item.url().endsWith(endpoint) &&
+            (path !== "/notifications" || item.postDataJSON().pageSize === 20));
+        await page.goto(`${path}?${invalid}&${kept}#main-content`);
+        await expect(page.getByRole("status").filter({ hasText: "Invalid URL parameters" })).toBeVisible();
+        await expect(page).toHaveURL(`${path}?${kept}#main-content`);
+        expect((await request).postDataJSON()).toMatchObject(expected);
+    });
+}
+
+test("sign in clears an invalid return destination", async ({ page }) =>
+{
+    await page.goto("/auth/login?from=%2F%5Coutside.example");
+    await expect(page).toHaveURL("/auth/login");
+    await expect(page.getByRole("status").filter({ hasText: "Invalid URL parameters" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 });
