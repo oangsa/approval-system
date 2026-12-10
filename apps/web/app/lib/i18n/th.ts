@@ -198,6 +198,8 @@ export const th = {
     "errors.DRAFT_ALREADY_EXISTS": "มีฉบับร่างที่กำลังแก้ไขอยู่แล้ว",
     "errors.NO_PUBLISHED_VERSION": "ยังไม่มีเวอร์ชันที่เผยแพร่สำหรับรายการนี้",
     "errors.IMMUTABLE_FIELD": "ไม่สามารถแก้ไขช่องนี้ได้หลังจากสร้างรายการแล้ว",
+    "errors.ATTACHMENT_EMPTY": "ไฟล์แนบต้องมีข้อมูล",
+    "errors.ATTACHMENT_LIMIT_REACHED": "คำขอแต่ละฉบับแนบไฟล์ได้สูงสุด 10 ไฟล์",
     "errors.FILE_TOO_LARGE": "ไฟล์มีขนาดเกิน 10 MB",
     "errors.UNSUPPORTED_MEDIA_TYPE": "ไม่รองรับไฟล์ประเภทนี้ ระบบรองรับ PDF, PNG, JPEG, WebP และไฟล์ข้อความ",
     "errors.RATE_LIMITED": "ส่งคำขอบ่อยเกินไป โปรดรอสักครู่แล้วลองใหม่",

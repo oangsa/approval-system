@@ -197,6 +197,8 @@ export const en = {
     "errors.DRAFT_ALREADY_EXISTS": "An active draft already exists.",
     "errors.NO_PUBLISHED_VERSION": "No published version is available yet.",
     "errors.IMMUTABLE_FIELD": "This field cannot be changed after creation.",
+    "errors.ATTACHMENT_EMPTY": "Attachment file must not be empty.",
+    "errors.ATTACHMENT_LIMIT_REACHED": "A revision can contain at most 10 attachments.",
     "errors.FILE_TOO_LARGE": "File exceeds the 10 MB size limit.",
     "errors.UNSUPPORTED_MEDIA_TYPE": "Unsupported file type. Allowed formats: PDF, PNG, JPEG, WebP, and plain text.",
     "errors.RATE_LIMITED": "Too many attempts. Please wait before trying again.",
