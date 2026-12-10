@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, useLocation } from "react-router";
+import { Link, MemoryRouter, useLocation } from "react-router";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import type { DelegationCandidate, DelegationDTO } from "@workflow/contracts";
 import { ApiFailure } from "../../app/api/errors";
@@ -91,13 +91,13 @@ test.each([{ totalPages: 2, totalCount: 20, lastPage: 2 }, { totalPages: 0, tota
     },
 );
 
-test("corrects an invalid URL only once if matching delegations keep disappearing", async () =>
+function QueryLocation()
 {
-    function QueryLocation()
-    {
-        return <output aria-label="Current query">{useLocation().search}</output>;
-    }
+    return <output aria-label="Current query">{useLocation().search}</output>;
+}
 
+test("corrects an out-of-range page only once if matching delegations keep disappearing", async () =>
+{
     const search = vi.mocked(reviewerManagementApi.delegations);
     search.mockImplementation(async ({ pageNumber, pageSize }) => ({
         items: [],
@@ -116,6 +116,45 @@ test("corrects an invalid URL only once if matching delegations keep disappearin
     expect(screen.getByLabelText("Current query")).toHaveTextContent("?page=2&pageSize=10&status=ACTIVE");
     expect(search.mock.calls.map(([query]) => query.pageNumber)).toEqual([3, 2]);
 });
+
+test.each(["page=0", "pageSize=101", "sort=invalid", "status=invalid", "status=", "status=ACTIVE&status=invalid", "page=1&page=2"])(
+    "replaces %s with defaults for a directly opened URL",
+    async (invalidParameter) =>
+    {
+        render(<MemoryRouter initialEntries={[`/delegations?${invalidParameter}`]}><DelegationsPage /><QueryLocation /></MemoryRouter>);
+
+        expect(await screen.findByText("Invalid URL parameters. Valid delegation settings were restored.")).toBeVisible();
+        expect(screen.getByLabelText("Current query")).toBeEmptyDOMElement();
+        expect(reviewerManagementApi.delegations).toHaveBeenCalledExactlyOnceWith(
+            { pageNumber: 1, pageSize: 20, orderBy: "startsAt desc", search: [] }, expect.any(AbortSignal), 1,
+        );
+        expect(await screen.findByText("No delegations found.")).toBeVisible();
+    },
+);
+
+test("restores previous values for invalid parameters and keeps valid changes", async () =>
+{
+    vi.mocked(reviewerManagementApi.delegations).mockImplementation(async ({ pageSize }) => ({
+        items: [], pagination: { currentPage: 1, pageSize, totalPages: 0, totalCount: 0, hasNext: false, hasPrevious: false },
+    }));
+    render(<MemoryRouter initialEntries={["/delegations?pageSize=25&status=ACTIVE&sort=endsAt+asc"]}>
+        <DelegationsPage /><QueryLocation />
+        <Link to="/delegations?pageSize=101&status=invalid&sort=startsAt+asc">Open edited URL</Link>
+    </MemoryRouter>);
+    await screen.findByText("No delegations found.");
+    vi.mocked(reviewerManagementApi.delegations).mockClear();
+    fireEvent.click(screen.getByRole("link", { name: "Open edited URL" }));
+
+    expect(await screen.findByText("Invalid URL parameters. Valid delegation settings were restored.")).toBeVisible();
+    expect(screen.getByLabelText("Current query")).toHaveTextContent("?pageSize=25&status=ACTIVE&sort=startsAt+asc");
+    expect(reviewerManagementApi.delegations).toHaveBeenCalledExactlyOnceWith({
+        pageNumber: 1, pageSize: 25, orderBy: "startsAt asc", search: [{ name: "status", condition: "EQUAL", value: "ACTIVE" }],
+    }, expect.any(AbortSignal), 1);
+    expect(await screen.findByLabelText("Rows per page")).toHaveValue("25");
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss notice" }));
+    expect(screen.queryByText("Invalid URL parameters. Valid delegation settings were restored.")).not.toBeInTheDocument();
+});
+
 test("creation dialog retains the normalized payload and key after an ambiguous result", async () =>
 {
     vi.mocked(reviewerManagementApi.create).mockRejectedValueOnce(new Error("Connection lost")).mockResolvedValueOnce({} as never);

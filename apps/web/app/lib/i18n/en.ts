@@ -160,6 +160,9 @@ export const en = {
     "auth.login.retrySignOut": "Retry sign out",
 
     "root.notFound": "Page not found",
+    "root.invalidUrl": "Invalid URL",
+    "root.invalidUrlDescription": "This address does not match a page. Go back to continue.",
+    "root.back": "Back",
     "root.errorGeneric": "Unable to display this page",
 
     "errors.UNAUTHENTICATED": "Your session has expired. Sign in again to continue.",
