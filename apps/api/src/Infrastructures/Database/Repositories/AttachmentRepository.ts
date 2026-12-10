@@ -350,11 +350,11 @@ export class AttachmentRepository implements IAttachmentRepository
         workingRevisionId: string,
     ): Promise<void>
     {
+        // The service already holds the parent request lock against submit and other deletes.
         const attachmentRow = (await this.db
             .select()
             .from(attachments)
-            .where(and(eq(attachments.id, attachmentId), eq(attachments.requestId, requestId)))
-            .for("update"))[0];
+            .where(and(eq(attachments.id, attachmentId), eq(attachments.requestId, requestId))))[0];
 
         if (!attachmentRow)
         {

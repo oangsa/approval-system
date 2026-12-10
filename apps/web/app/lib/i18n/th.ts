@@ -161,6 +161,9 @@ export const th = {
     "auth.login.retrySignOut": "ลองออกจากระบบอีกครั้ง",
 
     "root.notFound": "ไม่พบหน้าที่ต้องการ",
+    "root.invalidUrl": "URL ไม่ถูกต้อง",
+    "root.invalidUrlDescription": "ไม่พบหน้าสำหรับที่อยู่นี้ กดกลับเพื่อใช้งานต่อ",
+    "root.back": "กลับ",
     "root.errorGeneric": "ไม่สามารถแสดงหน้านี้ได้",
 
     "errors.UNAUTHENTICATED": "หมดเวลาการใช้งาน โปรดเข้าสู่ระบบอีกครั้ง",

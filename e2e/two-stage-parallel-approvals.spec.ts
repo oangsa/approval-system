@@ -55,7 +55,10 @@ test("two-stage parallel approval progresses through waiting and partial votes",
         await expect(reviewer!.locator(`a[href='/reviews/${slot(1, reviewerId)}']`).first()).toBeVisible();
         await expect(reviewer!.locator(`a[href='/reviews/${slot(2, reviewerId)}']`)).toHaveCount(0);
         const overdueSearch = reviewer!.waitForResponse((response) => response.url().includes("/approval-tasks/search") && response.request().method() === "POST" && (response.request().postData() ?? "").includes('"name":"overdue"'));
-        await reviewer!.getByRole("combobox", { name: /^Due/ }).selectOption("overdue");
+        await reviewer!.getByRole("button", { name: "Filters", exact: true }).click();
+        const filters = reviewer!.getByRole("dialog", { name: "Advanced filters" });
+        await filters.getByRole("combobox", { name: "Due", exact: true }).selectOption("overdue");
+        await filters.getByRole("button", { name: "Apply filters" }).click();
         expect((await overdueSearch).status()).toBe(200);
         await expect(reviewer!.locator(`a[href='/reviews/${slot(2, reviewerId)}']`)).toHaveCount(0);
         await reviewer!.goto(`/reviews/${slot(1, reviewerId)}`);

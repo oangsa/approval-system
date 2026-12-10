@@ -265,6 +265,8 @@ Header: request number/title, type, status, priority, requester, department, las
 
 `POST /approval-tasks/search` authorizes the dataset, independent of frontend role navigation. A non-reviewer cannot see the queue or retrieve its rows.
 
+Use the same collection controls as Admin and My Requests. The Advanced filters dialog stages task status, stage, overdue status and Bangkok due dates until Apply. Cancel discards the draft. Applied filters remain removable, and changes reset the server page.
+
 ### 10.2 Task detail (`/reviews/:taskId`)
 
 Show task status, allowed reviewer action, authoritative submitted revision information where current reviewer access permits, stage progress and remaining ALL votes. If not eligible, show a safe unavailable/not-found state without revealing protected request existence.
@@ -293,6 +295,8 @@ Show task status, allowed reviewer action, authoritative submitted revision info
 ### 11.1 My delegation
 
 Form for eligible original reviewer: choose an eligible reviewer from lookup, effective start and end timestamps, bounded scope; list owned active/expired/revoked delegations. Revoke with confirmation. Explain that original or valid delegate may decide and first valid vote wins.
+
+Delegations use the shared status filter, date sorting, mobile cards and server pagination controls.
 
 ### 11.2 Administrator users and departments
 
@@ -354,6 +358,8 @@ Use Maintenance-style summary cards and small recent lists, but **not** standalo
 
 Minimal filterable report tables/summaries. The UI sends the exact same authorized filters for displayed report and PDF export. Show generating/downloading/binary error states. Avoid CSV controls or chart dashboards, which are not selected features.
 
+Reports use the shared search, applied filters, desktop tables, mobile cards and pagination controls. The notification inbox uses the same pagination controls and retains its notification list.
+
 ## 13. System feedback and failure matrix
 
 | Situation                                                    | UI requirement                                                                              |
@@ -378,11 +384,14 @@ Minimal filterable report tables/summaries. The UI sends the exact same authoriz
 
 Use accessible toast for noncritical confirmations; destructive/irreversible operations require dialogs. Avoid success-only UI states that are not confirmed by API response. Never leak data from previous account/session while a new user loads.
 
+Unmatched browser paths redirect to the localized **Invalid URL** page at `/invalid-url`, which responds with HTTP 404. **Back** returns to the previous page when accessible in browser history. Otherwise it opens the same-origin referring page if available, or the public landing page on direct entry. Matched private record routes continue to use the generic unavailable state for missing or inaccessible records.
+
 ## 14. Data-fetching and URL state
 
 - Use shared typed API clients that consume `/api/v1`, Bearer token, refresh cookie, direct DTO results, `X-Pagination`, and centralized errors; no UI component reimplements HTTP details.
 - HTTP `Cache-Control: no-store` applies to private data. Client caching, if used, is per authenticated user/session and invalidated on role change or logout.
 - Preserve search/filter/sort/page in query strings for linkable collections, while the actual request is server-authorized `POST /search`.
+- Delegations validates page, page size, sort, and status before fetching. Replace invalid values with the last valid values for that session and page, or with defaults on direct entry. Preserve the valid values in the edited URL, replace its history entry, and show a dismissible localized notice while loading the corrected results.
 - Race-safe fetches: cancel/ignore stale requests when query or identity changes. Clear previous user's data before rendering next user's view.
 - Local optimistic UX can indicate pending actions, but must not set final APPROVED/REJECTED status before server result.
 - Use correct idempotency key and expectedVersion across visible actions, after refresh and retry.

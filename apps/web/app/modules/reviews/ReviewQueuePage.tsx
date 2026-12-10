@@ -1,3 +1,4 @@
+import { CollectionFilterButton, CollectionFilterChips, CollectionFilterEditor } from "~/components/collections/CollectionFilterControls";
 import { CollectionSearchField } from "~/components/collections/CollectionSearchField";
 import { useI18n } from "~/lib/i18n";
 import { formatMessageFailure, type IMessageFailure } from "~/lib/i18n/errors";
@@ -12,7 +13,7 @@ import { StatusBadge, OverdueBadge } from "~/components/status/StatusBadge";
 import { RequestCollection } from "~/components/collections/RequestCollection";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { ActionButton as Button } from "~/components/actions/ActionButton";
-import { X } from "lucide-react";
+import { fieldClassName } from "~/components/forms/FieldRenderer";
 import { useSession } from "~/modules/auth/sessionContext";
 import { requestPriorityLabel } from "~/modules/requests/requestPresentation";
 import { formatDueLabel } from "~/modules/reviews/formatDue";
@@ -24,6 +25,20 @@ interface IQueueState { key: string; result: PageResult | null; labels: Record<s
 
 
 
+const emptyFilters = { stage: "", due: "", status: "", dueFrom: "", dueTo: "" };
+const filterKeys = ["stage", "due", "status", "dueFrom", "dueTo"] as const;
+
+function writeFilters(params: URLSearchParams, filters: typeof emptyFilters)
+{
+    const next = new URLSearchParams(params);
+    for (const name of filterKeys)
+    {
+        if (filters[name]) next.set(name, filters[name]); else next.delete(name);
+    }
+    next.delete("page");
+    return next;
+}
+
 export function ReviewQueuePage()
 {
     const { t, locale } = useI18n();
@@ -34,8 +49,9 @@ export function ReviewQueuePage()
     const criteria = useMemo(() => buildReviewQueueQuery(new URLSearchParams(serialized)), [serialized]);
     const query = criteria.query;
     const appliedTerm = (params.get("search") ?? "").trim();
-    const stage = params.get("stage") || null;
-    const due = params.get("due") || null;
+    const filters = { ...emptyFilters };
+    for (const name of filterKeys) filters[name] = params.get(name) ?? "";
+    const [filtersOpen, setFiltersOpen] = useState(false);
     const orderBy = query?.orderBy ?? "dueAt asc";
     const recovery = useRef("");
     const [draft, setDraft] = useState(appliedTerm);
@@ -223,11 +239,23 @@ export function ReviewQueuePage()
     };
     const chips = [
         ...(appliedTerm ? [{ name: "search", label: `${t("reviews.Search")}: ${appliedTerm}` }] : []),
-        ...(stage ? [{ name: "stage", label: `${t("reviews.Stage")} ${stage}` }] : []),
-        ...(due ? [{ name: "due", label: t("reviews.Overdue") }] : []),
+        ...(filters.stage ? [{ name: "stage", label: `${t("reviews.Stage")} ${filters.stage}` }] : []),
+        ...(filters.due ? [{ name: "due", label: t("reviews.Overdue") }] : []),
         ...(params.get("status") ? [{ name: "status", label: t("reviews.Actionable") }] : []),
         ...["dueFrom", "dueTo"].flatMap((name) => params.get(name) ? [{ name, label: `${name === "dueFrom" ? t("reviews.DueFrom") : t("reviews.DueThrough")}: ${params.get(name)}` }] : []),
     ];
+    const clearFilters = () =>
+    {
+        if (criteria.error)
+        {
+            handleReset();
+            return;
+        }
+        const next = writeFilters(params, emptyFilters);
+        next.delete("search");
+        setDraft("");
+        setParams(next);
+    };
     const applyPage = (nextPage: number) =>
     {
         setParams((previous) =>
@@ -248,27 +276,43 @@ export function ReviewQueuePage()
     return <div className="space-y-6">
         <PageHeader title={t("reviews.MyReviews")} />
         {!eligible && status !== "loading" && status !== "idle" ? <p role="alert">{t("reviews.ReviewQueueIsUnavailable")}</p> : <>
-            <form className="flex flex-wrap items-end gap-3" onSubmit={(event) =>
-            {
-                event.preventDefault();
-                commitSearch(draft);
-            }}>
-                <CollectionSearchField label={t("reviews.SearchRequests")} maxLength={100} value={draft} onChange={(event) => setDraft(event.target.value)} />
-                <label className="grid gap-1 text-sm">{t("reviews.Stage")}<select className="rounded-md border bg-background px-3 py-2" value={stage === null ? "" : String(stage)} onChange={(event) => update("stage", event.target.value)}><option value="">{t("reviews.AllStages")}</option><option value="1">{t("reviews.Stage1")}</option><option value="2">{t("reviews.Stage2")}</option></select></label>
-                <label className="grid gap-1 text-sm">{t("reviews.Due")}<select className="rounded-md border bg-background px-3 py-2" value={due === "overdue" ? "overdue" : "all"} onChange={(event) => update("due", event.target.value === "overdue" ? "overdue" : "")}><option value="all">{t("reviews.AllTasks")}</option><option value="overdue">{t("reviews.Overdue")}</option></select></label>
-                <label className="grid gap-1 text-sm">{t("reviews.Sort")}<select className="rounded-md border bg-background px-3 py-2" value={orderBy} onChange={(event) => update("sort", event.target.value)}><option value="dueAt asc">{t("reviews.DueDateAscending")}</option><option value="dueAt desc">{t("reviews.DueDateDescending")}</option><option value="stageNumber asc">{t("reviews.StageAscending")}</option><option value="stageNumber desc">{t("reviews.StageDescending")}</option><option value="requestNumber asc">{t("reviews.RequestNumberAscending")}</option><option value="requestNumber desc">{t("reviews.RequestNumberDescending")}</option></select></label>
-                <Button type="submit">{t("reviews.Search")}</Button>
-            </form>
-            <div className="flex flex-wrap items-end gap-3">
-                <label className="grid gap-1 text-sm">{t("reviews.TaskStatus")}<select className="min-h-11 rounded-md border bg-background px-3 py-2" value={params.get("status") ?? ""} onChange={(event) => update("status", event.target.value)}><option value="">{t("reviews.AllCurrentTasks")}</option><option value="ACTIONABLE">{t("reviews.Actionable")}</option></select></label>
-                <label className="grid min-w-0 gap-1 text-sm">{t("reviews.DueFromBangkok")}<input type="date" className="min-h-11 min-w-0 rounded-md border bg-background px-3 py-2" value={params.get("dueFrom") ?? ""} onChange={(event) => update("dueFrom", event.target.value)} /></label>
-                <label className="grid min-w-0 gap-1 text-sm">{t("reviews.DueThroughBangkok")}<input type="date" className="min-h-11 min-w-0 rounded-md border bg-background px-3 py-2" value={params.get("dueTo") ?? ""} onChange={(event) => update("dueTo", event.target.value)} /></label>
-            </div>
-            <div className="flex flex-wrap gap-2">{chips.map((chip) => <Button key={chip.name} type="button" className="max-w-full border" aria-label={t("reviews.RemoveChip", { name: chip.label })} onClick={() =>
-            {
-                if (chip.name === "search") setDraft("");
-                update(chip.name, "");
-            }}><span className="min-w-0 truncate">{chip.label}</span><X aria-hidden="true" className="size-3 shrink-0" /></Button>)}{(chips.length > 0 || criteria.error) && <Button type="button" onClick={handleReset}>{t("reviews.ResetFilters")}</Button>}</div>
+            <section aria-label={t("requests.searchFilters")} className="space-y-4 rounded-lg border bg-card p-4">
+                <form className="flex flex-wrap items-end gap-3" onSubmit={(event) =>
+                {
+                    event.preventDefault();
+                    commitSearch(draft);
+                }}>
+                    <CollectionSearchField label={t("reviews.SearchRequests")} maxLength={100} value={draft} onChange={(event) => setDraft(event.target.value)} />
+                    <Button type="submit">{t("reviews.Search")}</Button>
+                    <CollectionFilterButton count={chips.filter(({ name }) => name !== "search").length} open={filtersOpen} onOpen={() => setFiltersOpen(true)} />
+                    <label className="grid gap-1 text-sm">{t("reviews.Sort")}<select className={fieldClassName} value={orderBy} onChange={(event) => update("sort", event.target.value)}><option value="dueAt asc">{t("reviews.DueDateAscending")}</option><option value="dueAt desc">{t("reviews.DueDateDescending")}</option><option value="stageNumber asc">{t("reviews.StageAscending")}</option><option value="stageNumber desc">{t("reviews.StageDescending")}</option><option value="requestNumber asc">{t("reviews.RequestNumberAscending")}</option><option value="requestNumber desc">{t("reviews.RequestNumberDescending")}</option></select></label>
+                </form>
+                <CollectionFilterChips onClear={clearFilters} chips={chips.map(({ name, label }) => ({
+                    key: name,
+                    label,
+                    onRemove: () =>
+                    {
+                        if (name === "search") setDraft("");
+                        update(name, "");
+                    },
+                }))} />
+            </section>
+            {filtersOpen && <CollectionFilterEditor value={filters} empty={emptyFilters} onClose={() => setFiltersOpen(false)}
+                validate={(value) => buildReviewQueueQuery(writeFilters(new URLSearchParams(), value)).error === undefined ? undefined :
+                    value.dueFrom || value.dueTo ? t("reviews.InvalidDates") : t("reviews.InvalidFilters")}
+                onApply={(value) =>
+                {
+                    setParams(writeFilters(params, value));
+                    setFiltersOpen(false);
+                }}>
+                {(value, setValue) => <>
+                    <label className="grid gap-1 text-sm">{t("reviews.Stage")}<select className={fieldClassName} value={value.stage} onChange={(event) => setValue({ ...value, stage: event.target.value })}><option value="">{t("reviews.AllStages")}</option><option value="1">{t("reviews.Stage1")}</option><option value="2">{t("reviews.Stage2")}</option></select></label>
+                    <label className="grid gap-1 text-sm">{t("reviews.Due")}<select className={fieldClassName} value={value.due} onChange={(event) => setValue({ ...value, due: event.target.value })}><option value="">{t("reviews.AllTasks")}</option><option value="overdue">{t("reviews.Overdue")}</option></select></label>
+                    <label className="grid gap-1 text-sm">{t("reviews.TaskStatus")}<select className={fieldClassName} value={value.status} onChange={(event) => setValue({ ...value, status: event.target.value })}><option value="">{t("reviews.AllCurrentTasks")}</option><option value="ACTIONABLE">{t("reviews.Actionable")}</option></select></label>
+                    <label className="grid min-w-0 gap-1 text-sm">{t("reviews.DueFromBangkok")}<input type="date" className={fieldClassName} value={value.dueFrom} onChange={(event) => setValue({ ...value, dueFrom: event.target.value })} /></label>
+                    <label className="grid min-w-0 gap-1 text-sm">{t("reviews.DueThroughBangkok")}<input type="date" className={fieldClassName} value={value.dueTo} onChange={(event) => setValue({ ...value, dueTo: event.target.value })} /></label>
+                </>}
+            </CollectionFilterEditor>}
             <BulkApprovalPanel key={JSON.stringify([generation, user?.id])} tasks={selectedTasks} labels={Object.fromEntries((current?.result?.items ?? []).map((task) => [task.id, label(task)?.requestNumber ?? t("bulk.task")]))} onComplete={() =>
 {
  setSelection({ key: "", ids: [] }); setAttempt((value) => value + 1);
@@ -276,7 +320,7 @@ export function ReviewQueuePage()
 {
  retryIds.current = { scope: `${generation}:${serialized}`, ids }; setAttempt((value) => value + 1);
 }} />
-            {criteria.error ? <p role="alert">{criteria.error.includes("due date") ? t("reviews.InvalidDates") : criteria.error.includes("rows per page") ? t("reviews.InvalidPageSize") : criteria.error.includes("filters") ? t("reviews.InvalidFilters") : t("reviews.InvalidSearch")}</p> : <RequestCollection items={current?.result?.items ?? []} pagination={current?.result?.pagination ?? null} loading={!current || (!current.result && !current.error)} error={formatMessageFailure(current?.error, locale)} columns={[t("incoming.select"), t("reviews.Request"), t("reviews.Stage"), t("reviews.Status"), t("reviews.AssignedReviewer"), t("reviews.Due")]} loadingMessage={t("reviews.LoadingReviews")} emptyMessage={filtered ? t("reviews.NoReviewsMatchYourFilters") : t("reviews.NoReviewsAssigned")} onRetry={onRetry} emptyAction={filtered ? <Button onClick={handleReset}>{t("reviews.ResetFilters")}</Button> : undefined} mobileSortHeader sort={{ orderBy, fields: { [t("reviews.Request")]: "requestNumber", [t("reviews.Stage")]: "stageNumber", [t("reviews.Due")]: "dueAt" }, onChange: (value) => update("sort", value) }} pageSize={{ value: query?.pageSize ?? 20, options: queuePageSizes, onChange: (value) => update("pageSize", value) }} onPageChange={applyPage} renderDesktopRow={(task) => <><td className="p-3">{checkbox(task)}</td><td className="p-3">{taskLink(task)}<div>{description(task)}</div></td><td className="p-3">{task.stageNumber}</td><td className="p-3"><StatusBadge status={task.status} /></td><td className="p-3">{assignmentLabel(task)}</td><td className="p-3">{formatDueLabel(task, locale)} {task.status === "ACTIONABLE" && task.dueAt && new Date(task.dueAt).getTime() <= Date.now() && <OverdueBadge />}</td></>} renderMobileCard={(task) => <div className="space-y-1 wrap-anywhere"><label className="flex items-center gap-2">{checkbox(task)}<span>{t("incoming.selectTask")}</span></label>{taskLink(task)}<p>{description(task)}</p><p>{t("reviews.Stage")} {task.stageNumber} · <StatusBadge status={task.status} /></p><p>{assignmentLabel(task)}</p><p>{formatDueLabel(task, locale)} {task.status === "ACTIONABLE" && task.dueAt && new Date(task.dueAt).getTime() <= Date.now() && <OverdueBadge />}</p></div>} />}
+            {criteria.error ? <div role="alert" className="space-y-3 rounded-lg border bg-card p-6"><p>{criteria.error.includes("due date") ? t("reviews.InvalidDates") : criteria.error.includes("rows per page") ? t("reviews.InvalidPageSize") : criteria.error.includes("filters") ? t("reviews.InvalidFilters") : t("reviews.InvalidSearch")}</p><Button type="button" onClick={handleReset}>{t("reviews.ResetFilters")}</Button></div> : <RequestCollection items={current?.result?.items ?? []} pagination={current?.result?.pagination ?? null} loading={!current || (!current.result && !current.error)} error={formatMessageFailure(current?.error, locale)} columns={[t("incoming.select"), t("reviews.Request"), t("reviews.Stage"), t("reviews.Status"), t("reviews.AssignedReviewer"), t("reviews.Due")]} loadingMessage={t("reviews.LoadingReviews")} emptyMessage={filtered ? t("reviews.NoReviewsMatchYourFilters") : t("reviews.NoReviewsAssigned")} onRetry={onRetry} emptyAction={filtered ? <Button onClick={clearFilters}>{t("reviews.ResetFilters")}</Button> : undefined} mobileSortHeader sort={{ orderBy, fields: { [t("reviews.Request")]: "requestNumber", [t("reviews.Stage")]: "stageNumber", [t("reviews.Due")]: "dueAt" }, onChange: (value) => update("sort", value) }} pageSize={{ value: query?.pageSize ?? 20, options: queuePageSizes, onChange: (value) => update("pageSize", value) }} onPageChange={applyPage} renderDesktopRow={(task) => <><td className="p-3">{checkbox(task)}</td><td className="p-3">{taskLink(task)}<div>{description(task)}</div></td><td className="p-3">{task.stageNumber}</td><td className="p-3"><StatusBadge status={task.status} /></td><td className="p-3">{assignmentLabel(task)}</td><td className="p-3">{formatDueLabel(task, locale)} {task.status === "ACTIONABLE" && task.dueAt && new Date(task.dueAt).getTime() <= Date.now() && <OverdueBadge />}</td></>} renderMobileCard={(task) => <div className="space-y-1 wrap-anywhere"><label className="flex items-center gap-2">{checkbox(task)}<span>{t("incoming.selectTask")}</span></label>{taskLink(task)}<p>{description(task)}</p><p>{t("reviews.Stage")} {task.stageNumber} · <StatusBadge status={task.status} /></p><p>{assignmentLabel(task)}</p><p>{formatDueLabel(task, locale)} {task.status === "ACTIONABLE" && task.dueAt && new Date(task.dueAt).getTime() <= Date.now() && <OverdueBadge />}</p></div>} />}
         </>}
     </div>;
 }

@@ -517,7 +517,8 @@ test("new unread notification survives mark-all and late pre-mutation searches",
     expect(await screen.findByText("New after mark all")).toBeVisible();
     expect(screen.getByRole("button", { name: "Notifications, 1 unread" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Mark read" })).toBeEnabled();
-    expect(screen.getByText(/1 results/)).toHaveTextContent("Page 1 of 1");
+    expect(screen.getByText("1 results")).toBeVisible();
+    expect(screen.getByText("Page 1 of 1")).toBeVisible();
     await act(async () =>
     {
         late.forEach((resolve) => resolve({ items: [taskAssignedNotification], pagination: makePagination(21) }));
@@ -525,7 +526,8 @@ test("new unread notification survives mark-all and late pre-mutation searches",
     expect(screen.getByText("New after mark all")).toBeVisible();
     expect(screen.queryByText("Review assigned")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Notifications, 1 unread" })).toBeInTheDocument();
-    expect(screen.getByText(/1 results/)).toHaveTextContent("Page 1 of 1");
+    expect(screen.getByText("1 results")).toBeVisible();
+    expect(screen.getByText("Page 1 of 1")).toBeVisible();
     expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
 });
 
