@@ -218,7 +218,13 @@ test("persisted decision updates dashboard and owner history without historic de
     const firstRows = reportAggregateRowSchema.array().parse(await firstResponse.json());
     const firstLabel = en[`status.${requestStatusSchema.parse(firstRows[0]!.key)}`];
     expect(firstRows).toHaveLength(1);
-    await expect(page.locator("tbody tr")).toContainText(firstLabel);
+    const reportTable = page.getByRole("table");
+    async function expectReportRow(label: string)
+    {
+        await expect(reportTable.getByRole("cell", { name: label, exact: true })).toBeVisible();
+        await expect(reportTable.locator("tbody tr")).toHaveCount(1);
+    }
+    await expectReportRow(firstLabel);
     const firstUrl = page.url();
     const nextReport = page.waitForResponse((item) => item.url().endsWith("/reports/requests/search"));
     await page.getByRole("button", { name: "Next", exact: true }).click();
@@ -226,18 +232,18 @@ test("persisted decision updates dashboard and owner history without historic de
     const secondLabel = en[`status.${requestStatusSchema.parse(secondRows[0]!.key)}`];
     expect(secondRows).toHaveLength(1);
     expect(secondRows[0]!.key).not.toBe(firstRows[0]!.key);
-    await expect(page.locator("tbody tr")).toContainText(secondLabel);
+    await expectReportRow(secondLabel);
     await expect(page).toHaveURL(/page=2/);
     const secondUrl = page.url();
     await page.getByRole("button", { name: "Previous", exact: true }).click();
-    await expect(page.locator("tbody tr")).toContainText(firstLabel);
+    await expectReportRow(firstLabel);
     await expect(page).toHaveURL(/page=1/);
     await page.goBack();
     await expect(page).toHaveURL(secondUrl);
-    await expect(page.locator("tbody tr")).toContainText(secondLabel);
+    await expectReportRow(secondLabel);
     await page.goBack();
     await expect(page).toHaveURL(firstUrl);
-    await expect(page.locator("tbody tr")).toContainText(firstLabel);
+    await expectReportRow(firstLabel);
 
     await logout(page, "Requester A");
     await login(page, "requester-b@example.test");
