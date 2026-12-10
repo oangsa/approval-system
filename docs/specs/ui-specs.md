@@ -384,11 +384,14 @@ Reports use the shared search, applied filters, desktop tables, mobile cards and
 
 Use accessible toast for noncritical confirmations; destructive/irreversible operations require dialogs. Avoid success-only UI states that are not confirmed by API response. Never leak data from previous account/session while a new user loads.
 
+Unmatched browser paths redirect to the localized **Invalid URL** page at `/invalid-url`, which responds with HTTP 404. **Back** returns to the previous page when accessible in browser history and opens the public landing page on direct entry. Matched private record routes continue to use the generic unavailable state for missing or inaccessible records.
+
 ## 14. Data-fetching and URL state
 
 - Use shared typed API clients that consume `/api/v1`, Bearer token, refresh cookie, direct DTO results, `X-Pagination`, and centralized errors; no UI component reimplements HTTP details.
 - HTTP `Cache-Control: no-store` applies to private data. Client caching, if used, is per authenticated user/session and invalidated on role change or logout.
 - Preserve search/filter/sort/page in query strings for linkable collections, while the actual request is server-authorized `POST /search`.
+- Delegations validates page, page size, sort, and status before fetching. Replace invalid values with the last valid values for that session and page, or with defaults on direct entry. Preserve the valid values in the edited URL, replace its history entry, and show a dismissible localized notice while loading the corrected results.
 - Race-safe fetches: cancel/ignore stale requests when query or identity changes. Clear previous user's data before rendering next user's view.
 - Local optimistic UX can indicate pending actions, but must not set final APPROVED/REJECTED status before server result.
 - Use correct idempotency key and expectedVersion across visible actions, after refresh and retry.
