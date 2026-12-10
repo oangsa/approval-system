@@ -7155,3 +7155,45 @@ reflection/output: Reproduced and fixed invalid Delegations page, page size, sor
 @oangsa
 prompt: resume
 reflection/output: Continued PR #114 verification. A browser test with the Navigation API disabled exposed a direct-entry Back failure. Updated the fallback to use confirmed history or a same-origin referring page, with the landing page for direct entry. The fresh-tab Chromium regression and independent re-review passed.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: I want to know about the invalid Params handling we implemented is covered for all pages? RIGHT?
+reflection/output: Confirmed that automatic query-parameter recovery and its notice cover Delegations only. Unmatched paths use the app-wide Invalid URL route. Other pages retain their existing page-specific query validation.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: Please apply to all pages, make it cover across the app.
+reflection/output: Applied shared URL parameter recovery to all nine query consumers. Recovery validates known parameters with each feature’s existing rules, keeps valid settings, restores prior values or defaults, and replaces the invalid history entry with a localized notice. Added coverage across roles, Sign in, and request details.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: PR114 is approved, we might have to open another PRs
+reflection/output: Started the app-wide work on fix/app-url-parameters from sprint-3-staging after PR #114 merged so it can be reviewed separately.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: make sure that local sprint-3-staging is up-to-date
+reflection/output: Fast-forwarded local sprint-3-staging to the remote tip 227a0ff and verified that the new fix branch starts there.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: we have shared toast-like thing, we might have to add that too all warning, success, and error. Using 3 colors yellow, green, and red
+reflection/output: Reused the app’s semantic status colors and shared action button in a feedback notice with yellow warning, green success, and red error variants. Applied it to URL recovery, operation confirmations, and shared error displays while preserving live-region roles and field-level feedback.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: like to like when saved, created, and more
+reflection/output: Used green notices for confirmed draft, user, department, request-type and configuration saves, creations, delegation changes, and recorded decisions. Added browser assertions for warning, success, and error feedback.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: commit push and open pr to sprint-3-staging and request @kittipicha to review.
+reflection/output: Separated URL recovery and shared feedback into scoped commits for the staging pull request and verified the intended reviewer’s GitHub handle against PR #114.
