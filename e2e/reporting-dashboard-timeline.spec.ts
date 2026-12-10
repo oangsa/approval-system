@@ -62,7 +62,7 @@ test("requester dashboard and reports use live scoped data and URL filters", asy
     const rows = await response.json();
     expect(rows.length).toBeGreaterThan(0);
     const pagination = JSON.parse(response.headers()["x-pagination"]!);
-    await expect(page.getByText(`${pagination.totalCount} groups`, { exact: false })).toBeVisible();
+    await expect(page.getByText(`${pagination.totalCount} results`, { exact: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("reports-desktop.png"), fullPage: true });
     for (const name of ["typeId", "departmentId"])
     {
@@ -269,7 +269,7 @@ test("report error can be retried against the live API", async ({ page }) =>
     await expect(page.getByRole("alert")).toBeVisible();
     await page.getByRole("button", { name: "Retry", exact: true }).click();
     await expect(page.getByRole("alert")).toHaveCount(0);
-    await expect(page.getByText(/groups · Page/)).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Results pagination" })).toBeVisible();
 });
 
 for (const email of ["requester-a@example.test", "reviewer@example.test", "admin@example.test"])

@@ -1,19 +1,21 @@
 import { useI18n } from "~/lib/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, Loader2 } from "lucide-react";
-import { reportDimensionSchema, requestStatusSchema } from "@workflow/contracts";
+import { reportDimensionSchema, requestStatusSchema, type ReportAggregateRow } from "@workflow/contracts";
 import { isApiFailure } from "~/api/errors";
 import { ActionButton } from "~/components/actions/ActionButton";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { fieldClassName } from "~/components/forms/FieldRenderer";
-import { Input } from "~/components/ui/input";
+import { CollectionSearchField } from "~/components/collections/CollectionSearchField";
+import { CollectionFilterButton, CollectionFilterChips } from "~/components/collections/CollectionFilterControls";
+import { RequestCollection } from "~/components/collections/RequestCollection";
 import { useSession } from "~/modules/auth/sessionContext";
 import { requestStatusLabel } from "~/modules/requests/requestPresentation";
 import { presentLocalizedFailure } from "~/lib/i18n/errors";
 import { exportReportPdf, searchReports } from "~/services/reportingService";
 import { useSearchParams } from "react-router";
 import { ReportFiltersDialog } from "./ReportFilters";
-import { buildReportQuery, readReportFilters, writeReportFilters } from "./reportQuery";
+import { buildReportQuery, emptyReportFilters, readReportFilters, writeReportFilters } from "./reportQuery";
 
 export function ReportsPage()
 {
@@ -83,7 +85,40 @@ export function ReportsPage()
     const pdfSupportId = currentPdf?.error
         ? (presentedPdfError?.requestId ?? (isApiFailure(currentPdf.error) ? currentPdf.error.requestId : undefined))
         : undefined;
-    const filtered = !!(params.get("search") || Object.entries(readReportFilters(params)).some(([key, value]) => key !== "statusCondition" && value));
+    const filters = readReportFilters(params);
+    const appliedTerm = params.get("search")?.trim() ?? "";
+    const chips = [
+        { key: "typeId", label: filters.typeId && t("reports.TypeSelected") },
+        { key: "departmentId", label: filters.departmentId && (
+            filters.departmentId === "ISNULL" ? t("reports.NoDepartment")
+                : filters.departmentId === "ISNOTNULL" ? t("reports.AssignedDepartment")
+                    : filters.departmentId === user?.department?.id ? user.department.name : t("reports.SelectedDepartment")
+        ) },
+        { key: "status", label: filters.status && (requestStatusSchema.safeParse(filters.status).success
+            ? `${t("reviews.Status")}: ${t(filters.statusCondition === "NOTEQUAL" ? "reports.IsNot" : "reports.Is")} ${requestStatusLabel(requestStatusSchema.parse(filters.status), locale)}`
+            : t("reviews.Status")) },
+        { key: "createdFrom", label: filters.createdFrom && `${t("reports.CreatedFrom")}: ${filters.createdFrom}` },
+        { key: "createdTo", label: filters.createdTo && `${t("reports.CreatedThrough")}: ${filters.createdTo}` },
+    ].filter(({ label }) => label);
+    const pageSize = criteria.query?.pageSize ?? 20;
+    const pageSizes = [...new Set([10, 20, 50, 100, pageSize])].sort((a, b) => a - b);
+
+    function groupLabel(row: ReportAggregateRow)
+    {
+        const status = requestStatusSchema.safeParse(row.key);
+        if ((row.dimension === "STATUS" || row.dimension === "OUTCOME") && status.success)
+        {
+            return requestStatusLabel(status.data, locale);
+        }
+        return row.dimension === "DEPARTMENT" && row.key === "UNASSIGNED" ? t("reports.NoDepartment") : row.label;
+    }
+
+    function departmentAction(row: ReportAggregateRow)
+    {
+        return row.dimension === "DEPARTMENT" && <ActionButton type="button" size="small" onClick={() => update("departmentId", row.key === "UNASSIGNED" ? "ISNULL" : row.key)}>
+            {t("reports.FilterToThisDepartment")}
+        </ActionButton>;
+    }
 
     async function handleDownloadPdf()
     {
@@ -123,37 +158,74 @@ export function ReportsPage()
     }
 
     return <div className="mx-auto max-w-7xl space-y-6"><PageHeader title={t("reports.Reports")} description={t("reports.ExploreRequestTotalsWithinYourAccess")} actions={<><ActionButton type="button" disabled={!reportReady || isDownloadingPdf} aria-busy={isDownloadingPdf ? "true" : undefined} onClick={() => void handleDownloadPdf()}>{isDownloadingPdf ? <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Download className="size-4" aria-hidden="true" />}<span>{t("reports.DownloadCurrentPageAsPdf")}</span></ActionButton><ActionButton type="button" onClick={() => setAttempt((value) => value + 1)}>{t("reports.RefreshReport")}</ActionButton></>} />
-        <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-card p-4">
-            <label className="grid gap-1 text-sm">{t("reports.GroupBy")}<select className={fieldClassName} value={params.get("dimension") ?? "STATUS"} onChange={(event) => update("dimension", event.target.value)}>{reportDimensionSchema.options.map((dimension) => <option key={dimension} value={dimension}>{t(`reports.Dimension${dimension.charAt(0) + dimension.slice(1).toLowerCase()}` as "reports.DimensionStatus" | "reports.DimensionType" | "reports.DimensionDepartment" | "reports.DimensionOutcome")}</option>)}</select></label>
-            <form className="flex max-w-full min-w-0 flex-wrap items-end gap-2" onSubmit={(event) =>
-{
- event.preventDefault(); update("search", term.trim());
-}}><label className="grid min-w-0 flex-1 gap-1 text-sm">{t("reports.SearchLabels")}<Input value={term} maxLength={200} onChange={(event) => setTerm(event.target.value)} /></label><ActionButton type="submit">{t("reviews.Search")}</ActionButton></form>
-            <ActionButton type="button" onClick={() => setOpen(true)}>{t("reviews.Filters")}</ActionButton><ActionButton type="button" variant="ghost" onClick={() =>
-{
- setTerm(""); setParams(new URLSearchParams());
-}}>{t("reviews.ClearAll")}</ActionButton>
-            <label className="grid gap-1 text-sm">{t("reviews.Sort")}<select className={fieldClassName} value={params.get("sort") ?? "key asc"} onChange={(event) => update("sort", event.target.value)}>{["key asc", "key desc", "label asc", "label desc", "count asc", "count desc"].map((sort) => <option key={sort} value={sort}>{t(({ "key asc": "reports.SortKeyAsc", "key desc": "reports.SortKeyDesc", "label asc": "reports.SortLabelAsc", "label desc": "reports.SortLabelDesc", "count asc": "reports.SortCountAsc", "count desc": "reports.SortCountDesc" } as const)[sort as "key asc"])}</option>)}</select></label>
-            <label className="grid gap-1 text-sm">{t("reviews.RowsPerPage")}<select className={fieldClassName} value={params.get("pageSize") ?? "20"} onChange={(event) => update("pageSize", event.target.value)}>{[10, 20, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}</select></label>
-        </div>
-        {open && <ReportFiltersDialog filters={readReportFilters(params)} generation={generation} department={user?.department ?? null} onClose={() => setOpen(false)} onApply={(filters) =>
-{
- setParams(writeReportFilters(params, filters)); setOpen(false);
-}} />}
-        {filtered && <div aria-label={t("reports.AppliedFilters")} className="flex max-w-full min-w-0 flex-wrap gap-2 text-sm">{Object.entries(readReportFilters(params)).filter(([key, value]) => key !== "statusCondition" && value).map(([key, value]) => <span className="max-w-full min-w-0 rounded-md border px-2 py-1 wrap-anywhere" key={key}>{key === "typeId" ? t("reports.TypeSelected") : key === "departmentId" ? (value === "ISNULL" ? t("reports.NoDepartment") : value === "ISNOTNULL" ? t("reports.AssignedDepartment") : value === user?.department?.id ? user.department.name : t("reports.SelectedDepartment")) : key === "status" && requestStatusSchema.safeParse(value).success ? `${t("reviews.Status")}: ${t(params.get("statusCondition") === "NOTEQUAL" ? "reports.IsNot" : "reports.Is")} ${requestStatusLabel(requestStatusSchema.parse(value), locale)}` : `${key === "createdFrom" ? t("reports.CreatedFrom") : t("reports.CreatedThrough")}: ${value}`} <button type="button" className="underline" aria-label={t("reports.RemoveFilter", { name: key === "status" ? t("reviews.Status") : key === "typeId" ? t("reports.DimensionType") : key === "departmentId" ? t("reports.Department") : key === "createdFrom" ? t("reports.CreatedFrom") : t("reports.CreatedThrough") })} onClick={() => update(key, "")}>{t("reviews.Remove")}</button></span>)}{params.get("search") && <span className="max-w-full min-w-0 rounded-md border px-2 py-1 wrap-anywhere">{t("reports.Label")}: {params.get("search")} <button type="button" className="underline" onClick={() =>
-{
- setTerm(""); update("search", "");
-}}>{t("reviews.Remove")}</button></span>}</div>}
+        <section aria-label={t("requests.searchFilters")} className="space-y-4 rounded-lg border bg-card p-4">
+            <form className="flex flex-wrap items-end gap-3" onSubmit={(event) =>
+            {
+                event.preventDefault();
+                update("search", term.trim());
+            }}>
+                <CollectionSearchField label={t("reports.SearchLabels")} value={term} maxLength={200} onChange={(event) => setTerm(event.target.value)} />
+                <ActionButton type="submit">{t("reviews.Search")}</ActionButton>
+                <CollectionFilterButton count={chips.length} open={open} onOpen={() => setOpen(true)} />
+                <label className="grid gap-1 text-sm">{t("reports.GroupBy")}<select className={fieldClassName} value={params.get("dimension") ?? "STATUS"} onChange={(event) => update("dimension", event.target.value)}>{reportDimensionSchema.options.map((dimension) => <option key={dimension} value={dimension}>{t(`reports.Dimension${dimension.charAt(0) + dimension.slice(1).toLowerCase()}` as "reports.DimensionStatus" | "reports.DimensionType" | "reports.DimensionDepartment" | "reports.DimensionOutcome")}</option>)}</select></label>
+                <label className="grid gap-1 text-sm">{t("reviews.Sort")}<select className={fieldClassName} value={params.get("sort") ?? "key asc"} onChange={(event) => update("sort", event.target.value)}>{["key asc", "key desc", "label asc", "label desc", "count asc", "count desc"].map((sort) => <option key={sort} value={sort}>{t(({ "key asc": "reports.SortKeyAsc", "key desc": "reports.SortKeyDesc", "label asc": "reports.SortLabelAsc", "label desc": "reports.SortLabelDesc", "count asc": "reports.SortCountAsc", "count desc": "reports.SortCountDesc" } as const)[sort as "key asc"])}</option>)}</select></label>
+            </form>
+            <CollectionFilterChips onClear={() =>
+            {
+                const next = writeReportFilters(params, emptyReportFilters);
+                next.delete("search");
+                setTerm("");
+                setParams(next);
+            }} chips={[
+                ...chips.map((chip) => ({ ...chip, onRemove: () => update(chip.key, "") })),
+                ...(appliedTerm ? [{ key: "search", label: `${t("reports.Label")}: ${appliedTerm}`, onRemove: () =>
+                {
+                    setTerm("");
+                    update("search", "");
+                } }] : []),
+            ]} />
+        </section>
+        {open && <ReportFiltersDialog filters={filters} generation={generation} department={user?.department ?? null} onClose={() => setOpen(false)} onApply={(value) =>
+        {
+            setParams(writeReportFilters(params, value));
+            setOpen(false);
+        }} />}
         {isDownloadingPdf && <p role="status" aria-live="polite" className="text-sm text-muted-foreground">{t("reports.GeneratingPdf")}</p>}
         {presentedPdfError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/50 bg-destructive/5 p-4 text-sm"><div className="min-w-0 space-y-1"><p>{presentedPdfError.message}</p>{pdfSupportId && <p className="text-muted-foreground">{t("reviews.SupportId")}: {pdfSupportId}</p>}</div>{!presentedPdfError.terminal && <ActionButton type="button" size="small" disabled={!reportReady || isDownloadingPdf} onClick={() => void handleDownloadPdf()}>{t("reports.RetryPdfDownload")}</ActionButton>}</div>}
-        {criteria.error && <p role="alert" className="rounded-lg border p-4">{t(criteria.error)}</p>}
-        {!criteria.error && !current && <p role="status">{t("reports.LoadingReport")}</p>}
-        {error && <div role="alert" className="rounded-lg border p-4"><p>{error.message}</p>{error.requestId && <p className="text-sm">{t("reviews.SupportId")}: {error.requestId}</p>}{!error.terminal && <ActionButton type="button" onClick={() =>
-{
- setState(null); setAttempt((value) => value + 1);
-}}>{t("reviews.Retry")}</ActionButton>}</div>}
-        {current && current.attempt !== attempt && <p role="status">{t("reports.RefreshingReport")}</p>}
-        {result && <div className="space-y-4 rounded-lg border bg-card p-4">{result.items.length ? <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b"><th className="py-2">{t("reports.Group")}</th><th className="py-2 text-right">{t("reports.Requests")}</th><th><span className="sr-only">{t("reports.Actions")}</span></th></tr></thead><tbody>{result.items.map((row) => <tr key={row.key} className="border-b last:border-0"><td className="py-3">{(row.dimension === "STATUS" || row.dimension === "OUTCOME") && requestStatusSchema.safeParse(row.key).success ? requestStatusLabel(requestStatusSchema.parse(row.key), locale) : row.dimension === "DEPARTMENT" && row.key === "UNASSIGNED" ? t("reports.NoDepartment") : row.label}</td><td className="py-3 text-right tabular-nums">{row.count}</td><td className="py-3 text-right">{row.dimension === "DEPARTMENT" && <ActionButton type="button" size="small" onClick={() => update("departmentId", row.key === "UNASSIGNED" ? "ISNULL" : row.key)}>{t("reports.FilterToThisDepartment")}</ActionButton>}</td></tr>)}</tbody></table></div> : <p>{filtered ? t("reports.NoGroupsMatchTheseFilters") : t("reports.NoReportDataAvailable")}</p>}
-            <div className="flex flex-wrap items-center justify-between gap-2 text-sm tabular-nums"><span>{t("reports.PageSummary", { count: result.pagination.totalCount, page: result.pagination.currentPage, total: Math.max(1, result.pagination.totalPages) })}</span><div className="flex gap-2"><ActionButton type="button" disabled={!result.pagination.hasPrevious} onClick={() => update("page", String(result.pagination.currentPage - 1))}>{t("reviews.Previous")}</ActionButton><ActionButton type="button" disabled={!result.pagination.hasNext} onClick={() => update("page", String(result.pagination.currentPage + 1))}>{t("reviews.Next")}</ActionButton></div></div></div>}
+        {criteria.error ? <div role="alert" className="space-y-3 rounded-lg border bg-card p-6">
+            <p>{t(criteria.error)}</p>
+            <ActionButton type="button" onClick={() =>
+            {
+                setTerm("");
+                setParams(new URLSearchParams());
+            }}>{t("reviews.ResetFilters")}</ActionButton>
+        </div> : <RequestCollection
+            items={result?.items.map((row) => ({ id: row.key, ...row })) ?? []}
+            pagination={result?.pagination ?? null}
+            loading={!current}
+            refreshing={!!current && current.attempt !== attempt}
+            loadingMessage={t("reports.LoadingReport")}
+            emptyMessage={chips.length || appliedTerm ? t("reports.NoGroupsMatchTheseFilters") : t("reports.NoReportDataAvailable")}
+            error={error?.message ?? ""}
+            requestId={error?.requestId}
+            onRetry={error?.terminal ? undefined : () =>
+            {
+                setState(null);
+                setAttempt((value) => value + 1);
+            }}
+            columns={[t("reports.Group"), t("reports.Requests"), t("reports.Actions")]}
+            pageSize={{ value: pageSize, options: pageSizes, onChange: (value) => update("pageSize", value) }}
+            onPageChange={(page) => update("page", String(page))}
+            renderDesktopRow={(row) => <>
+                <td className="max-w-sm p-3 wrap-anywhere">{groupLabel(row)}</td>
+                <td className="p-3 text-right tabular-nums">{row.count}</td>
+                <td className="p-3">{departmentAction(row)}</td>
+            </>}
+            renderMobileCard={(row) => <div className="space-y-2 wrap-anywhere">
+                <p className="font-medium">{groupLabel(row)}</p>
+                <p className="text-sm tabular-nums">{t("reports.Requests")}: {row.count}</p>
+                {departmentAction(row)}
+            </div>}
+        />}
     </div>;
 }

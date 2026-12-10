@@ -265,6 +265,8 @@ Header: request number/title, type, status, priority, requester, department, las
 
 `POST /approval-tasks/search` authorizes the dataset, independent of frontend role navigation. A non-reviewer cannot see the queue or retrieve its rows.
 
+Use the same collection controls as Admin and My Requests. The Advanced filters dialog stages task status, stage, overdue status and Bangkok due dates until Apply. Cancel discards the draft. Applied filters remain removable, and changes reset the server page.
+
 ### 10.2 Task detail (`/reviews/:taskId`)
 
 Show task status, allowed reviewer action, authoritative submitted revision information where current reviewer access permits, stage progress and remaining ALL votes. If not eligible, show a safe unavailable/not-found state without revealing protected request existence.
@@ -293,6 +295,8 @@ Show task status, allowed reviewer action, authoritative submitted revision info
 ### 11.1 My delegation
 
 Form for eligible original reviewer: choose an eligible reviewer from lookup, effective start and end timestamps, bounded scope; list owned active/expired/revoked delegations. Revoke with confirmation. Explain that original or valid delegate may decide and first valid vote wins.
+
+Delegations use the shared status filter, date sorting, mobile cards and server pagination controls.
 
 ### 11.2 Administrator users and departments
 
@@ -353,6 +357,8 @@ Use Maintenance-style summary cards and small recent lists, but **not** standalo
 ### 12.3 Reports and PDF
 
 Minimal filterable report tables/summaries. The UI sends the exact same authorized filters for displayed report and PDF export. Show generating/downloading/binary error states. Avoid CSV controls or chart dashboards, which are not selected features.
+
+Reports use the shared search, applied filters, desktop tables, mobile cards and pagination controls. The notification inbox uses the same pagination controls and retains its notification list.
 
 ## 13. System feedback and failure matrix
 

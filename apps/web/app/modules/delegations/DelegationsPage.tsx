@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import type { DelegationDTO } from "@workflow/contracts";
 import { ActionButton } from "~/components/actions/ActionButton";
+import { CollectionFilterButton, CollectionFilterChips, CollectionFilterEditor } from "~/components/collections/CollectionFilterControls";
+import { fieldClassName } from "~/components/forms/FieldRenderer";
 import { CollectionDialog } from "~/components/collections/CollectionDialog";
 import { RequestCollection } from "~/components/collections/RequestCollection";
 import { PageHeader } from "~/components/layout/PageHeader";
@@ -26,8 +28,11 @@ export function DelegationsPage()
     const eligible = !!user?.roles.includes("REVIEWER");
     const [params, setParams] = useSearchParams();
     const serialized = params.toString();
+    const filterStatus = params.get("status") ?? "";
+    const orderBy = params.get("sort") ?? "startsAt desc";
     const [refresh, setRefresh] = useState(0);
     const [state, setState] = useState<{ key: string; data: Awaited<ReturnType<typeof searchDelegations>> | null; error: IMessageFailure | null } | null>(null);
+    const [filtersOpen, setFiltersOpen] = useState(false);
     const [create, setCreate] = useState(false);
     const [revoke, setRevoke] = useState<DelegationDTO | null>(null);
     const [pending, setPending] = useState(false);
@@ -38,7 +43,12 @@ export function DelegationsPage()
         if (!eligible) return;
         const controller = new AbortController();
         setState({ key, data: null, error: null });
-        const query = { pageNumber: Number(params.get("page") ?? 1), search: params.get("status") ? [{ name: "status", condition: "EQUAL", value: params.get("status") }] : [] };
+        const query = {
+            pageNumber: Number(params.get("page") ?? 1),
+            pageSize: Number(params.get("pageSize") ?? 20),
+            orderBy,
+            search: filterStatus ? [{ name: "status", condition: "EQUAL", value: filterStatus }] : [],
+        };
         void Promise.resolve().then(() => searchDelegations(query, controller.signal, generation)).then((data) =>
 {
  if (!controller.signal.aborted) setState({ key, data, error: null });
@@ -47,7 +57,7 @@ export function DelegationsPage()
  if (!controller.signal.aborted) setState({ key, data: null, error: { key: "incoming.actionFailed", cause: failure } });
 });
         return () => controller.abort();
-    }, [eligible, generation, serialized, refresh, key, params]);
+    }, [eligible, generation, key, params, filterStatus, orderBy]);
     const current = state?.key === key ? state : null;
     function identity(item: DelegationDTO): string
     {
@@ -75,12 +85,50 @@ export function DelegationsPage()
             setPending(false);
         }
     }
-    return <div className="space-y-6"><PageHeader title={t("incoming.delegations")} /><p className="max-w-3xl text-sm text-muted-foreground">{t("incoming.delegateEligibleReviewWorkForA")}</p>
-        {!eligible ? <p role="alert">{t("incoming.delegationsAreAvailableToEligibleReviewers")}</p> : <><div className="flex flex-wrap items-end justify-between gap-3"><label className="grid gap-1 text-sm">{t("incoming.status")}<select className="min-h-11 rounded-md border bg-background px-3" value={params.get("status") ?? ""} onChange={(event) => setParams(event.target.value ? { status: event.target.value } : {})}><option value="">{t("incoming.allStatuses")}</option>{Object.entries(statusLabels).map(([status, label]) => <option key={status} value={status}>{t(label)}</option>)}</select></label><div className="flex flex-wrap gap-2"><ActionButton type="button" onClick={() => setRefresh((value) => value + 1)}>{t("incoming.refresh")}</ActionButton><ActionButton type="button" variant="primary" onClick={() => setCreate(true)}>{t("incoming.createDelegation")}</ActionButton></div></div>
-            <RequestCollection items={current?.data?.items ?? []} pagination={current?.data?.pagination ?? null} loading={!current || !current.data && !current.error} error={formatMessageFailure(current?.error, locale)} columns={[t("incoming.delegation"), t("incoming.status"), t("incoming.starts"), t("incoming.ends"), t("incoming.scopeActions")]} onRetry={() => setRefresh((value) => value + 1)} onPageChange={(page) => setParams((previous) =>
-{
- const next = new URLSearchParams(previous); next.set("page", String(page)); return next;
-})} emptyMessage={t("incoming.noDelegationsFound")} renderDesktopRow={(item) => <><td className="p-3">{identity(item)}</td><td className="p-3">{t(statusLabels[item.status])}</td><td className="p-3">{(item.startsAt ? formatInstantBangkok(item.startsAt, locale) : "—")}</td><td className="p-3">{(item.endsAt ? formatInstantBangkok(item.endsAt, locale) : "—")}</td><td className="p-3">{controls(item)}</td></>} renderMobileCard={(item) => <div className="space-y-2"><p className="font-medium">{identity(item)} · {t(statusLabels[item.status])}</p><p className="text-sm">{(item.startsAt ? formatInstantBangkok(item.startsAt, locale) : "—")} {t("incoming.until")} {(item.endsAt ? formatInstantBangkok(item.endsAt, locale) : "—")}</p>{controls(item)}</div>} />
+    function update(name: string, value: string)
+    {
+        setParams((previous) =>
+        {
+            const next = new URLSearchParams(previous);
+            if (value) next.set(name, value); else next.delete(name);
+            if (name !== "page") next.delete("page");
+            return next;
+        });
+    }
+    const filterLabel = Object.entries(statusLabels).find(([value]) => value === filterStatus)?.[1];
+    return <div className="space-y-6">
+        <PageHeader title={t("incoming.delegations")} description={t("incoming.delegateEligibleReviewWorkForA")} actions={eligible && <>
+            <ActionButton type="button" onClick={() => setRefresh((value) => value + 1)}>{t("incoming.refresh")}</ActionButton>
+            <ActionButton type="button" variant="primary" onClick={() => setCreate(true)}>{t("incoming.createDelegation")}</ActionButton>
+        </>} />
+        {!eligible ? <p role="alert">{t("incoming.delegationsAreAvailableToEligibleReviewers")}</p> : <>
+            <section aria-label={t("requests.searchFilters")} className="space-y-4 rounded-lg border bg-card p-4">
+                <CollectionFilterButton count={filterStatus ? 1 : 0} open={filtersOpen} onOpen={() => setFiltersOpen(true)} />
+                <CollectionFilterChips onClear={() => update("status", "")} chips={filterStatus ? [{
+                    key: "status",
+                    label: filterLabel ? t(filterLabel) : t("incoming.status"),
+                    onRemove: () => update("status", ""),
+                }] : []} />
+            </section>
+            {filtersOpen && <CollectionFilterEditor value={filterStatus} empty="" onClose={() => setFiltersOpen(false)} onApply={(value) =>
+            {
+                update("status", value);
+                setFiltersOpen(false);
+            }}>
+                {(value, setValue) => <label className="grid gap-1 text-sm">
+                    {t("incoming.status")}
+                    <select className={fieldClassName} value={value} onChange={(event) => setValue(event.target.value)}>
+                        <option value="">{t("incoming.allStatuses")}</option>
+                        {Object.entries(statusLabels).map(([status, label]) => <option key={status} value={status}>{t(label)}</option>)}
+                    </select>
+                </label>}
+            </CollectionFilterEditor>}
+            <RequestCollection items={current?.data?.items ?? []} pagination={current?.data?.pagination ?? null}
+                loading={!current || !current.data && !current.error} error={formatMessageFailure(current?.error, locale)}
+                columns={[t("incoming.delegation"), t("incoming.status"), t("incoming.starts"), t("incoming.ends"), t("incoming.scopeActions")]}
+                onRetry={() => setRefresh((value) => value + 1)} onPageChange={(page) => update("page", String(page))}
+                mobileSortHeader sort={{ orderBy, fields: { [t("incoming.starts")]: "startsAt", [t("incoming.ends")]: "endsAt" }, onChange: (value) => update("sort", value) }}
+                pageSize={{ value: current?.data?.pagination.pageSize ?? 20, options: [10, 20, 50, 100], onChange: (value) => update("pageSize", value) }} emptyMessage={t("incoming.noDelegationsFound")} renderDesktopRow={(item) => <><td className="p-3">{identity(item)}</td><td className="p-3">{t(statusLabels[item.status])}</td><td className="p-3">{(item.startsAt ? formatInstantBangkok(item.startsAt, locale) : "—")}</td><td className="p-3">{(item.endsAt ? formatInstantBangkok(item.endsAt, locale) : "—")}</td><td className="p-3">{controls(item)}</td></>} renderMobileCard={(item) => <div className="space-y-2"><p className="font-medium">{identity(item)} · {t(statusLabels[item.status])}</p><p className="text-sm">{(item.startsAt ? formatInstantBangkok(item.startsAt, locale) : "—")} {t("incoming.until")} {(item.endsAt ? formatInstantBangkok(item.endsAt, locale) : "—")}</p>{controls(item)}</div>} />
         </>}
         {eligible && create && <DelegationForm key={JSON.stringify([generation, user?.id])} onClose={() => setCreate(false)} onCreated={() =>
 {

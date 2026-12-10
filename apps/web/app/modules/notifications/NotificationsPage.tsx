@@ -1,8 +1,9 @@
 import { useI18n } from "~/lib/i18n";
 import { useEffect } from "react";
 import { useSearchParams } from "react-router";
-import { CheckCheck, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
+import { CheckCheck, RefreshCw } from "lucide-react";
 import { ActionButton } from "~/components/actions/ActionButton";
+import { CollectionPagination } from "~/components/collections/CollectionPagination";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { cn } from "~/lib/utils";
 import { NotificationList } from "./NotificationList";
@@ -198,44 +199,7 @@ export function NotificationsPage({ navigationPending }: INotificationsPageProps
             />
 
             {!inboxLoading && inboxPagination && (
-                <nav aria-label={t("notification.pagination")} className="flex flex-wrap items-center justify-between gap-3 text-sm">
-                    <div className="space-y-1">
-                        <p aria-live="polite" className="tabular-nums text-muted-foreground">
-                            {t("notification.results", { count: inboxPagination.totalCount })}
-                            {inboxPagination.totalPages > 0
-                                ? ` · ${t("notification.page", { page: inboxPagination.currentPage, total: inboxPagination.totalPages })}`
-                                : ""}
-                        </p>
-                        {inboxItems.length > 0 && (
-                            <p className="text-xs tabular-nums text-muted-foreground">
-                                {t("notification.showing", {
-                                    first: (inboxPagination.currentPage - 1) * inboxPagination.pageSize + 1,
-                                    last: (inboxPagination.currentPage - 1) * inboxPagination.pageSize + inboxItems.length,
-                                })}
-                            </p>
-                        )}
-                    </div>
-                    <div className="flex gap-2">
-                        <ActionButton
-                            type="button"
-                            variant="outline"
-                            disabled={inboxRefreshing || !inboxPagination.hasPrevious}
-                            onClick={() => changePage(inboxPagination.currentPage - 1)}
-                        >
-                            <ChevronLeft aria-hidden="true" className="size-4" />
-                            <span>{t("notification.previous")}</span>
-                        </ActionButton>
-                        <ActionButton
-                            type="button"
-                            variant="outline"
-                            disabled={inboxRefreshing || !inboxPagination.hasNext}
-                            onClick={() => changePage(inboxPagination.currentPage + 1)}
-                        >
-                            <span>{t("notification.next")}</span>
-                            <ChevronRight aria-hidden="true" className="size-4" />
-                        </ActionButton>
-                    </div>
-                </nav>
+                <CollectionPagination pagination={inboxPagination} itemCount={inboxItems.length} refreshing={inboxRefreshing} onPageChange={changePage} />
             )}
         </div>
     );
