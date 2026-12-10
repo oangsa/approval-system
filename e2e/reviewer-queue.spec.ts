@@ -93,7 +93,7 @@ test("review filters restore URL state, chips, page size and mobile layout", asy
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: "/tmp/issue12-review-mobile.png", fullPage: true });
     await page.goto("/reviews?pageSize=999&sort=private.path");
-    await expect(page.getByRole("alert")).toContainText("Choose 10, 20, 50 or 100");
-    await page.getByRole("button", { name: "Reset filters" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Invalid URL parameters" })).toBeVisible();
+    await expect(page).toHaveURL(/\/reviews$/);
     await expect(page.getByLabel("Rows per page")).toHaveValue("20");
 });

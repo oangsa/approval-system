@@ -1,7 +1,10 @@
+import { UrlParameterNotice } from "~/components/navigation/UrlParameterNotice";
+import { useRecoverableSearchParams } from "~/components/navigation/useRecoverableSearchParams";
 import { useI18n } from "~/lib/i18n";
 import { useEffect } from "react";
-import { useSearchParams } from "react-router";
+import { useSession } from "~/modules/auth/sessionContext";
 import { CheckCheck, RefreshCw } from "lucide-react";
+import { notificationSearchSchema } from "@workflow/contracts";
 import { ActionButton } from "~/components/actions/ActionButton";
 import { CollectionPagination } from "~/components/collections/CollectionPagination";
 import { PageHeader } from "~/components/layout/PageHeader";
@@ -11,15 +14,15 @@ import { useNotifications, type NotificationInboxFilter } from "./NotificationPr
 
 const INBOX_PAGE_SIZE = 20;
 
-function parsePageNumber(value: string | null): number
-{
-    const parsed = Number.parseInt(value ?? "1", 10);
-    return Number.isFinite(parsed) && parsed >= 1 && parsed <= 10000 ? parsed : 1;
-}
+const inboxQueryGroups = ["page", "filter"] as const;
 
-function parseFilter(value: string | null): NotificationInboxFilter
+function parseInboxUrl(params: URLSearchParams)
 {
-    return value === "unread" ? "unread" : "all";
+    const filter = params.get("filter") ?? "all";
+    const page = notificationSearchSchema.shape.pageNumber.safeParse(Number(params.get("page") ?? 1));
+    return (filter === "all" || filter === "unread") && page.success
+        ? { filter, pageNumber: page.data }
+        : null;
 }
 
 export interface INotificationsPageProps
@@ -49,14 +52,15 @@ export function NotificationsPage({ navigationPending }: INotificationsPageProps
         markAllRead,
     } = useNotifications();
 
-    const [params, setParams] = useSearchParams();
-    const filter = parseFilter(params.get("filter"));
-    const pageNumber = parsePageNumber(params.get("page"));
+    const { generation, user } = useSession();
+    const { setParams, query, recovered, dismiss } = useRecoverableSearchParams(parseInboxUrl, inboxQueryGroups, `${generation}:${user?.id ?? ""}`, !navigationPending);
+    const filter: NotificationInboxFilter = query?.filter === "unread" ? "unread" : "all";
+    const pageNumber = query?.pageNumber ?? 1;
 
     useEffect(() =>
     {
-        loadInbox({ filter, pageNumber, pageSize: INBOX_PAGE_SIZE });
-    }, [filter, pageNumber, loadInbox]);
+        if (query && !navigationPending) loadInbox({ filter, pageNumber, pageSize: INBOX_PAGE_SIZE });
+    }, [filter, pageNumber, query, navigationPending, loadInbox]);
 
     useEffect(() =>
     {
@@ -68,7 +72,7 @@ export function NotificationsPage({ navigationPending }: INotificationsPageProps
 
     useEffect(() =>
     {
-        if (navigationPending) return;
+        if (navigationPending || !query) return;
         if (!inboxLoading && !inboxRefreshing && inboxPagination && inboxQuery?.pageNumber === pageNumber && inboxQuery.filter === filter && pageNumber > Math.max(1, inboxPagination.totalPages))
         {
             setParams((previous) =>
@@ -80,7 +84,7 @@ export function NotificationsPage({ navigationPending }: INotificationsPageProps
                 return next;
             }, { replace: true });
         }
-    }, [navigationPending, inboxLoading, inboxRefreshing, inboxPagination, inboxQuery, filter, pageNumber, setParams]);
+    }, [navigationPending, query, inboxLoading, inboxRefreshing, inboxPagination, inboxQuery, filter, pageNumber, setParams]);
 
     function changeFilter(nextFilter: NotificationInboxFilter): void
     {
@@ -152,6 +156,7 @@ export function NotificationsPage({ navigationPending }: INotificationsPageProps
                 }
             />
 
+            <UrlParameterNotice visible={recovered} dismiss={dismiss} />
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div role="tablist" aria-label={t("notification.filter")} className="inline-flex rounded-lg border bg-card p-1">
                     <button

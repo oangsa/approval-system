@@ -272,7 +272,7 @@ test("report error can be retried against the live API", async ({ page }) =>
         await route.fulfill({ status: 500, contentType: "application/json", body: "{}" });
     }, { times: 1 });
     await page.goto("/reports");
-    await expect(page.getByRole("alert")).toBeVisible();
+    await expect(page.getByRole("alert")).toHaveClass(/text-status-danger/);
     await page.getByRole("button", { name: "Retry", exact: true }).click();
     await expect(page.getByRole("alert")).toHaveCount(0);
     await expect(page.getByRole("navigation", { name: "Results pagination" })).toBeVisible();

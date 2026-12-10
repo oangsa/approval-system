@@ -163,6 +163,8 @@ export const th = {
     "root.notFound": "ไม่พบหน้าที่ต้องการ",
     "root.invalidUrl": "URL ไม่ถูกต้อง",
     "root.invalidUrlDescription": "ไม่พบหน้าสำหรับที่อยู่นี้ กดกลับเพื่อใช้งานต่อ",
+    "root.invalidParameters": "ตัวเลือกใน URL ไม่ถูกต้อง ระบบกู้คืนการตั้งค่าแล้ว",
+    "root.dismissNotice": "ปิดข้อความแจ้งเตือน",
     "root.back": "กลับ",
     "root.errorGeneric": "ไม่สามารถแสดงหน้านี้ได้",
 

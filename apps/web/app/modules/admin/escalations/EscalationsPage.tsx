@@ -1,9 +1,11 @@
+import { UrlParameterNotice } from "~/components/navigation/UrlParameterNotice";
+import { useRecoverableSearchParams } from "~/components/navigation/useRecoverableSearchParams";
 import { CollectionSearchField } from "~/components/collections/CollectionSearchField";
 import { formatInstantBangkok } from "~/lib/i18n/formatters";
 import { useI18n } from "~/lib/i18n";
 import { formatMessageFailure, type IMessageFailure } from "~/lib/i18n/errors";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useLocation, useNavigationType, useSearchParams } from "react-router";
+import { useLocation, useNavigationType } from "react-router";
 import { AlertTriangle } from "lucide-react";
 import type { AdminApprovalTaskSummary, DelegationCandidate } from "@workflow/contracts";
 import { ActionButton } from "~/components/actions/ActionButton";
@@ -12,7 +14,7 @@ import { PageHeader } from "~/components/layout/PageHeader";
 import { useSession } from "~/modules/auth/sessionContext";
 import { ReviewerPicker } from "~/modules/delegations/ReviewerPicker";
 import { searchAdminTasks } from "~/services/reviewerManagementService";
-import { buildAdminTaskQuery } from "./adminTaskQuery";
+import { adminTaskQueryGroups, parseAdminTaskUrl } from "./adminTaskQuery";
 import { ReassignDialog } from "./ReassignDialog";
 
 const maxSearchPage = 10000;
@@ -45,7 +47,7 @@ export function EscalationsPage({ navigationPending }: IEscalationsPageProps)
     const { t, locale } = useI18n();
     const { user, generation } = useSession();
     const admin = !!user?.roles.includes("ADMINISTRATOR");
-    const [params, setParams] = useSearchParams();
+    const { params, setParams, query, recovered, dismiss } = useRecoverableSearchParams(parseAdminTaskUrl, adminTaskQueryGroups, `${generation}:${user?.id ?? ""}`, admin && !navigationPending, true);
     const { key: locationKey } = useLocation();
     const navigationType = useNavigationType();
     const serialized = params.toString();
@@ -80,7 +82,7 @@ export function EscalationsPage({ navigationPending }: IEscalationsPageProps)
             return;
         }
 
-        if (navigationPending) return;
+        if (navigationPending || !query) return;
 
         const previous = corrections.current;
         // Only an automatic replacement continues the correction budget. Back and Forward start a new search.
@@ -108,16 +110,6 @@ export function EscalationsPage({ navigationPending }: IEscalationsPageProps)
             if (!isCurrent()) return;
 
             const route = new URLSearchParams(serialized);
-            let query: ReturnType<typeof buildAdminTaskQuery>;
-            try
-            {
-                query = buildAdminTaskQuery(route);
-            }
-            catch
-            {
-                showError({ key: "incoming.invalidRoutingFiltersOrTaskLink" });
-                return;
-            }
             const taskId = route.get("taskId")?.toLowerCase();
             const requestedPage = query.pageNumber;
             let data = await searchAdminTasks(query, signal, generation);
@@ -163,7 +155,7 @@ export function EscalationsPage({ navigationPending }: IEscalationsPageProps)
             if (isCurrent()) showError({ key: "incoming.actionFailed", cause: failure });
         });
         return () => controller.abort();
-    }, [admin, navigationPending, key, navigationType, operation, routeKey, serialized, generation, setParams]);
+    }, [admin, navigationPending, key, navigationType, operation, routeKey, serialized, generation, query, setParams]);
     const current = state?.key === key ? state : null;
     function update(name: string, value: string)
     {
@@ -204,7 +196,9 @@ export function EscalationsPage({ navigationPending }: IEscalationsPageProps)
         return task.status === "ACTIONABLE" && task.overdue;
     }
     return <div className="space-y-6"><PageHeader title={t("incoming.escalationsAndReviewerRouting")} /><p className="max-w-3xl text-sm text-muted-foreground">{t("incoming.routingMetadataOnlyDefaultViewShows")}</p>
-        {!admin ? <p role="alert">{t("incoming.administratorAccessRequired")}</p> : <><form className="flex flex-wrap items-end gap-3" onSubmit={(event) =>
+        {!admin ? <p role="alert">{t("incoming.administratorAccessRequired")}</p> : <>
+            <UrlParameterNotice visible={recovered} dismiss={dismiss} />
+            <form className="flex flex-wrap items-end gap-3" onSubmit={(event) =>
 {
  event.preventDefault(); update("search", term.trim());
 }}><CollectionSearchField label={t("incoming.requestNumber")} maxLength={100} value={term} onChange={(event) => setTerm(event.target.value)} /><ActionButton type="submit">{t("incoming.search")}</ActionButton><ActionButton type="button" onClick={() => setRefresh((value) => value + 1)}>{t("incoming.refresh")}</ActionButton><ActionButton type="button" onClick={resetFilters}>{t("incoming.resetFilters")}</ActionButton></form>

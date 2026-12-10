@@ -7155,3 +7155,77 @@ reflection/output: Reproduced and fixed invalid Delegations page, page size, sor
 @oangsa
 prompt: resume
 reflection/output: Continued PR #114 verification. A browser test with the Navigation API disabled exposed a direct-entry Back failure. Updated the fallback to use confirmed history or a same-origin referring page, with the landing page for direct entry. The fresh-tab Chromium regression and independent re-review passed.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: I want to know about the invalid Params handling we implemented is covered for all pages? RIGHT?
+reflection/output: Confirmed that automatic query-parameter recovery and its notice cover Delegations only. Unmatched paths use the app-wide Invalid URL route. Other pages retain their existing page-specific query validation.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: Please apply to all pages, make it cover across the app.
+reflection/output: Applied shared URL parameter recovery to all nine query consumers. Recovery validates known parameters with each feature’s existing rules, keeps valid settings, restores prior values or defaults, and replaces the invalid history entry with a localized notice. Added coverage across roles, Sign in, and request details.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: PR114 is approved, we might have to open another PRs
+reflection/output: Started the app-wide work on fix/app-url-parameters from sprint-3-staging after PR #114 merged so it can be reviewed separately.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: make sure that local sprint-3-staging is up-to-date
+reflection/output: Fast-forwarded local sprint-3-staging to the remote tip 227a0ff and verified that the new fix branch starts there.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: we have shared toast-like thing, we might have to add that too all warning, success, and error. Using 3 colors yellow, green, and red
+reflection/output: Reused the app’s semantic status colors and shared action button in a feedback notice with yellow warning, green success, and red error variants. Applied it to URL recovery, operation confirmations, and shared error displays while preserving live-region roles and field-level feedback.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: like to like when saved, created, and more
+reflection/output: Used green notices for confirmed draft, user, department, request-type and configuration saves, creations, delegation changes, and recorded decisions. Added browser assertions for warning, success, and error feedback.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: commit push and open pr to sprint-3-staging and request @kittipicha to review.
+reflection/output: Separated URL recovery and shared feedback into scoped commits for the staging pull request and verified the intended reviewer’s GitHub handle against PR #114.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: my previous changes is not aligned with the old specs? because
+
+Requirement: docs/specs/ui-specs.md requires restoring invalid parameters from previous valid values or defaults while preserving other valid settings.
+
+In apps/web/app/components/navigation/useRecoverableSearchParams.ts, recoverSearchParams validates each proposed value against the previous group. A valid new value may be discarded if it conflicts with a stale companion value. Example: previous range Dec 1–5, proposed start Dec 10 and malformed end. If the parser supports open-ended ranges, recovery should retain Dec 10 and clear/default the incompatible end rather than restore Dec 1–5.
+
+Required changes before merge:
+
+Reproduce against actual page parsers; distinguish individually invalid values from incompatible combinations.
+In the shared recovery function, preserve valid proposed values where the route contract permits; prefer compatible previous values for invalid companions, then compatible defaults, and restore the previous group only if no valid combination exists. For genuinely conflicting valid values, document a deterministic group policy.
+Clarify this precedence in docs/specs/ui-specs.md and add regression tests for compatible/incompatible previous values, direct entry, duplicate values, and dependent groups. Cover affected date-range consumers and verify history replacement, localized warning, and preservation of unrelated parameters.
+Run relevant component/browser tests and provide results.
+This is a provisional acceptance concern from static review, not a reproduced runtime defect. If the existing route contract requires atomic group restoration, demonstrate that contract and clarify the specification before changing behavior.
+
+Please verify me and suggest something
+reflection/output: Reproduced the loss of a valid new date bound with the shared hook and the actual My Requests, Reports, My Reviews, and Admin Escalations parsers. Compared behavior with compatible history, direct entry, duplicates, and reversed bounds, and reran the existing Chromium URL suite against disposable PostgreSQL. Recommended route-aware recovery precedence and deterministic handling of reversed bounds before merge.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: Fix
+reflection/output: Fixed dependent URL recovery to preserve compatible proposed values, use compatible history or defaults for invalid companions, and recover reversed date bounds together. Clarified the precedence in the UI specification and added React Router and Chromium coverage for four date-range consumers, submission filters, localization, and history replacement.
+
+## Issue #17 assistance
+
+@oangsa
+prompt: commit and push
+reflection/output: Prepared scoped fix and assistance-record commits for the existing PR #115 branch, using the verified web and Chromium results.

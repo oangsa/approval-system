@@ -192,14 +192,13 @@ test("draft filters apply atomically; cancel, reset and individual chips preserv
     await waitFor(() => expect(search.mock.calls.at(-1)?.[0].search).toEqual([]));
 });
 
-test("invalid URL criteria never trigger an unfiltered fetch and can be cleared", async () =>
+test("invalid URL criteria are corrected while a valid filter is kept", async () =>
 {
     const search = vi.spyOn(requestApi, "search").mockResolvedValue({ items: [], pagination: { ...pagination, totalPages: 0, totalCount: 0, hasNext: false } });
-    render(<MemoryRouter initialEntries={["/requests?createdFrom=2026-02-30"]}><RequestListPage /></MemoryRouter>);
-    expect(screen.getByRole("alert")).toHaveTextContent("valid calendar dates");
-    expect(search).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Clear invalid criteria" }));
-    expect(await screen.findByText("No requests yet.")).toBeVisible();
+    render(<MemoryRouter initialEntries={["/requests?createdFrom=2026-02-30&status=PENDING"]}><RequestListPage /></MemoryRouter>);
+    expect(await screen.findByText("Invalid URL parameters. Valid settings were restored.")).toBeVisible();
+    expect(await screen.findByText("No requests match your filters.")).toBeVisible();
+    expect(search.mock.calls.map(([query]) => query.search)).toEqual([[{ name: "status", condition: "EQUAL", value: "PENDING" }]]);
     expect(screen.getByText("0 results")).toBeVisible();
     expect(screen.queryByText(/Page 1 of 0/)).not.toBeInTheDocument();
 });

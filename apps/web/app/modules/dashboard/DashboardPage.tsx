@@ -1,3 +1,4 @@
+import { FeedbackNotice } from "~/components/feedback/FeedbackNotice";
 import { useI18n } from "~/lib/i18n";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
@@ -46,10 +47,10 @@ export function DashboardPage()
  setState(null); setAttempt((value) => value + 1);
 }}>{t("reviews.Refresh")}</ActionButton>} />
         {!current && <p role="status">{t("dashboard.LoadingDashboard")}</p>}
-        {error && <div role="alert" className="rounded-lg border p-4"><p>{error.message}</p>{error.requestId && <p className="text-sm">{t("reviews.SupportId")}: {error.requestId}</p>}{!error.terminal && <ActionButton type="button" onClick={() =>
+        {error && <FeedbackNotice tone="error"><p>{error.message}</p>{error.requestId && <p className="text-sm">{t("reviews.SupportId")}: {error.requestId}</p>}{!error.terminal && <ActionButton type="button" onClick={() =>
 {
  setState(null); setAttempt((value) => value + 1);
-}}>{t("reviews.Retry")}</ActionButton>}</div>}
+}}>{t("reviews.Retry")}</ActionButton>}</FeedbackNotice>}
         {data && <><p className="text-sm text-muted-foreground">{t("dashboard.Updated")} <time dateTime={data.generatedAt}>{formatInstantBangkok(data.generatedAt, locale)}</time> ({t("timezone.bangkok")})</p>
             {"summary" in data && <Counts values={data.summary} />}
             {"recentRequests" in data && <section className="space-y-3 rounded-lg border bg-card p-4"><h2 className="font-semibold">{t("dashboard.RecentRequests")}</h2>{data.recentRequests.length ? <ul className="divide-y">{data.recentRequests.map((item) => <li className="py-2" key={item.id}><Link className="wrap-anywhere underline underline-offset-4" to={`/requests/${item.id}`}>{item.title || t("dashboard.UntitledDraft")}</Link> <span className="text-sm text-muted-foreground">— {requestStatusLabel(item.status, locale)}</span></li>)}</ul> : <p>{t("dashboard.NoRecentRequests")}</p>}</section>}

@@ -162,6 +162,8 @@ export const en = {
     "root.notFound": "Page not found",
     "root.invalidUrl": "Invalid URL",
     "root.invalidUrlDescription": "This address does not match a page. Go back to continue.",
+    "root.invalidParameters": "Invalid URL parameters. Valid settings were restored.",
+    "root.dismissNotice": "Dismiss notice",
     "root.back": "Back",
     "root.errorGeneric": "Unable to display this page",
 

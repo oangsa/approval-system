@@ -185,6 +185,10 @@ test("REQ-E2E-01 and REQ-E2E-02: requester list and persisted detail", async ({ 
     await expect(overview).toBeFocused();
     expect(futureCalls).toEqual([]);
     collaborationCalls.length = 0;
+    await page.goto(`${detailUrl}?tab=invalid`);
+    await expect(page.getByRole("status").filter({ hasText: "Invalid URL parameters" })).toBeVisible();
+    await expect(page).toHaveURL(detailUrl);
+    await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
 
     for (const path of ["/requests", new URL(detailUrl).pathname])

@@ -821,7 +821,7 @@ test("escalation locator scans later pages and preserves filters", async () =>
     expect(search.mock.calls[1]![0].search).toContainEqual({ name: "status", condition: "EQUAL", value: "ACTIONABLE" });
 });
 
-test("escalation locator reports exhausted and invalid targets", async () =>
+test("escalation locator reports exhausted targets and recovers malformed links", async () =>
 {
     const search = vi.spyOn(reviewerManagementApi, "adminSearch").mockImplementation(async (query) => locatorPage(query.pageNumber, false));
     const view = render(<MemoryRouter initialEntries={[`/admin/escalations?taskId=${locatorTask.id}`]}><EscalationsPage navigationPending={false} /></MemoryRouter>);
@@ -830,9 +830,9 @@ test("escalation locator reports exhausted and invalid targets", async () =>
     expect(screen.queryByText(unrelatedTask.requestNumber)).not.toBeInTheDocument();
     view.unmount();
     search.mockClear();
-    render(<MemoryRouter initialEntries={["/admin/escalations?taskId=invalid"]}><EscalationsPage navigationPending={false} /></MemoryRouter>);
-    expect(await screen.findByRole("alert")).toBeVisible();
-    expect(search).not.toHaveBeenCalled();
+    render(<MemoryRouter initialEntries={["/admin/escalations?taskId=invalid&status=WAITING"]}><EscalationsPage navigationPending={false} /></MemoryRouter>);
+    expect(await screen.findByText("Invalid URL parameters. Valid settings were restored.")).toBeVisible();
+    expect(search.mock.calls.map(([query]) => query.search)).toEqual([[{ name: "status", condition: "EQUAL", value: "WAITING" }]]);
 });
 
 test("escalation search respects access, cancellation and normal pagination", async () =>

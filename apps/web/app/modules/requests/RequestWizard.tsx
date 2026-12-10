@@ -1,7 +1,8 @@
+import { FeedbackNotice } from "~/components/feedback/FeedbackNotice";
 import { ZodError, type z } from "zod";
 import { useEffect, useRef, useState } from "react";
 import { Link, useBeforeUnload, useBlocker, useLocation, useNavigate } from "react-router";
-import { AlertCircle, CheckCircle2, ChevronLeft, ChevronRight, LoaderCircle } from "lucide-react";
+import { CheckCircle2, ChevronLeft, ChevronRight, LoaderCircle } from "lucide-react";
 import { applicableFields, createFieldRecord, createRequestSchema, formatMoney, getFieldValue, isPresent, resolveLocalizedText, safeItemTotal, setFieldValue, sumAmounts, validateFields, type AttachmentDTO, type IRequestTypeSearchResult, type CreateRequest, type IFieldIssue, type PublishedRequestType, type RequestDetail } from "@workflow/contracts";
 import { requestApi } from "~/api/requests";
 import { isApiFailure } from "~/api/errors";
@@ -539,8 +540,8 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
                 </li>)}</ol>
             </nav>
             <div className="min-w-0 space-y-4">
-                {error && <div role="alert" className="rounded-md border border-destructive p-4 text-sm"><AlertCircle className="mr-2 inline h-4 w-4" aria-hidden="true" />{error}{staleDraft && <><Button type="button" disabled={busy} onClick={() => void reloadDraft()} className="ml-2 underline">{t("requests.wReload")}</Button>{savedId && <Link className="ml-2 underline" to={`/requests/${savedId}`}>{t("requests.wOpenSaved")}</Link>}</>}{staleForm && <Button type="button" disabled={busy} onClick={() => void reviewUpdatedForm()} className="ml-2 underline">{t("requests.wReviewUpdated")}</Button>}{!types.length && <Button onClick={() => setLoadVersion((value) => value + 1)} className="ml-2 underline">{t("requests.wRetryLoading")}</Button>}</div>}
-                {savedMessage && <p role="status" className="text-sm">{t(returned ? "requests.wSavedReturned" : "requests.wSaved")} <Link className="underline" to={`/requests/${savedId}/edit`}>{t("requests.wResume")}</Link></p>}
+                {error && <FeedbackNotice tone="error">{error}{staleDraft && <><Button type="button" disabled={busy} onClick={() => void reloadDraft()} className="ml-2 underline">{t("requests.wReload")}</Button>{savedId && <Link className="ml-2 underline" to={`/requests/${savedId}`}>{t("requests.wOpenSaved")}</Link>}</>}{staleForm && <Button type="button" disabled={busy} onClick={() => void reviewUpdatedForm()} className="ml-2 underline">{t("requests.wReviewUpdated")}</Button>}{!types.length && <Button onClick={() => setLoadVersion((value) => value + 1)} className="ml-2 underline">{t("requests.wRetryLoading")}</Button>}</FeedbackNotice>}
+                {savedMessage && <FeedbackNotice tone="success">{t(returned ? "requests.wSavedReturned" : "requests.wSaved")} <Link className="underline" to={`/requests/${savedId}/edit`}>{t("requests.wResume")}</Link></FeedbackNotice>}
                 {issues.length > 0 && <ul role="alert" className="space-y-1 text-sm text-destructive">{issues.map((issue) => <li key={`${issue.field}-${issue.code}`}>{issueMessage(issue)}</li>)}</ul>}
                 <ManagedForm busy={busy || loading} onSubmit={(event) =>
                 {

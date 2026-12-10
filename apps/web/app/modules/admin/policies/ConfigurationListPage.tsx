@@ -1,3 +1,4 @@
+import { FeedbackNotice } from "~/components/feedback/FeedbackNotice";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { type ApprovalPolicyDTO, type AssignmentRuleDTO, type BudgetPolicyDTO, type IPageResult } from "@workflow/contracts";
@@ -118,7 +119,7 @@ export function ConfigurationListPage({ kind }: IConfigurationListPageProps)
     ];
     return <div className="min-w-0 space-y-6 wrap-anywhere">
         <PageHeader title={titles[kind]} description={kind === "budget-policies" ? t("admin.budgetDescription") : t("admin.configDescription")} actions={kind === "approval-policies" ? <Link className={actionStyles({ variant: "primary" })} to="/admin/approval-policies/new">{t("admin.newPolicy")}</Link> : <ActionButton type="button" variant="primary" onClick={() => setEditor("new")}>{kind === "reviewer-assignments" ? t("admin.newAssignment") : t("admin.newCeiling")}</ActionButton>} />
-        {notice && <p role="status" className="text-sm">{t("admin.configurationSaved")}</p>}
+        {notice && <FeedbackNotice tone="success">{t("admin.configurationSaved")}</FeedbackNotice>}
         <section aria-label={t("admin.searchFilters")} className="space-y-3 rounded-lg border bg-card p-4">
             <div className="flex flex-wrap items-end gap-3">
                 {kind !== "budget-policies" && <CollectionSearchField label={t(kind === "approval-policies" ? "admin.searchCode" : "admin.searchKey")} maxLength={100} value={input} onChange={(event) => setInput(event.target.value)} />}

@@ -84,6 +84,7 @@ The authenticated shell includes breadcrumb/title, account menu, notification be
 ## 5. Interaction, theme and language
 
 - Use semantic HTML, labels associated with controls, `aria-invalid` and error descriptions, keyboard-visible focus, proper dialog focus trap/return and keyboard-operable menus/sorting. A clickable table header alone is insufficient.
+- Use the shared feedback notice for page-level action results. Use yellow for warnings, green for confirmed successes such as saves and creations, and red for errors. Pair color with an icon and localized text. Keep field validation next to its control and retain existing retry and confirmation behavior.
 - Show distinct initial loading, refreshing, empty dataset, filtered no matches, validation failure and recoverable request error states. Error messages must not reveal SQL/stack/private data. Do not render failed requests as successful empty lists.
 - Headers offer a Light/Dark button with a localized name for the next theme. Settings offers System / Light / Dark. First visit follows the system and explicit choices persist. System mode follows later system changes. Keep browser API access out of SSR render and avoid hydration mismatches/conspicuous flashes.
 - Language choices are Thai / English. Use the first supported browser/request preference, otherwise English; explicit choice persists. Translate navigation, statuses, errors, dialogs, table controls and accessible labels. Configured labels use requested language with English fallback; API keys remain stable.

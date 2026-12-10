@@ -1,3 +1,4 @@
+import { FeedbackNotice } from "~/components/feedback/FeedbackNotice";
 import { useI18n } from "~/lib/i18n";
 import type { AriaAttributes, ReactNode } from "react";
 import type { z } from "zod";
@@ -37,7 +38,7 @@ export interface IRequestCollectionProps<T extends { id: string }>
 export function RequestCollection<T extends { id: string }>({ items, pagination, loading, refreshing = false, error, columns, emptyMessage, loadingMessage, requestId, onRetry, emptyAction, sort, mobileSortHeader, pageSize, onPageChange, renderDesktopRow, renderMobileCard }: IRequestCollectionProps<T>)
 {
     const { t } = useI18n();
-    if (error) return <div role="alert" className="space-y-3 rounded-lg border bg-card p-6"><p>{error}</p>{requestId && <p className="text-sm text-muted-foreground">{t("collection.requestId")} <span className="select-all">{requestId}</span></p>}{onRetry && <ActionButton type="button" className="min-h-11 border px-4 hover:bg-secondary" onClick={onRetry}>{t("collection.retry")}</ActionButton>}</div>;
+    if (error) return <FeedbackNotice tone="error"><p>{error}</p>{requestId && <p className="text-sm text-muted-foreground">{t("collection.requestId")} <span className="select-all">{requestId}</span></p>}{onRetry && <ActionButton type="button" className="min-h-11 border px-4 hover:bg-secondary" onClick={onRetry}>{t("collection.retry")}</ActionButton>}</FeedbackNotice>;
 
     const columnsWithSort = columns.map((column) =>
     {

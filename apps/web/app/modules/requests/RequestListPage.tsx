@@ -1,9 +1,11 @@
+import { UrlParameterNotice } from "~/components/navigation/UrlParameterNotice";
+import { dateRangeParams, useRecoverableSearchParams } from "~/components/navigation/useRecoverableSearchParams";
 import { useI18n } from "~/lib/i18n";
 import { presentLocalizedFailure } from "~/lib/i18n/errors";
 import { formatInstantBangkok } from "~/lib/i18n/formatters";
 import { resolveLocalizedText } from "@workflow/contracts";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
 import { Plus } from "lucide-react";
 import type { RequestSummary } from "@workflow/contracts";
 import { searchRequests } from "~/services/requestService";
@@ -20,7 +22,7 @@ import { PriorityBadge } from "~/components/status/PriorityBadge";
 import { requestPriorityLabel, requestStatusLabel, requestTypeLabel } from "./requestPresentation";
 import { useRequestTypeSelection } from "./useRequestTypeSelection";
 import { RequestFiltersDialog } from "./RequestFiltersDialog";
-import { buildRequestQuery, localizeRequestFilterFailure, emptyRequestFilters, pageSizes, readRequestFilters, requestDateRanges, requestSorts, writeRequestFilters, type RequestFilters } from "./requestListQuery";
+import { buildRequestQuery, emptyRequestFilters, pageSizes, readRequestFilters, requestDateRanges, requestSorts, writeRequestFilters, type RequestFilters } from "./requestListQuery";
 
 export function RequestListPage()
 {
@@ -36,14 +38,20 @@ interface IRequesterListContentProps
     userId: string;
 }
 
+const requestQueryGroups = [
+    "page", "pageSize", "sort", "search", "typeId", "priority",
+    ["status", "statusCondition"], dateRangeParams("createdFrom", "createdTo"), dateRangeParams("updatedFrom", "updatedTo", "updatedOn"),
+    dateRangeParams("submittedFrom", "submittedTo", "submitted"), ["number", "numberCondition"], ["title", "titleCondition"],
+] as const;
+const parseRequestUrl = (params: URLSearchParams) => buildRequestQuery(params).query ?? null;
+
 function RequesterListContent({ generation, userId }: IRequesterListContentProps)
 {
     const { t, locale } = useI18n();
-    const [params, setParams] = useSearchParams();
+    const { params, setParams, query, recovered, dismiss } = useRecoverableSearchParams(parseRequestUrl, requestQueryGroups, `${generation}:${userId}`);
     const serialized = params.toString();
-    const criteria = useMemo(() => buildRequestQuery(new URLSearchParams(serialized)), [serialized]);
     const filters = readRequestFilters(params);
-    const typeState = useRequestTypeSelection(criteria.query ? filters.typeId : "", generation);
+    const typeState = useRequestTypeSelection(query ? filters.typeId : "", generation);
     const term = (params.get("search") ?? "").trim();
     const [input, setInput] = useState(term);
     const [dialogOpen, setDialogOpen] = useState(false);
@@ -80,10 +88,10 @@ function RequesterListContent({ generation, userId }: IRequesterListContentProps
     }, [input, term, setParams]);
     useEffect(() =>
     {
-        if (!criteria.query) return;
+        if (!query) return;
         const controller = new AbortController();
         setError(null);
-        searchRequests(criteria.query, controller.signal, generation).then((data) =>
+        searchRequests(query, controller.signal, generation).then((data) =>
         {
             if (controller.signal.aborted) return;
             const lastPage = Math.max(1, data.pagination.totalPages);
@@ -101,8 +109,8 @@ function RequesterListContent({ generation, userId }: IRequesterListContentProps
             if (!controller.signal.aborted) setError({ scope, failure });
         });
         return () => controller.abort();
-    }, [criteria, scope, attempt, generation, userId, serialized, setParams]);
-    const visible = !criteria.error && result?.scope === scope && input.trim() === term ? result : null;
+    }, [query, scope, attempt, generation, userId, serialized, setParams]);
+    const visible = query && result?.scope === scope && input.trim() === term ? result : null;
     const visibleError = error?.scope === scope && input.trim() === term ? presentLocalizedFailure(error.failure, t("requests.loadListError"), locale) : null;
     function clearFilters()
     {
@@ -115,9 +123,9 @@ function RequesterListContent({ generation, userId }: IRequesterListContentProps
         setParams(next);
     }
     const chips: { key: keyof RequestFilters; label: string; remove: (keyof RequestFilters)[] }[] = [];
-    const statusFilter = criteria.query?.search.find((filter) => filter.name === "status");
+    const statusFilter = query?.search.find((filter) => filter.name === "status");
     if (statusFilter && statusFilter.name === "status") chips.push({ key: "status", label: `${t("requests.status")} ${statusFilter.condition === "NOTEQUAL" ? t("requests.isNot") : t("requests.is")} ${requestStatusLabel(statusFilter.value, locale)}`, remove: ["status", "statusCondition"] });
-    const priorityFilter = criteria.query?.search.find((filter) => filter.name === "priority");
+    const priorityFilter = query?.search.find((filter) => filter.name === "priority");
     if (priorityFilter && priorityFilter.name === "priority") chips.push({ key: "priority", label: `${t("requests.priority")}: ${requestPriorityLabel(priorityFilter.value, locale)}`, remove: ["priority"] });
     if (filters.typeId) chips.push({ key: "typeId", label: typeState.selection ? `${t("requests.type")}: ${resolveLocalizedText(typeState.selection.name, locale)} (${typeState.selection.code})` : typeState.failure ? t("requests.typeUnavailable") : t("requests.loadingType"), remove: ["typeId"] });
     for (const [, , from, to] of requestDateRanges)
@@ -137,6 +145,7 @@ function RequesterListContent({ generation, userId }: IRequesterListContentProps
     const dateLabel = (item: RequestSummary) => formatInstantBangkok(item.updatedAt, locale);
     return <div className="mx-auto max-w-7xl space-y-6">
         <PageHeader title={t("requests.myRequests")} description={t("requests.listDescription")} actions={<Link className={actionStyles({ variant: "primary" })} to="/requests/new"><Plus aria-hidden="true" className="size-4" />{t("requests.newRequest")}</Link>} />
+        <UrlParameterNotice visible={recovered} dismiss={dismiss} />
         <section aria-label={t("requests.searchFilters")} className="space-y-4 rounded-lg border bg-card p-4">
             <div className="flex flex-wrap items-end gap-3">
                 <CollectionSearchField ref={searchInput} id="request-list-search" label={t("requests.search")} value={input} maxLength={100} onChange={(event) => setInput(event.target.value)} placeholder={t("requests.searchPlaceholder")} />
@@ -162,6 +171,6 @@ function RequesterListContent({ generation, userId }: IRequesterListContentProps
             setParams(writeRequestFilters(params, draft));
             setDialogOpen(false);
         }} />}
-        {criteria.error ? <div role="alert" className="space-y-3 rounded-lg border p-6"><p>{localizeRequestFilterFailure(criteria, locale)}</p><ActionButton type="button" className="min-h-11 border px-4" onClick={clearFilters}>{t("requests.clearInvalid")}</ActionButton></div> : <RequestCollection items={visible?.items ?? []} pagination={visible?.pagination ?? null} loading={!visible && !visibleError} error={visibleError?.message ?? ""} requestId={visibleError?.requestId} onRetry={visibleError?.terminal ? undefined : () => setAttempt((value) => value + 1)} emptyMessage={filtered ? t("requests.noMatches") : t("requests.noRequests")} emptyAction={filtered ? <ActionButton type="button" className="min-h-11 border px-4 hover:bg-secondary" onClick={clearFilters}>{t("requests.clearFilters")}</ActionButton> : <p className="text-sm text-muted-foreground">{t("requests.startFirst")}</p>} columns={[t("requests.request"), t("requests.numberShort"), t("requests.type"), t("requests.priority"), t("requests.department"), t("requests.status"), t("requests.updated"), t("requests.actions")]} mobileSortHeader sort={{ orderBy: criteria.query!.orderBy, fields: { [t("requests.request")]: "title", [t("requests.numberShort")]: "requestNumber", [t("requests.updated")]: "updatedAt" }, onChange: (sort) => update("sort", sort) }} pageSize={{ value: criteria.query!.pageSize, options: pageSizes, onChange: (value) => update("pageSize", value) }} onPageChange={(next) => update("page", String(next))} renderDesktopRow={(item) => <><td className="max-w-sm p-3">{link(item)}</td><td className="whitespace-nowrap p-3 text-muted-foreground">{item.requestNumber ?? t("requests.draft")}</td><td className="p-3">{requestTypeLabel(item.typeCode)}</td><td className="p-3"><PriorityBadge priority={item.priority} /></td><td className="p-3">{item.department?.name ?? t("requests.noDepartment")}</td><td className="p-3"><RequestStatus status={item.status} /></td><td className="whitespace-nowrap p-3 text-muted-foreground">{dateLabel(item)}</td><td className="p-3"><RequestOwnerActions key={`${scope}:${item.id}`} detail={item} onChanged={() => setAttempt((value) => value + 1)} onUnavailable={() => setAttempt((value) => value + 1)} onFocusFallback={() => searchInput.current?.focus()} /></td></>} renderMobileCard={(item) => <div className="space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-medium text-muted-foreground">{item.requestNumber ?? t("requests.draft")}</p><RequestStatus status={item.status} /></div>{link(item)}<p className="text-sm">{requestTypeLabel(item.typeCode)}</p><p className="text-sm text-muted-foreground">{requestPriorityLabel(item.priority, locale)} · {item.department?.name ?? t("requests.noDepartment")}</p><p className="border-t pt-3 text-xs text-muted-foreground">{t("requests.updatedAt", { date: dateLabel(item) })}</p><RequestOwnerActions key={`${scope}:${item.id}`} detail={item} onChanged={() => setAttempt((value) => value + 1)} onUnavailable={() => setAttempt((value) => value + 1)} onFocusFallback={() => searchInput.current?.focus()} /></div>} />}
+        {query && <RequestCollection items={visible?.items ?? []} pagination={visible?.pagination ?? null} loading={!visible && !visibleError} error={visibleError?.message ?? ""} requestId={visibleError?.requestId} onRetry={visibleError?.terminal ? undefined : () => setAttempt((value) => value + 1)} emptyMessage={filtered ? t("requests.noMatches") : t("requests.noRequests")} emptyAction={filtered ? <ActionButton type="button" className="min-h-11 border px-4 hover:bg-secondary" onClick={clearFilters}>{t("requests.clearFilters")}</ActionButton> : <p className="text-sm text-muted-foreground">{t("requests.startFirst")}</p>} columns={[t("requests.request"), t("requests.numberShort"), t("requests.type"), t("requests.priority"), t("requests.department"), t("requests.status"), t("requests.updated"), t("requests.actions")]} mobileSortHeader sort={{ orderBy: query.orderBy, fields: { [t("requests.request")]: "title", [t("requests.numberShort")]: "requestNumber", [t("requests.updated")]: "updatedAt" }, onChange: (sort) => update("sort", sort) }} pageSize={{ value: query.pageSize, options: pageSizes, onChange: (value) => update("pageSize", value) }} onPageChange={(next) => update("page", String(next))} renderDesktopRow={(item) => <><td className="max-w-sm p-3">{link(item)}</td><td className="whitespace-nowrap p-3 text-muted-foreground">{item.requestNumber ?? t("requests.draft")}</td><td className="p-3">{requestTypeLabel(item.typeCode)}</td><td className="p-3"><PriorityBadge priority={item.priority} /></td><td className="p-3">{item.department?.name ?? t("requests.noDepartment")}</td><td className="p-3"><RequestStatus status={item.status} /></td><td className="whitespace-nowrap p-3 text-muted-foreground">{dateLabel(item)}</td><td className="p-3"><RequestOwnerActions key={`${scope}:${item.id}`} detail={item} onChanged={() => setAttempt((value) => value + 1)} onUnavailable={() => setAttempt((value) => value + 1)} onFocusFallback={() => searchInput.current?.focus()} /></td></>} renderMobileCard={(item) => <div className="space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-medium text-muted-foreground">{item.requestNumber ?? t("requests.draft")}</p><RequestStatus status={item.status} /></div>{link(item)}<p className="text-sm">{requestTypeLabel(item.typeCode)}</p><p className="text-sm text-muted-foreground">{requestPriorityLabel(item.priority, locale)} · {item.department?.name ?? t("requests.noDepartment")}</p><p className="border-t pt-3 text-xs text-muted-foreground">{t("requests.updatedAt", { date: dateLabel(item) })}</p><RequestOwnerActions key={`${scope}:${item.id}`} detail={item} onChanged={() => setAttempt((value) => value + 1)} onUnavailable={() => setAttempt((value) => value + 1)} onFocusFallback={() => searchInput.current?.focus()} /></div>} />}
     </div>;
 }
