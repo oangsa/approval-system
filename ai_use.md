@@ -7570,3 +7570,33 @@ reflection/output: Switched the PDF export to bundled Sarabun Regular and Bold f
 @oangsa
 prompt: commit, and push
 reflection/output: Prepared scoped commits for localized report sorting, Sarabun PDF typography, and the corresponding documentation on the existing branch for PR #120. Verified the patch against the passing workspace check, 323 PostgreSQL tests, and seven Chromium reporting tests before pushing.
+
+## Issue #5 assistance
+
+@oangsa
+prompt: found this
+
+B01 — Switching decisions can silently discard a retained stale-task reason
+Blocking
+Implementation regression · Medium severity
+Affected files:
+DecisionActions.tsx:35–44
+ReviewTaskPage.tsx:79–82
+Violated requirements: U-01, DEC-AC-08, frozen UI-06 §10.3, UI-20.
+
+The original UAT issue was that a rejection reason appeared inside an approval dialog. The implementation correctly prevents this, but it accomplishes that by deleting the previous reason whenever the action changes. 
+
+but before changes, please tell me how impactful this can be
+reflection/output: Traced the stale-task reload and decision switching path. Assessed the silent loss of an unsaved review reason as a medium-severity acceptance blocker.
+
+## Issue #5 assistance
+
+@oangsa
+prompt: maybe just fix
+reflection/output: Reproduced the lost rejection reason after a stale-task reload. Preserved separate reasons for each decision within the current reviewer and task scope. Verified alternate dialogs cannot carry over the original reason, the original action can recover it, and explicit discard remains available when the task is closed or unavailable.
+
+## Issue #5 assistance
+
+@oangsa
+prompt: commit, and push
+reflection/output: Prepared the verified stale-task draft retention fix and its regression tests for the existing PR #120 branch. The workspace check passed 1,025 Vitest tests, and all eight Chromium approval tests passed.
