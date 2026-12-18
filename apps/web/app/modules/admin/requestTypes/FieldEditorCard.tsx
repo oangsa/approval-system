@@ -1,4 +1,4 @@
-import { memo, useCallback, useRef, useState } from "react";
+import { memo, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
 import { resolveLocalizedText } from "@workflow/contracts";
 import { useI18n } from "~/lib/i18n";
@@ -29,7 +29,10 @@ function FieldEditorCardComponent({ field, index, totalFields, otherFields, disa
     const kindLabels = { TEXT: t("admin.kindText"), TEXTAREA: t("admin.kindTextarea"), DECIMAL: t("admin.kindDecimal"), DATE: t("admin.kindDate"), SELECT: t("admin.kindSelect"), BOOLEAN: t("admin.kindBoolean") };
     const [expanded, setExpanded] = useState(true);
     const latest = useRef({ field, index, onFieldChange });
-    latest.current = { field, index, onFieldChange };
+    useLayoutEffect(() =>
+    {
+        latest.current = { field, index, onFieldChange };
+    });
     const handleVisibleWhenChange = useCallback((visibleWhen: Condition | undefined) =>
     {
         const { field: current, index: idx, onFieldChange: emit } = latest.current;

@@ -1,3 +1,4 @@
+import { useScopedState } from "~/lib/useScopedState";
 import { FeedbackNotice } from "~/components/feedback/FeedbackNotice";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
@@ -43,9 +44,10 @@ export function ConfigurationListPage({ kind }: IConfigurationListPageProps)
     const [orderBy, setOrderBy] = useState(kind === "approval-policies" ? "code asc" : kind === "reviewer-assignments" ? "key asc" : "maxAmount asc");
     const [page, setPage] = useState(1);
     const [retry, setRetry] = useState(0);
+    const loadScope = JSON.stringify([admin, generation, kind, term, active, departmentId, typeId, orderBy, page, retry]);
+    const [loading, setLoading] = useScopedState(loadScope, true);
+    const [error, setError] = useScopedState<{ cause: unknown } | null>(loadScope, null);
     const [result, setResult] = useState<IPageResult<Row> | null>(null);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<{ cause: unknown } | null>(null);
     const [editor, setEditor] = useState<AssignmentRuleDTO | BudgetPolicyDTO | "new" | null>(null);
     const [notice, setNotice] = useState(false);
     useEffect(() =>
@@ -63,7 +65,6 @@ export function ConfigurationListPage({ kind }: IConfigurationListPageProps)
     {
         if (!admin) return;
         const controller = new AbortController();
-        setLoading(true); setError(null);
         const name = kind === "approval-policies" ? "code" : "key";
         void searchConfiguration(kind, {
             pageNumber: page, pageSize: 20, orderBy, search: [
@@ -82,7 +83,7 @@ export function ConfigurationListPage({ kind }: IConfigurationListPageProps)
             if (!controller.signal.aborted) setLoading(false);
         });
         return () => controller.abort();
-    }, [admin, generation, kind, term, active, departmentId, typeId, orderBy, page, retry]);
+    }, [admin, generation, kind, term, active, departmentId, typeId, orderBy, page, retry, setError, setLoading]);
     if (!admin) return <p role="alert">{t("admin.adminAccessRequired")}</p>;
     function identity(item: Row)
     {
@@ -182,7 +183,7 @@ function ConfigurationRecordForm({ kind, initial, onSaved }: IConfigurationRecor
     const [error, setError] = useState<{ cause: unknown } | null>(null);
     async function save()
     {
-        setBusy(true); setError(null);
+        setBusy(true);
         try
         {
             if (kind === "reviewer-assignments")

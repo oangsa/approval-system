@@ -13,11 +13,12 @@ export function ApprovalTab({ detail }: IApprovalTabProps)
     const { t, locale } = useI18n();
     const { user, generation } = useSession();
     const [attempt, setAttempt] = useState(0);
+    const userId = user?.id;
     const scope = `${generation}:${user?.id ?? ""}:${detail.id}:${detail.version}:${attempt}`;
     const [state, setState] = useState<{ scope: string; approvers?: ApproverSummary[]; failure?: unknown } | null>(null);
     useEffect(() =>
     {
-        if (!user) return;
+        if (!userId) return;
         const controller = new AbortController();
         void readApprovers(detail.id, controller.signal, generation).then((approvers) =>
         {
@@ -27,7 +28,7 @@ export function ApprovalTab({ detail }: IApprovalTabProps)
             if (!controller.signal.aborted) setState({ scope, failure });
         });
         return () => controller.abort();
-    }, [detail.id, generation, scope, user?.id]);
+    }, [detail.id, generation, scope, userId]);
     const current = state?.scope === scope ? state : null;
     const error = current?.failure ? presentLocalizedFailure(current.failure, t("requests.loadApprovalError"), locale) : null;
     const activeStage = current?.approvers?.find((slot) => slot.status === "ACTIONABLE")?.stageNumber ?? null;

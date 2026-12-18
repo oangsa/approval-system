@@ -1,3 +1,4 @@
+import { useScopedState } from "~/lib/useScopedState";
 import { useI18n } from "~/lib/i18n";
 import { formatMessageFailure, type IMessageFailure } from "~/lib/i18n/errors";
 import { useEffect, useState } from "react";
@@ -22,11 +23,12 @@ export function ReviewerPicker({ value, onChange, admin = false, taskIds, disabl
     const [input, setInput] = useState("");
     const [term, setTerm] = useState("");
     const [page, setPage] = useState(1);
-    const [result, setResult] = useState<IPageResult<DelegationCandidate> | null>(null);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<IMessageFailure | null>(null);
     const [retry, setRetry] = useState(0);
     const scope = JSON.stringify(taskIds);
+    const loadScope = JSON.stringify([open, term, page, generation, admin, scope, retry]);
+    const [loading, setLoading] = useScopedState(loadScope, open);
+    const [error, setError] = useScopedState<IMessageFailure | null>(loadScope, null);
+    const [result, setResult] = useScopedState<IPageResult<DelegationCandidate> | null>(loadScope, null);
     useEffect(() =>
     {
         const timer = setTimeout(() =>
@@ -39,7 +41,6 @@ export function ReviewerPicker({ value, onChange, admin = false, taskIds, disabl
     {
         if (!open) return;
         const controller = new AbortController();
-        setLoading(true); setError(null); setResult(null);
         const request = admin
             ? lookupConfiguration("reviewers", term, page, controller.signal, generation).then((data) => ({ ...data, items: data.items.map((row) => ({ id: row.id, displayName: row.label })) }))
             : searchDelegationCandidates({ pageNumber: page, pageSize: 10, scope: scope ? { taskIds: JSON.parse(scope) as string[] } : {}, ...(term ? { searchTerm: { name: "displayName", value: term } } : {}) }, controller.signal, generation);
@@ -54,7 +55,7 @@ export function ReviewerPicker({ value, onChange, admin = false, taskIds, disabl
  if (!controller.signal.aborted) setLoading(false);
 });
         return () => controller.abort();
-    }, [open, term, page, generation, admin, scope, retry]);
+    }, [open, term, page, generation, admin, scope, retry, setError, setLoading, setResult]);
     const select = (item: DelegationCandidate) => <ActionButton type="button" disabled={disabled || loading || term !== input.trim()} onClick={() =>
 {
  onChange(item); setOpen(false);

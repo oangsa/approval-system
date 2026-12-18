@@ -1,3 +1,4 @@
+import { useHydrated } from "~/lib/useHydrated";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { loginRequestSchema } from "@workflow/contracts";
@@ -88,7 +89,7 @@ export function LoginForm({ onSubmit }: ILoginFormProps)
     const [password, setPassword] = useState("");
     const [revealed, setRevealed] = useState(false);
     const [busy, setBusy] = useState(false);
-    const [hydrated, setHydrated] = useState(false);
+    const hydrated = useHydrated();
     const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
     const [fields, setFields] = useState<FieldErrors>({});
     const emailRef = useRef<HTMLInputElement>(null);
@@ -99,7 +100,6 @@ export function LoginForm({ onSubmit }: ILoginFormProps)
     useEffect(() =>
     {
         mountedRef.current = true;
-        setHydrated(true);
         return () =>
         {
             mountedRef.current = false;

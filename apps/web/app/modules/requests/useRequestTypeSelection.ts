@@ -1,3 +1,4 @@
+import { useScopedState } from "~/lib/useScopedState";
 import { useI18n } from "~/lib/i18n";
 import { presentLocalizedFailure } from "~/lib/i18n/errors";
 import { useCallback, useEffect, useState } from "react";
@@ -20,7 +21,8 @@ export function useRequestTypeSelection(typeId: string, generation: number)
     const { locale, t } = useI18n();
     const [known, setKnown] = useState<{ generation: number; types: Record<string, RequestTypeSelection> }>({ generation, types: {} });
     const [attempt, setAttempt] = useState(0);
-    const [failure, setFailure] = useState<ISelectionFailureState | null>(null);
+    const loadScope = JSON.stringify([generation, typeId, attempt]);
+    const [failure, setFailure] = useScopedState<ISelectionFailureState | null>(loadScope, null);
     const remember = useCallback((type: RequestTypeSelection) =>
     {
         setKnown((current) => current.generation === generation
@@ -32,7 +34,6 @@ export function useRequestTypeSelection(typeId: string, generation: number)
     {
         if (!typeId || selection) return;
         const controller = new AbortController();
-        setFailure(null);
         readRequestTypeSelection(typeId, controller.signal, generation).then((type) =>
         {
             if (controller.signal.aborted) return;
@@ -44,7 +45,7 @@ export function useRequestTypeSelection(typeId: string, generation: number)
             setFailure({ id: typeId, generation, cause: error ?? new Error("Request failed") });
         });
         return () => controller.abort();
-    }, [typeId, selection, generation, attempt, remember]);
+    }, [typeId, selection, generation, attempt, remember, setFailure]);
 
     let activeFailure: { id: string; message: string; requestId?: string; terminal: boolean } | null = null;
     if (failure && failure.id === typeId && failure.generation === generation && !selection)

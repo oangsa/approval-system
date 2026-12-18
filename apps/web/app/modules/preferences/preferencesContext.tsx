@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useHydrated } from "~/lib/useHydrated";
+import { useSyncExternalStore, createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
     DEFAULT_LANGUAGE,
     DEFAULT_THEME,
@@ -64,6 +65,25 @@ function readSystemDark(): boolean
     return window.matchMedia("(prefers-color-scheme: dark)").matches;
 }
 
+function subscribeSystemDark(notify: () => void)
+{
+    if (typeof window.matchMedia !== "function") return () => undefined;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    if (typeof media.addEventListener === "function")
+    {
+        media.addEventListener("change", notify);
+        return () => media.removeEventListener("change", notify);
+    }
+    media.addListener?.(notify);
+    return () => media.removeListener?.(notify);
+}
+
+function detectLanguage(): LanguagePreference
+{
+    const cookies = parseCookieHeader(document.cookie);
+    return parseOptionalLanguagePreference(cookies[LANGUAGE_COOKIE_NAME]) ?? parseLanguageList(readNavigatorLanguages());
+}
+
 function applyDocumentTheme(theme: ThemePreference, resolvedTheme: ResolvedTheme): void
 {
     if (typeof document === "undefined")
@@ -102,49 +122,17 @@ export function PreferencesProvider({
 {
     const shouldDetectClientLanguage = detectClientLanguage ?? initialLanguage === undefined;
     const [theme, setThemeState] = useState<ThemePreference>(() => parseThemePreference(initialTheme));
-    const [language, setLanguageState] = useState<LanguagePreference>(() => parseLanguagePreference(initialLanguage ?? DEFAULT_LANGUAGE));
-    const [systemDark, setSystemDark] = useState<boolean>(false);
-
-    useEffect(() =>
+    const hydrated = useHydrated();
+    const detect = hydrated && shouldDetectClientLanguage;
+    const [language, setLanguageState] = useState<LanguagePreference>(() =>
+        detect ? detectLanguage() : parseLanguagePreference(initialLanguage ?? DEFAULT_LANGUAGE));
+    const [wasDetecting, setWasDetecting] = useState(detect);
+    if (detect !== wasDetecting)
     {
-        if (!shouldDetectClientLanguage || typeof document === "undefined")
-        {
-            return;
-        }
-        const cookies = parseCookieHeader(document.cookie);
-        const saved = parseOptionalLanguagePreference(cookies[LANGUAGE_COOKIE_NAME]);
-        if (saved !== null)
-        {
-            setLanguageState(saved);
-            return;
-        }
-        setLanguageState(parseLanguageList(readNavigatorLanguages()));
-    }, [shouldDetectClientLanguage]);
-
-    useEffect(() =>
-    {
-        if (typeof window === "undefined" || typeof window.matchMedia !== "function")
-        {
-            return;
-        }
-        const media = window.matchMedia("(prefers-color-scheme: dark)");
-        setSystemDark(media.matches);
-        function handleChange(event: MediaQueryListEvent)
-        {
-            setSystemDark(event.matches);
-        }
-        if (typeof media.addEventListener === "function")
-        {
-            media.addEventListener("change", handleChange);
-            return () => media.removeEventListener("change", handleChange);
-        }
-        if (typeof media.addListener === "function")
-        {
-            media.addListener(handleChange);
-            return () => media.removeListener(handleChange);
-        }
-        return undefined;
-    }, []);
+        setWasDetecting(detect);
+        if (detect) setLanguageState(detectLanguage());
+    }
+    const systemDark = useSyncExternalStore(subscribeSystemDark, readSystemDark, () => false);
 
     const resolvedTheme: ResolvedTheme = theme === "dark" ? "dark" : theme === "light" ? "light" : systemDark ? "dark" : "light";
 

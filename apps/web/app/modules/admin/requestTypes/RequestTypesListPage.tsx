@@ -1,3 +1,4 @@
+import { useScopedState } from "~/lib/useScopedState";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Plus } from "lucide-react";
@@ -36,9 +37,10 @@ export function RequestTypesListPage()
     const [pageNumber, setPageNumber] = useState(1);
     const [pageSize, setPageSize] = useState(20);
     const [attempt, setAttempt] = useState(0);
+    const loadScope = JSON.stringify([isAdmin, generation, term, enabledFilter, draftFilter, orderBy, pageNumber, pageSize, attempt]);
+    const [loading, setLoading] = useScopedState(loadScope, true);
+    const [listFailure, setListFailure] = useScopedState<unknown>(loadScope, null);
     const [result, setResult] = useState<IAdminRequestTypeSearchResult | null>(null);
-    const [loading, setLoading] = useState(true);
-    const [listFailure, setListFailure] = useState<unknown>(null);
     const [toggleTarget, setToggleTarget] = useState<AdminRequestTypeSummary | null>(null);
     const [toggleBusy, setToggleBusy] = useState(false);
     const [toggleFailure, setToggleFailure] = useState<unknown>(null);
@@ -61,8 +63,6 @@ export function RequestTypesListPage()
     {
         if (!isAdmin) return;
         const controller = new AbortController();
-        setLoading(true);
-        setListFailure(null);
         const search: AdminRequestTypeSearch["search"] = [];
         if (enabledFilter !== "all") search.push({ name: "isEnabled", condition: "EQUAL", value: enabledFilter === "enabled" });
         if (draftFilter === "draft") search.push({ name: "hasDraft", condition: "EQUAL", value: true });
@@ -96,7 +96,7 @@ export function RequestTypesListPage()
             if (!controller.signal.aborted) setLoading(false);
         });
         return () => controller.abort();
-    }, [isAdmin, generation, term, enabledFilter, draftFilter, orderBy, pageNumber, pageSize, attempt]);
+    }, [isAdmin, generation, term, enabledFilter, draftFilter, orderBy, pageNumber, pageSize, attempt, setListFailure, setLoading]);
 
     useEffect(() =>
     {

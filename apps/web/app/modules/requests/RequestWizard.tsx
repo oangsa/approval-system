@@ -1,6 +1,6 @@
 import { FeedbackNotice } from "~/components/feedback/FeedbackNotice";
 import { ZodError, type z } from "zod";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useBeforeUnload, useBlocker, useLocation, useNavigate } from "react-router";
 import { CheckCircle2, ChevronLeft, ChevronRight, LoaderCircle } from "lucide-react";
 import { applicableFields, createFieldRecord, createRequestSchema, formatMoney, getFieldValue, isPresent, resolveLocalizedText, safeItemTotal, setFieldValue, sumAmounts, validateFields, type AttachmentDTO, type IRequestTypeSearchResult, type CreateRequest, type IFieldIssue, type PublishedRequestType, type RequestDetail } from "@workflow/contracts";
@@ -64,7 +64,7 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
     const [types, setTypes] = useState<PublishedRequestType[]>([]);
     const [pageNumber, setPageNumber] = useState(1);
     const [pagination, setPagination] = useState<IRequestTypeSearchResult["pagination"] | null>(null);
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(!returned);
     const [loadVersion, setLoadVersion] = useState(0);
     const [type, setType] = useState<PublishedRequestType | null>(initial?.definition ?? null);
     const [content, setContent] = useState<CreateRequest>(initial?.content ? { ...initial.content, fields: createFieldRecord(initial.content.fields) } : { typeId: "", formDefinitionVersionId: "", title: "", justification: "", priority: "MEDIUM", fields: createFieldRecord(), lineItems: [] });
@@ -90,14 +90,14 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
     const [attachmentOps, setAttachmentOps] = useState<IWorkingAttachmentOperationState>(IDLE_ATTACHMENT_OPERATIONS);
     const [attachmentBlockFeedback, setAttachmentBlockFeedback] = useState(false);
     const [confirming, setConfirming] = useState(false);
-    const [focusField, setFocusField] = useState<string | null>(null);
+    const pendingFocus = useRef<string | null>(null);
     const session = useRef(new RequestEditingSession(initial?.detail, initial?.content));
     const attachmentMutationSeqRef = useRef(0);
     const dialog = useRef<HTMLDialogElement>(null);
     const stepHeading = useRef<HTMLHeadingElement>(null);
     const previousStep = useRef(step);
-    const completedStep = useRef(step);
-    completedStep.current = Math.max(completedStep.current, step);
+    const [completedStep, setCompletedStep] = useState(step);
+    if (step > completedStep) setCompletedStep(step);
     const submitButton = useRef<HTMLButtonElement>(null);
     const steps = type ? [...baseSteps.slice(0, 3), t("requests.wItems"), baseSteps[3]!] : baseSteps;
     const reviewStepIndex = steps.length - 1;
@@ -106,7 +106,10 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
     const reviewAttachmentsUnavailable = Boolean(savedId && workingRevisionId && (attachmentsLoading || Boolean(attachmentsError) || !attachmentsLoaded));
     const sessionScope = `${generation}:${user?.id ?? ""}`;
     const sessionScopeRef = useRef(sessionScope);
-    sessionScopeRef.current = sessionScope;
+    useLayoutEffect(() =>
+    {
+        sessionScopeRef.current = sessionScope;
+    }, [sessionScope]);
     const visible = type ? applicableFields(type.fields, content.fields ?? {}) : [];
     const blocker = useBlocker(dirty && !result);
     useEffect(() =>
@@ -131,18 +134,20 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
             if (window.confirm(t("requests.wLeave"))) blocker.proceed();
             else blocker.reset();
         }
-    }, [blocker]);
-    useEffect(() =>
+    }, [blocker, t]);
+    const typeQuery = `${loadVersion}:${pageNumber}:${returned}`;
+    const [previousQuery, setPreviousQuery] = useState(typeQuery);
+    if (previousQuery !== typeQuery)
     {
-        if (returned)
-        {
-            setLoading(false);
-            return;
-        }
-        const controller = new AbortController();
-        setLoading(true);
+        setPreviousQuery(typeQuery);
+        setLoading(!returned);
         setTypes([]);
         setPagination(null);
+    }
+    useEffect(() =>
+    {
+        if (returned) return;
+        const controller = new AbortController();
         requestApi.types(pageNumber, controller.signal).then((values) =>
         {
             if (!controller.signal.aborted)
@@ -164,41 +169,42 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
     {
         const changedStep = previousStep.current !== step;
         previousStep.current = step;
+        const focusField = pendingFocus.current;
         if (focusField)
         {
             (document.getElementById(focusField) ?? stepHeading.current)?.focus();
-            setFocusField(null);
+            pendingFocus.current = null;
         }
         else if (changedStep) stepHeading.current?.focus();
-    }, [focusField, step]);
-    useEffect(() =>
+    });
+    const [attachmentScope, setAttachmentScope] = useState(sessionScope);
+    if (attachmentScope !== sessionScope)
     {
+        setAttachmentScope(sessionScope);
         setWorkingAttachments([]);
         setAttachmentsLoading(false);
         setAttachmentsLoaded(false);
         setAttachmentsError(null);
         setAttachmentOps(IDLE_ATTACHMENT_OPERATIONS);
         setAttachmentBlockFeedback(false);
-    }, [sessionScope]);
+    }
+    if (!hasUnresolvedAttachments && attachmentBlockFeedback) setAttachmentBlockFeedback(false);
+
+    const attachmentQuery = savedId && workingRevisionId && user
+        ? `${sessionScope}:${savedId}:${workingRevisionId}:${attachmentsReload}` : null;
+    const [previousAttachmentQuery, setPreviousAttachmentQuery] = useState<string | null>(null);
+    if (previousAttachmentQuery !== attachmentQuery)
+    {
+        setPreviousAttachmentQuery(attachmentQuery);
+        setAttachmentsLoading(attachmentQuery !== null);
+        setAttachmentsError(null);
+        if (!attachmentQuery) setAttachmentsLoaded(false);
+    }
     useEffect(() =>
     {
-        if (!hasUnresolvedAttachments)
-        {
-            setAttachmentBlockFeedback(false);
-        }
-    }, [hasUnresolvedAttachments]);
-    useEffect(() =>
-    {
-        if (!savedId || !workingRevisionId || !user)
-        {
-            setAttachmentsLoading(false);
-            setAttachmentsLoaded(false);
-            return;
-        }
+        if (!savedId || !workingRevisionId || !attachmentQuery) return;
         const controller = new AbortController();
         const fetchStartedAtSeq = attachmentMutationSeqRef.current;
-        setAttachmentsLoading(true);
-        setAttachmentsError(null);
         void readAttachments(savedId, { revisionId: workingRevisionId, pageNumber: 1, pageSize: 100 }, controller.signal, generation)
             .then((response) =>
             {
@@ -230,16 +236,17 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
                 }
             });
         return () => controller.abort();
-    }, [savedId, workingRevisionId, user?.id, generation, sessionScope, attachmentsReload]);
+    }, [savedId, workingRevisionId, attachmentQuery, generation, sessionScope]);
     useEffect(() =>
     {
         if (!confirming) return;
         const panel = dialog.current;
+        const trigger = submitButton.current;
         panel?.showModal();
         return () =>
         {
             panel?.close();
-            submitButton.current?.focus();
+            trigger?.focus();
         };
     }, [confirming]);
     function update(changes: Partial<CreateRequest>): void
@@ -266,7 +273,7 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
         if (!values.length) return false;
         const first = values[0]!;
         setStep(issueStep(first.field));
-        setFocusField(fieldInputId(first.field));
+        pendingFocus.current = fieldInputId(first.field);
         return true;
     }
     function validate(all: boolean): WizardIssue[]
@@ -365,7 +372,7 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
         setError(null);
         setStaleForm(false);
         setStaleDraft(false);
-        completedStep.current = 0;
+        setCompletedStep(0);
         setType(selected);
         session.current = new RequestEditingSession();
         setContent({ typeId: selected?.id ?? "", formDefinitionVersionId: selected?.versionId ?? "", title: "", justification: "", priority: "MEDIUM", fields: createFieldRecord(selected?.fields.filter((field) => field.defaultValue !== undefined).map((field) => [field.key, field.defaultValue] as const)), lineItems: [] });
@@ -523,7 +530,7 @@ export function RequestWizard({ initial }: IRequestWizardProps = {})
             <nav aria-label={t("requests.wSteps")} className="rounded-xl border bg-card p-4">
                 <p aria-hidden="true" className="mb-3 text-xs font-medium text-muted-foreground">{t("requests.wStepCount", { current: step + 1, total: steps.length })}</p>
                 <ol className="flex flex-wrap gap-1 sm:gap-2 xl:flex-col">{steps.map((label, index) => <li key={label} aria-current={index === step ? "step" : undefined} className={index === step ? "flex items-center gap-2 rounded-md bg-muted px-2 py-1.5 text-sm font-semibold" : "flex items-center gap-2 px-2 py-1.5 text-sm text-muted-foreground"}>
-                    <button type="button" disabled={busy || loading || index > completedStep.current || (hasUnresolvedAttachments && index !== step)} onClick={() =>
+                    <button type="button" disabled={busy || loading || index > completedStep || (hasUnresolvedAttachments && index !== step)} onClick={() =>
                     {
                         if (hasUnresolvedAttachments && index !== step)
                         {

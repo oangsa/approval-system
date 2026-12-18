@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useScopedState } from "~/lib/useScopedState";
+import { useEffect } from "react";
 import { useI18n } from "~/lib/i18n";
 import { useSession } from "~/modules/auth/sessionContext";
 import { formatSelectionLabel, lookupSelection, type ISelection, type LookupKind } from "~/services/configurationService";
@@ -12,11 +13,11 @@ export function ConfigurationReference({ kind, id }: IConfigurationReferenceProp
 {
     const { generation } = useSession();
     const { t, locale } = useI18n();
-    const [state, setState] = useState<ReferenceState>({ status: "loading" });
+    const loadScope = JSON.stringify([kind, id, generation]);
+    const [state, setState] = useScopedState<ReferenceState>(loadScope, { status: "loading" });
     useEffect(() =>
     {
         const controller = new AbortController();
-        setState({ status: "loading" });
         void lookupSelection(kind, id, controller.signal, generation).then((item) =>
         {
             if (!controller.signal.aborted) setState({ status: "ready", item });
@@ -25,6 +26,6 @@ export function ConfigurationReference({ kind, id }: IConfigurationReferenceProp
             if (!controller.signal.aborted) setState({ status: "unavailable" });
         });
         return () => controller.abort();
-    }, [kind, id, generation]);
+    }, [kind, id, generation, setState]);
     return <span>{state.status === "loading" ? t("admin.loading") : state.status === "unavailable" ? t("admin.unavailableSelection") : formatSelectionLabel(state.item, locale)}</span>;
 }
