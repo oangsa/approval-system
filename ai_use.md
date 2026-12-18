@@ -7709,3 +7709,53 @@ Before committing:
 3. If any file spans two groups, use `git add -p` or adjust the grouping logically so every commit remains cohesive and passes `git diff --cached --check`.
 4. After committing, run `git status` and `git log -n 10 --stat` and report the exact commit list and working-tree status. Do NOT push.
 reflection/output: Verified existing Prettier exclusions for TypeScript and TSX and added ai_use.md to .rgignore. Grouped the working tree into the eight requested local commits, checking staged paths and whitespace separately for each group. No push, history amendment or rebase.
+
+## Issue #25 assistance
+
+@oangsa
+prompt: Next milestone (Layer 3 Verification): add Property-Based Testing using `fast-check` to verify core backend domain invariants in `apps/api`.
+
+## Owner Approvals & Hard Constraints
+- You are explicitly approved to install `fast-check` as a root `devDependency` only (`npm i -D fast-check`). Do not add any runtime dependencies or other packages.
+- Follow root `AGENTS.md` strictly (Allman braces, double quotes, semicolons, strict TypeScript, naming conventions, zero `eslint-disable`, zero `@ts-expect-error`, zero `as any`, no workaround comments).
+- Keep `eslint.config.js` untouched and do NOT modify frozen shared contracts (`packages/contracts`) or weaken any existing tests.
+- Do NOT silently change production domain behavior if a property test uncovers a real defect. If `fast-check` discovers a counterexample that appears to be a genuine bug in domain code, STOP, preserve the reproducing seed/counterexample, and report it to me for spec verification before modifying production code.
+- Do NOT commit, amend, or push changes.
+
+## Workflow
+1. Inspect the existing pure domain modules and their current unit tests first:
+   - `apps/api/src/Domains/Approvals/DecisionRules.ts` and `apps/api/tests/unit/decisionRules.test.ts`
+   - `apps/api/src/Domains/Requests/RequestRules.ts` and `apps/api/tests/unit/requestRules.test.ts`
+   - `apps/api/src/Domains/Sla/BusinessClock.ts`, `apps/api/src/Domains/Sla/SlaRules.ts`, and their existing unit tests
+2. Present a brief plan listing the exact invariants you will test for each module (derived strictly from the real exported functions and authoritative specs in `docs/specs/`), then proceed directly if no production bug or spec ambiguity is found.
+3. Install `fast-check` as a root `devDependency`.
+4. Add focused, fast-running property-based test suites under `apps/api/tests/unit/` (for example: `decisionRules.property.test.ts`, `requestRules.property.test.ts`, and `businessClock.property.test.ts`) covering:
+   - **Approval & Decision invariants (`DecisionRules`):** terminal-state immutability, single-effective-vote / no-duplicate-decision rules, parallel-stage resolution consistency, and invalid role/delegation rejection across randomized state combinations and transition sequences.
+   - **Request lifecycle invariants (`RequestRules`):** valid vs. forbidden status transitions across randomized command sequences (`submit`, `return`, `resubmit`, `withdraw`, `approve`, `reject`, etc., matching actual exported domain rules), ensuring no illegal transition ever succeeds and terminal states never reopen.
+   - **Business clock & SLA invariants (`BusinessClock` / `SlaRules`):** monotonicity (larger duration or later start never yields an earlier deadline), boundary handling across business hours/weekends/holidays, and non-negative / idempotent boundary behavior.
+5. Configure reasonable `numRuns` (e.g., 100–200) so the entire property suite executes fast in CI without flakiness, and ensure failures surface the exact `fast-check` seed and shrunk counterexample.
+6. Append the required assistance record to `ai_use.md` without reading prior entries as reference or altering existing content.
+7. Run the new property tests first, then run `npm run check` (`typecheck`, `lint`, `test`, `build`), and report:
+   - Exact invariants verified per file
+   - Any edge cases or defects discovered (with shrunk counterexamples and seeds, if any)
+   - Exact command outputs, test counts, and duration
+reflection/output: Installed fast-check as a root development dependency and added ten properties for approval decisions, request transitions, Bangkok business time and SLA eligibility and event keys. Used the request service for submission guards with an in-memory repository. Corrected the fast-check namespace import after a collection failure. All targeted properties and npm run check passed without domain counterexamples or production changes.
+
+## Issue #25 assistance
+
+@oangsa
+prompt: can you give me diff?
+reflection/output: Exported the Layer 3 changes as a unified patch including untracked tests without staging changes.
+
+## Issue #25 assistance
+
+@oangsa
+prompt: The Step A property-based testing diff looks clean and verified. You are authorized to stage and create local scoped atomic commits for the current working tree. Do NOT push, amend, or rebase.
+
+Split the changes into three scoped commits following `AGENTS.md`:
+1. `chore(deps): add fast-check dev dependency` (`package.json`, `package-lock.json`)
+2. `test(api): add property-based tests for approval, request, and SLA rules` (`apps/api/tests/unit/decisionFixture.ts`, `apps/api/tests/unit/decisionRules.property.test.ts`, `apps/api/tests/unit/requestRules.property.test.ts`, `apps/api/tests/unit/businessClock.property.test.ts`)
+3. `docs(audit): record issue 25 Layer 3 property-test assistance` (`ai_use.md`)
+
+Run `git diff --cached --check` before each commit, then report `git status` and `git log -n 4 --stat`. Do NOT push.
+reflection/output: Split the dependency, property tests and assistance records into separate local commits with staged whitespace checks. No push, amendment or rebase.
