@@ -29,6 +29,7 @@
     "test:initialization": "npm run test:initialization --workspace @workflow/api",
     "test:storage": "npm run test:storage --workspace @workflow/api",
     "test:e2e": "playwright test",
+    "test:e2e:evidence": "PW_EVIDENCE=1 playwright test",
     "test:coverage": "vitest run --coverage",
     "test:e2e:install": "playwright install --with-deps chromium",
     "db:test:up": "docker compose --env-file apps/api/.env.test -f apps/api/tests/postgres/compose.yaml up -d --wait",

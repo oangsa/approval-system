@@ -5,6 +5,7 @@ import { webUrl, apiUrl } from "./e2e/helpers/environment";
 
 loadTestEnvironment();
 const testDatabaseUrl = assertTestDatabaseTarget();
+const evidence = process.env.PW_EVIDENCE === "1";
 
 export default defineConfig({
     testDir: "./e2e",
@@ -19,8 +20,8 @@ export default defineConfig({
     ],
     use: {
         baseURL: webUrl.origin,
-        screenshot: "only-on-failure",
-        trace: "retain-on-failure",
+        screenshot: evidence ? "on" : "only-on-failure",
+        trace: evidence ? "on" : "retain-on-failure",
     },
     projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
     webServer: [
