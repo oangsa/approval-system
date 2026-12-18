@@ -7815,3 +7815,64 @@ Split the changes into three scoped commits following `AGENTS.md`:
 
 Run `git diff --cached --check` before each commit, then report `git status` and `git log -n 4 --stat`. Do NOT push.
 reflection/output: Split Step B into local verification, Playwright and audit commits with staged diff checks before each commit. Checked the working tree and recent commit statistics. No push, amend or rebase.
+
+## Issue #25 assistance
+
+@oangsa
+prompt: Next milestone (Step C — Layer 2 Deterministic CI & Hygiene Gates): add zero-dependency automated checks for i18n parity, repository hygiene / anti-suppression enforcement, and scoped atomic commit validation.
+
+## Hard Constraints
+- Follow root `AGENTS.md` strictly (Allman braces, double quotes, semicolons, strict TypeScript, naming conventions, zero `eslint-disable`, zero `@ts-expect-error`, zero `as any`, no workaround comments, zero new dependencies).
+- Keep `eslint.config.js` untouched and do NOT alter production API/UI behavior or weaken existing tests.
+- Respect Commit Convention Rule #9 in `AGENTS.md`: do NOT add a mandatory failing GitHub PR commit-message rule in `.github/workflows/ci.yml`; expose commit validation as a reusable local script (`npm run check:commits`) with unit tests instead.
+- If the new i18n parity check discovers pre-existing missing/extra keys or placeholder mismatches in `apps/web/app/lib/i18n/`, STOP and report the exact findings before inventing or modifying user-facing translations.
+- Do NOT commit, amend, or push changes.
+
+## Workflow
+1. Inspect the relevant files first:
+   - `.github/workflows/ci.yml`
+   - `apps/web/app/lib/i18n/` (all locale dictionaries, message modules, and `apps/web/I18N_INVENTORY.md`)
+   - Root `scripts/`, `package.json`, `.rgignore`, and `.prettierignore`
+2. Add an **i18n Parity Test** under `apps/web/tests/unit/` (e.g., `i18nParity.test.ts`) that runs automatically under `npm test` and deterministically checks every EN/TH dictionary and message module under `apps/web/app/lib/i18n/` for:
+   - Exact key parity between `en` and `th` (no missing or extra keys).
+   - Non-empty string values across all keys.
+   - Matching interpolation placeholders between `en` and `th` values (using the exact placeholder syntax implemented in `apps/web/app/lib/i18n/`).
+3. Add a **Repository Hygiene & Anti-Suppression Test** (placed in an existing Vitest project already executed by `npm test`, such as `apps/web/tests/unit/` or `apps/api/tests/unit/`—choose the cleanest existing location without changing Vitest workspace layout) that verifies:
+   - Exactly one `AGENTS.md` exists in the repository (at the repo root; no nested `AGENTS.md` files).
+   - `.rgignore` excludes `ai_use.md`, and `.prettierignore` excludes `**/*.ts` and `**/*.tsx`.
+   - Zero `eslint-disable`, `@ts-expect-error`, or `@ts-ignore` directives exist in `apps/**/*.{ts,tsx}` and `packages/**/*.{ts,tsx}` (excluding test fixtures that explicitly test the guard itself if any).
+4. Add a **Scoped Atomic Commit Validator** (`scripts/validate-commits.ts`) plus unit tests covering:
+   - Valid `<type>(<scope>): <short message>` subjects across all 9 approved types (`feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `perf`, `ci`, `revert`).
+   - Rejection of unapproved types (`style`, `build`), forbidden catch-all scopes (`all`, `misc`, `core`), uppercase/invalid scopes, subjects over 72 characters, and trailing periods.
+   - Graceful skipping of Git-generated merge commit subjects (e.g., `Merge pull request ...`, `Merge branch ...`).
+   - CLI support to validate either a commit-message file or a git revision range (e.g., `node --import tsx scripts/validate-commits.ts --range origin/dev..HEAD` or `--file <path>`), wired as `"check:commits"` in root `package.json`.
+5. Review `.github/workflows/ci.yml`:
+   - Confirm whether `ci.yml` already runs `npm run check` (which automatically executes the new i18n parity, feature-map drift, property, and hygiene tests). Only modify `ci.yml` if any of those checks are currently bypassed by CI.
+6. Append the required assistance record to `ai_use.md` without reading prior entries as reference or altering existing content.
+7. Run:
+   - `npm run check` (`typecheck`, `lint`, `test`, `build`)
+   - `npm run check:commits` against the commits created on `chore/implement-lauren-rule` so far to prove all current branch commits pass
+   Report exact results, any pre-existing i18n findings, CI observations, and changed files. Do NOT commit, amend, or push.
+reflection/output: Added EN/TH parity and repository hygiene tests plus a local scoped commit validator and unit tests. Verified all nine catalogs, both file-mode outcomes and the 14 branch subjects from a046a4c..HEAD. Reviewed the separate CI stages and ran npm run check. Left translations, production code, dependencies, ESLint and workflows unchanged.
+
+## Issue #25 assistance
+
+@oangsa
+prompt: give me diff
+reflection/output: Exported the complete working tree diff including all four new files and both audit entries.
+
+## Issue #25 assistance
+
+@oangsa
+prompt: The Step C diff looks clean and verified. You are authorized to stage and create local scoped atomic commits for the current working tree. Do NOT push, amend, or rebase.
+
+Split the changes into three scoped commits following `AGENTS.md`:
+1. `test(i18n): add EN/TH dictionary and placeholder parity checks` (`apps/web/tests/unit/i18nParity.test.ts`)
+2. `chore(pipeline): add repository hygiene tests and local commit validator` (`apps/api/tests/unit/repositoryHygiene.test.ts`, `apps/api/tests/unit/validateCommits.test.ts`, `scripts/validate-commits.ts`, `package.json`)
+3. `docs(audit): record issue 25 Layer 2 deterministic gate assistance` (`ai_use.md`)
+
+After committing:
+1. Run `npm run check:commits -- --range a046a4c..HEAD` to confirm every commit on `chore/implement-lauren-rule` passes the validator.
+2. Run `git status` and `git log --oneline a046a4c..HEAD`.
+Report the exact outputs. Do NOT push.
+reflection/output: Verified the reviewed Step C changes and split them into local i18n, pipeline and audit commits for branch validation and status reporting.
