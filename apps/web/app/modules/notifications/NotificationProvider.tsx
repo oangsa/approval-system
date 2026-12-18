@@ -1,3 +1,4 @@
+import { startVisiblePolling } from "~/lib/visiblePolling";
 import { useI18n } from "~/lib/i18n";
 import { formatMessageFailure, type IMessageFailure } from "~/lib/i18n/errors";
 import {
@@ -379,56 +380,10 @@ export function NotificationProvider({
             return;
         }
 
-        let timer: number | null = null;
-
-        function stopTimer(): void
-        {
-            if (timer !== null)
-            {
-                window.clearInterval(timer);
-                timer = null;
-            }
-        }
-
-        function startTimer(): void
-        {
-            stopTimer();
-            timer = window.setInterval(() =>
-            {
-                if (document.visibilityState === "visible")
-                {
-                    void revalidate();
-                }
-            }, pollIntervalMs);
-        }
-
-        function handleVisibilityChange(): void
-        {
-            if (document.visibilityState === "hidden")
-            {
-                stopTimer();
-                return;
-            }
-
-            if (document.visibilityState === "visible")
-            {
-                void revalidate();
-                startTimer();
-            }
-        }
-
-        if (document.visibilityState !== "hidden")
-        {
-            void runPoll(false);
-            startTimer();
-        }
-
-        document.addEventListener("visibilitychange", handleVisibilityChange);
-
+        const stopPolling = startVisiblePolling(pollIntervalMs, () => void runPoll(false), () => void revalidate());
         return () =>
         {
-            stopTimer();
-            document.removeEventListener("visibilitychange", handleVisibilityChange);
+            stopPolling();
             pollControllerRef.current?.abort();
         };
     }, [scope, pollIntervalMs, runPoll, revalidate]);
