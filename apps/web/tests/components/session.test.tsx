@@ -2,7 +2,7 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http as mockHttp, HttpResponse } from "msw";
 import { MemoryRouter, Route, Routes, useNavigate, type NavigateFunction } from "react-router";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { expect, test, vi } from "vitest";
 import { SessionProvider, useSession, type ISessionContext } from "../../app/modules/auth/sessionContext";
 import { beginSession, currentGeneration, endSession, readAccessToken } from "../../app/api/tokenStore";
@@ -54,9 +54,14 @@ let captured: ISessionContext;
 let navigate: NavigateFunction;
 function Capture()
 {
-    captured = useSession();
-    navigate = useNavigate();
-    return <span data-testid="session">{captured.status}:{captured.user?.displayName}:{String(captured.logoutWarning)}:{String(captured.retryPending)}</span>;
+    const session = useSession();
+    const redirect = useNavigate();
+    useLayoutEffect(() =>
+    {
+        captured = session;
+        navigate = redirect;
+    }, [session, redirect]);
+    return <span data-testid="session">{session.status}:{session.user?.displayName}:{String(session.logoutWarning)}:{String(session.retryPending)}</span>;
 }
 function StatefulChild()
 {

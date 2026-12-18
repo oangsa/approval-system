@@ -56,58 +56,53 @@ interface IFakeXhrInstance
 const xhrInstances: IFakeXhrInstance[] = [];
 const OriginalXhr = globalThis.XMLHttpRequest;
 
-class FakeXMLHttpRequest implements IFakeXhrInstance
+function fakeXMLHttpRequest(): IFakeXhrInstance
 {
-    public method = "";
-    public url = "";
-    public withCredentials = true;
-    public headers: Record<string, string> = {};
-    public body: FormData | null = null;
-    public status = 0;
-    public statusText = "";
-    public responseText = "";
-    public responseHeaders: Record<string, string> = {};
-    public aborted = false;
-    public upload = {
-        onprogress: null as ((event: ProgressEvent) => void) | null,
-        onloadend: null as (() => void) | null,
+    const xhr: IFakeXhrInstance = {
+        method: "",
+        url: "",
+        withCredentials: true,
+        headers: {},
+        body: null,
+        status: 0,
+        statusText: "",
+        responseText: "",
+        responseHeaders: {},
+        aborted: false,
+        upload: { onprogress: null, onloadend: null },
+        onload: null,
+        onerror: null,
+        onabort: null,
+        ontimeout: null,
+        open(method: string, url: string): void
+        {
+            this.method = method;
+            this.url = url;
+        },
+
+        setRequestHeader(name: string, value: string): void
+        {
+            this.headers[name] = value;
+        },
+
+        getResponseHeader(name: string): string | null
+        {
+            return this.responseHeaders[name.toLowerCase()] ?? null;
+        },
+
+        send(body: FormData): void
+        {
+            this.body = body;
+        },
+
+        abort(): void
+        {
+            this.aborted = true;
+            this.onabort?.();
+        },
     };
-    public onload: (() => void) | null = null;
-    public onerror: (() => void) | null = null;
-    public onabort: (() => void) | null = null;
-    public ontimeout: (() => void) | null = null;
-
-    constructor()
-    {
-        xhrInstances.push(this);
-    }
-
-    public open(method: string, url: string): void
-    {
-        this.method = method;
-        this.url = url;
-    }
-
-    public setRequestHeader(name: string, value: string): void
-    {
-        this.headers[name] = value;
-    }
-
-    public getResponseHeader(name: string): string | null
-    {
-        return this.responseHeaders[name.toLowerCase()] ?? null;
-    }
-
-    public send(body: FormData): void
-    {
-        this.body = body;
-    }
-
-    public abort(): void
-    {
-        this.aborted = true;
-        this.onabort?.();
-    }
+    xhrInstances.push(xhr);
+    return xhr;
 }
 
 const showDescriptor = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "showModal");
@@ -269,7 +264,7 @@ test("ATT-UI-02 shows both LineItemsEditor and working-revision attachment uploa
 
 test("ATT-UI-03 auto-saves unsaved draft before uploading file via XHR with Bearer token and workingRevisionId", async () =>
 {
-    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    globalThis.XMLHttpRequest = fakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
     beginSession("wizard-jwt");
     session.generation = currentGeneration();
 
@@ -297,7 +292,7 @@ test("ATT-UI-03 auto-saves unsaved draft before uploading file via XHR with Bear
 
 test("ATT-UI-04 prevents upload and preserves inputs when draft save fails before upload", async () =>
 {
-    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    globalThis.XMLHttpRequest = fakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
     vi.spyOn(requestApi, "create").mockRejectedValue(new Error("Server error"));
 
     const user = userEvent.setup({ applyAccept: false });
@@ -317,7 +312,7 @@ test("ATT-UI-04 prevents upload and preserves inputs when draft save fails befor
 
 test("ATT-UI-05 tracks XHR progress Uploading (50%) -> Finalizing -> Uploaded with file metadata", async () =>
 {
-    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    globalThis.XMLHttpRequest = fakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
     vi.spyOn(requestApi, "create").mockResolvedValue(makeDraftDetail());
     vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
 
@@ -357,7 +352,7 @@ test("ATT-UI-05 tracks XHR progress Uploading (50%) -> Finalizing -> Uploaded wi
 
 test("ATT-UI-06 reconciles UNKNOWN drop during Finalizing conservatively with server list (candidate vs absent)", async () =>
 {
-    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    globalThis.XMLHttpRequest = fakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
     vi.spyOn(requestApi, "create").mockResolvedValue(makeDraftDetail());
     const listSpy = vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
 
@@ -423,7 +418,7 @@ test.each([
     [415, "UNSUPPORTED_MEDIA_TYPE", /Unsupported file type/i],
 ])("ATT-UI-07 / ATT-UI-08 maps %i %s to accessible error while keeping existing files intact", async (status, code, pattern) =>
 {
-    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    globalThis.XMLHttpRequest = fakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
     const existing = makeAttachment(1, "already-uploaded.pdf", 1024);
     vi.spyOn(requestApi, "create").mockResolvedValue(makeDraftDetail());
     vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [existing], pagination: makePage(1) });
@@ -464,7 +459,7 @@ test.each([
 
 test("ATT-UI-12 Step 5 Review & Submit summarizes uploaded attachment filenames, sizes, and count", async () =>
 {
-    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    globalThis.XMLHttpRequest = fakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
     const file1Dto = makeAttachment(1, "budget-sheet.pdf", 1536);
     const file2Dto = makeAttachment(2, "receipt.png", 3 * 1024 * 1024);
     vi.spyOn(requestApi, "create").mockResolvedValue(makeDraftDetail());
@@ -508,7 +503,7 @@ test("ATT-UI-13 aborts active XHR upload and attachment fetch and clears attachm
         http.post("http://localhost/api/v1/request-types/search", () =>
             HttpResponse.json([makeType(false)], { headers: { "X-Pagination": JSON.stringify(makePage(1)) } })),
     );
-    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    globalThis.XMLHttpRequest = fakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
     const existing = makeAttachment(1, "user-a-file.pdf", 2048);
     const listPending: { signal: AbortSignal | undefined; resolve: (value: { items: AttachmentDTO[]; pagination: Pagination }) => void }[] = [];
     vi.spyOn(requestApi, "listAttachments").mockImplementation((_id, _query, signal) => new Promise((resolve) =>
@@ -560,7 +555,7 @@ test("ATT-UI-13 aborts active XHR upload and attachment fetch and clears attachm
 
 test("ATT-UI-15 reconciliation rejects filename-only match when sizeBytes differs", async () =>
 {
-    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    globalThis.XMLHttpRequest = fakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
     vi.spyOn(requestApi, "create").mockResolvedValue(makeDraftDetail());
     const listSpy = vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
 
@@ -594,7 +589,7 @@ test("ATT-UI-15 reconciliation rejects filename-only match when sizeBytes differ
 
 test("ATT-UI-16 reconciliation keeps UNKNOWN state when multiple filename and size candidates match", async () =>
 {
-    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    globalThis.XMLHttpRequest = fakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
     vi.spyOn(requestApi, "create").mockResolvedValue(makeDraftDetail());
     const listSpy = vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
 
@@ -623,7 +618,7 @@ test("ATT-UI-16 reconciliation keeps UNKNOWN state when multiple filename and si
 
 test("ATT-UI-17 reconciliation ignores existing attachment with matching filename and size", async () =>
 {
-    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    globalThis.XMLHttpRequest = fakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
     vi.spyOn(requestApi, "create").mockResolvedValue(makeDraftDetail());
     const listSpy = vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
 
@@ -661,7 +656,7 @@ test("ATT-UI-17 reconciliation ignores existing attachment with matching filenam
 
 test("ATT-UI-18 reconciliation preserves UNKNOWN state when server list request fails", async () =>
 {
-    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    globalThis.XMLHttpRequest = fakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
     vi.spyOn(requestApi, "create").mockResolvedValue(makeDraftDetail());
     const listSpy = vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
 
@@ -692,7 +687,7 @@ test("ATT-UI-19 reconciliation ignores stale response when session changes mid-r
         http.post("http://localhost/api/v1/request-types/search", () =>
             HttpResponse.json([makeType(false)], { headers: { "X-Pagination": JSON.stringify(makePage(1)) } })),
     );
-    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    globalThis.XMLHttpRequest = fakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
     const draftDetail = makeDraftDetail();
     const listSpy = vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
 
@@ -750,7 +745,7 @@ test("ATT-UI-19 reconciliation ignores stale response when session changes mid-r
 
 test("ATT-UI-20 concurrent identical uploads do not falsely confirm the second upload using the first upload's ID", async () =>
 {
-    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    globalThis.XMLHttpRequest = fakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
     vi.spyOn(requestApi, "create").mockResolvedValue(makeDraftDetail());
     const listSpy = vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
 
@@ -787,7 +782,7 @@ test("ATT-UI-20 concurrent identical uploads do not falsely confirm the second u
 
 test("ATT-UI-LC-01 blocks Next and remains on Step 4 while upload is active", async () =>
 {
-    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    globalThis.XMLHttpRequest = fakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
     vi.spyOn(requestApi, "create").mockResolvedValue(makeDraftDetail());
     vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
 
@@ -813,7 +808,7 @@ test("ATT-UI-LC-01 blocks Next and remains on Step 4 while upload is active", as
 
 test("ATT-UI-LC-02 blocks Next during Finalizing and re-enables after upload confirms", async () =>
 {
-    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    globalThis.XMLHttpRequest = fakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
     vi.spyOn(requestApi, "create").mockResolvedValue(makeDraftDetail());
     const listSpy = vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
 
@@ -850,7 +845,7 @@ test("ATT-UI-LC-02 blocks Next during Finalizing and re-enables after upload con
 
 test("ATT-UI-LC-03 and ATT-UI-LC-04 keep UNKNOWN on zero-match reconciliation then show candidate notice on Verify status until dismissed", async () =>
 {
-    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    globalThis.XMLHttpRequest = fakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
     vi.spyOn(requestApi, "create").mockResolvedValue(makeDraftDetail());
     const listSpy = vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
 
@@ -899,7 +894,7 @@ test("ATT-UI-LC-03 and ATT-UI-LC-04 keep UNKNOWN on zero-match reconciliation th
 
 test("ATT-UI-LC-05 preserves UNKNOWN without automatic confirmation when multiple matches appear", async () =>
 {
-    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    globalThis.XMLHttpRequest = fakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
     vi.spyOn(requestApi, "create").mockResolvedValue(makeDraftDetail());
     const listSpy = vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
 
@@ -931,7 +926,7 @@ test.each([
     ["ATTACHMENT_LIMIT_REACHED", "A revision can contain at most 10 attachments."],
 ])("ATT-UI-LC-06 offers Retry and Dismiss on definite validation failure without locking wizard navigation", async (detailCode, detailMessage) =>
 {
-    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    globalThis.XMLHttpRequest = fakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
     vi.spyOn(requestApi, "create").mockResolvedValue(makeDraftDetail());
     vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
 
@@ -1009,7 +1004,7 @@ test("ATT-UI-LC-07 distinguishes failed Step 5 attachment refresh from an empty 
 
 test("ATT-UI-LC-08 refreshes finalized attachment into Step 5 while preserving entered form values", async () =>
 {
-    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    globalThis.XMLHttpRequest = fakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
     vi.spyOn(requestApi, "create").mockResolvedValue(makeDraftDetail());
     const listSpy = vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
 
@@ -1046,7 +1041,7 @@ test("ATT-UI-LC-09 aborts active upload and clears attachment/navigation state o
         http.post("http://localhost/api/v1/request-types/search", () =>
             HttpResponse.json([makeType(false)], { headers: { "X-Pagination": JSON.stringify(makePage(1)) } })),
     );
-    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    globalThis.XMLHttpRequest = fakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
     const draftDetail = makeDraftDetail();
     vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
 
@@ -1089,7 +1084,7 @@ test("ATT-UI-LC-09 aborts active upload and clears attachment/navigation state o
 
 test("ATT-UI-LC-10 classifies gateway 502 after commit as UNKNOWN, reconciles server list, and blocks Next until dismissed", async () =>
 {
-    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    globalThis.XMLHttpRequest = fakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
     vi.spyOn(requestApi, "create").mockResolvedValue(makeDraftDetail());
     const listSpy = vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
 
@@ -1129,7 +1124,7 @@ test("ATT-UI-LC-10 classifies gateway 502 after commit as UNKNOWN, reconciles se
 
 test("ATT-UI-LC-11 classifies HTTP 201 with malformed response body as UNKNOWN without offering Retry", async () =>
 {
-    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    globalThis.XMLHttpRequest = fakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
     vi.spyOn(requestApi, "create").mockResolvedValue(makeDraftDetail());
     const listSpy = vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
 
@@ -1160,7 +1155,7 @@ test("ATT-UI-LC-11 classifies HTTP 201 with malformed response body as UNKNOWN w
 
 test("ATT-UI-LC-12 classifies definite 415 rejection as Error with Retry and does not lock Next", async () =>
 {
-    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    globalThis.XMLHttpRequest = fakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
     vi.spyOn(requestApi, "create").mockResolvedValue(makeDraftDetail());
     vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
 
@@ -1194,7 +1189,7 @@ test("ATT-UI-LC-12 classifies definite 415 rejection as Error with Retry and doe
 
 test("ATT-UI-LC-13 does not auto-confirm UNKNOWN upload when another operation commits identical filename and size", async () =>
 {
-    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    globalThis.XMLHttpRequest = fakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
     vi.spyOn(requestApi, "create").mockResolvedValue(makeDraftDetail());
     const listSpy = vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
 
@@ -1235,7 +1230,7 @@ test("ATT-UI-LC-13 does not auto-confirm UNKNOWN upload when another operation c
 
 test("ATT-UI-LC-14 matches sanitized server filename conservatively after ambiguous upload failure", async () =>
 {
-    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    globalThis.XMLHttpRequest = fakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
     vi.spyOn(requestApi, "create").mockResolvedValue(makeDraftDetail());
     const listSpy = vi.spyOn(requestApi, "listAttachments").mockResolvedValue({ items: [], pagination: makePage(0) });
 
@@ -1272,7 +1267,7 @@ test("ATT-UI-LC-14 matches sanitized server filename conservatively after ambigu
 
 test("upload failure follows active language without restarting the upload", async () =>
 {
-    globalThis.XMLHttpRequest = FakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
+    globalThis.XMLHttpRequest = fakeXMLHttpRequest as unknown as typeof XMLHttpRequest;
     const user = userEvent.setup({ applyAccept: false });
     render(<PreferencesProvider initialTheme="light" initialLanguage="en"><LanguageControl variant="full" /><WorkingAttachmentsUploader requestId={savedRequestId} workingRevisionId={workingRevId} attachments={[]} canEdit onUploaded={vi.fn()} onDeleted={vi.fn()} /></PreferencesProvider>);
     await user.upload(screen.getByLabelText("Attach supporting file"), new File(["bad"], "bad.bin", { type: "application/octet-stream" }));
