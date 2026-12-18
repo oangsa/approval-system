@@ -1,7 +1,7 @@
 import { FeedbackNotice } from "~/components/feedback/FeedbackNotice";
 import { UrlParameterNotice } from "~/components/navigation/UrlParameterNotice";
 import { useRecoverableSearchParams } from "~/components/navigation/useRecoverableSearchParams";
-import { useEffect } from "react";
+import { useDocumentTitle } from "~/lib/i18n/useDocumentTitle";
 import type { MetaArgs } from "react-router";
 import { routeLocale } from "~/lib/i18n/routeLocale";
 import { Link, Navigate, useNavigate } from "react-router";
@@ -31,10 +31,7 @@ export default function LoginRoute()
 {
     const { status, generation, signIn, logoutWarning, retryPending, retrySignOut } = useSession();
     const { t } = useI18n();
-    useEffect(() =>
-    {
-        document.title = t("auth.login.documentTitle");
-    }, [t]);
+    useDocumentTitle(t("auth.login.documentTitle"));
     const { query, recovered, dismiss } = useRecoverableSearchParams(parseReturnUrl, loginQueryGroups, generation);
     const navigate = useNavigate();
     const from = query ?? "/dashboard";
