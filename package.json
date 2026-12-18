@@ -16,6 +16,7 @@
     "test": "vitest run",
     "test:release": "node --import tsx --test deploy/tests/*.test.ts",
     "check": "npm run typecheck && npm run lint && npm test && npm run build",
+    "check:commits": "node --import tsx scripts/validate-commits.ts",
     "db:up": "docker compose --env-file apps/api/.env up -d --wait",
     "db:down": "docker compose --env-file apps/api/.env down",
     "db:check": "npm run db:check --workspace @workflow/api",
