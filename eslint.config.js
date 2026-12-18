@@ -2,6 +2,46 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 import reactHooks from "eslint-plugin-react-hooks";
 
+const testFiles = ["**/*.test.{ts,tsx}", "**/*.spec.{ts,tsx}"];
+const iconRestriction = {
+  group: [
+    "react-icons",
+    "react-icons/*",
+    "@heroicons/*",
+    "@tabler/icons*",
+    "phosphor-react*",
+    "@phosphor-icons/*",
+  ],
+  message:
+    "Use Lucide icons from lucide-react only, as required by the styling contract.",
+};
+const messages = {
+  fetch: "Use the typed transport in apps/web/app/api/ for HTTP requests.",
+  localStorage: "Keep auth tokens in memory and HttpOnly cookies.",
+  sessionStorage: "Keep auth tokens in memory and HttpOnly cookies.",
+  setInterval:
+    "Use the shared visibility-aware poller under apps/web/app/lib/.",
+};
+
+function browserRules(names) {
+  return {
+    "no-restricted-globals": [
+      "error",
+      ...names.map((name) => ({ name, message: messages[name] })),
+    ],
+    "no-restricted-properties": [
+      "error",
+      ...names.flatMap((property) =>
+        ["window", "globalThis"].map((object) => ({
+          object,
+          property,
+          message: messages[property],
+        })),
+      ),
+    ],
+  };
+}
+
 export default tseslint.config(
   {
     ignores: [
@@ -98,8 +138,11 @@ export default tseslint.config(
                 "drizzle-orm/*",
                 "pg",
                 "pg/*",
+                "**/Applications",
                 "**/Applications/**",
+                "**/Infrastructures",
                 "**/Infrastructures/**",
+                "**/Presentations",
                 "**/Presentations/**",
               ],
               message:
@@ -128,7 +171,9 @@ export default tseslint.config(
                 "drizzle-orm/*",
                 "pg",
                 "pg/*",
+                "**/Infrastructures",
                 "**/Infrastructures/**",
+                "**/Presentations",
                 "**/Presentations/**",
               ],
               message:
@@ -153,7 +198,9 @@ export default tseslint.config(
                 "elysia",
                 "elysia/*",
                 "@elysia/*",
+                "**/Applications",
                 "**/Applications/**",
+                "**/Presentations",
                 "**/Presentations/**",
               ],
               message:
@@ -183,6 +230,7 @@ export default tseslint.config(
                 "drizzle-orm/*",
                 "pg",
                 "pg/*",
+                "**/Infrastructures/Database",
                 "**/Infrastructures/Database/**",
               ],
               message:
@@ -203,31 +251,11 @@ export default tseslint.config(
       "**/*.spec.{ts,tsx}",
     ],
     rules: {
-      "no-restricted-globals": [
-        "error",
-        {
-          name: "fetch",
-          message:
-            "Do not call raw fetch() outside the API transport layer. Add a typed request function in apps/web/app/api/ and call it through apps/web/app/services/.",
-        },
-      ],
+      ...browserRules(["fetch"]),
       "no-restricted-imports": [
         "error",
         {
-          patterns: [
-            {
-              group: [
-                "react-icons",
-                "react-icons/*",
-                "@heroicons/*",
-                "@tabler/icons*",
-                "phosphor-react*",
-                "@phosphor-icons/*",
-              ],
-              message:
-                "Use Lucide icons from lucide-react only, as required by the styling contract.",
-            },
-          ],
+          patterns: [iconRestriction],
         },
       ],
     },
@@ -241,6 +269,7 @@ export default tseslint.config(
       "no-restricted-imports": [
         "error",
         {
+          patterns: [iconRestriction],
           paths: [
             {
               name: "react",
@@ -262,11 +291,14 @@ export default tseslint.config(
         "error",
         {
           patterns: [
+            iconRestriction,
             {
               group: [
-                "~/modules/**",
-                "~/services/**",
-                "~/api/**",
+                ...["modules", "services", "api"].flatMap((folder) => [
+                  `**/${folder}`,
+                  `**/${folder}/**`,
+                ]),
+                "@workflow/contracts/**",
                 "@workflow/contracts",
               ],
               message:
@@ -278,56 +310,36 @@ export default tseslint.config(
     },
   },
 
-  // 10. Frontend: prohibit browser storage for auth tokens
+  // 10. Storage restrictions apply even inside the transport layer.
   {
-    files: [
-      "apps/web/app/api/**/*.ts",
-      "apps/web/app/modules/auth/**/*.{ts,tsx}",
-    ],
-    ignores: ["**/*.test.{ts,tsx}", "**/*.spec.{ts,tsx}"],
-    rules: {
-      "no-restricted-globals": [
-        "error",
-        {
-          name: "localStorage",
-          message:
-            "Do not store tokens or auth sessions in localStorage. Use the in-memory tokenStore and HttpOnly refresh cookies.",
-        },
-        {
-          name: "sessionStorage",
-          message:
-            "Do not store tokens or auth sessions in sessionStorage. Use the in-memory tokenStore and HttpOnly refresh cookies.",
-        },
-      ],
-    },
+    files: ["apps/web/app/api/**/*.ts"],
+    ignores: testFiles,
+    rules: browserRules(["localStorage", "sessionStorage"]),
   },
 
-  // 11. Frontend: ban raw polling intervals in UI/feature modules
+  {
+    files: ["apps/web/app/api/**/*.tsx"],
+    ignores: testFiles,
+    rules: browserRules(["fetch", "localStorage", "sessionStorage"]),
+  },
+  // 11. Flat config replaces whole rule options on overlaps.
   {
     files: [
       "apps/web/app/modules/**/*.{ts,tsx}",
       "apps/web/app/components/**/*.{ts,tsx}",
     ],
-    ignores: ["**/*.test.{ts,tsx}", "**/*.spec.{ts,tsx}"],
-    rules: {
-      "no-restricted-globals": [
-        "error",
-        {
-          name: "setInterval",
-          message:
-            "Do not create raw setInterval timers in feature or UI modules. Use a shared visibility-aware poller helper under apps/web/app/lib/ with deterministic cleanup.",
-        },
-      ],
-      "no-restricted-properties": [
-        "error",
-        {
-          object: "window",
-          property: "setInterval",
-          message:
-            "Do not call window.setInterval directly in feature or UI modules. Use a shared visibility-aware poller helper under apps/web/app/lib/ with deterministic cleanup.",
-        },
-      ],
-    },
+    ignores: testFiles,
+    rules: browserRules(["fetch", "setInterval"]),
+  },
+  {
+    files: ["apps/web/app/modules/auth/**/*.{ts,tsx}"],
+    ignores: testFiles,
+    rules: browserRules([
+      "fetch",
+      "setInterval",
+      "localStorage",
+      "sessionStorage",
+    ]),
   },
   // Frontend: React Hooks + effect/ref safety rules (v7+)
   {
