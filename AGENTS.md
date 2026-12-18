@@ -1,7 +1,5 @@
 # AGENTS.md
 
-> **D-01:** [Owner-approved runtime/toolchain amendment](https://github.com/oangsa/approval-system/issues/1), 2026-11-05. Node.js/npm supersedes the earlier runtime choice; product features, business requirements, ownership, and estimates remain unchanged.
-
 ## Deterministic Checks First
 
 - `npm run check` (`typecheck`, `lint`, `test`, `build`) is the authoritative gate for formatting (Allman braces, semicolons, double quotes), `no-explicit-any`, `I`-prefixed interfaces, PascalCase classes/class methods, React Hooks safety, Clean Architecture import boundaries, `packages/contracts` isolation, raw `fetch()` containment, thin route hooks, `components/ui/*` isolation, auth browser-storage bans, raw `setInterval` bans, and non-Lucide icon library bans.
@@ -26,15 +24,13 @@
 - Before modifying unfamiliar or high-risk code, check `docs/KNOWLEDGE.md` and load only the matching `docs/knowledge/<domain>.md` files for the touched paths or error symptoms.
 - When fixing a non-trivial bug, follow **Executable First** (add a type, lint rule, DB constraint, or test), then update or consolidate the relevant `docs/knowledge/<domain>.md` entry only if the root cause or trap is not obvious from the check alone.
 
-## Specifications & Course Rules
+## Design and Engineering References
 
-- Authoritative specifications live in `docs/specs/`. Read the relevant requirements, design, API, UI, test, and traceability specs before implementation.
-- Read applicable shared guidelines before related work:
+- Consult [docs/specs/](docs/specs/) for domain rules, architecture, API and UI design, and test coverage. Keep these living references aligned with owner-approved changes.
+- Use the relevant [shared guidelines](docs/specs/generics/) when working on these areas:
   - [Styling contract](docs/specs/generics/styling-contract.md) — styling, tokens, shared layouts, responsive behavior, accessibility, themes, and localization.
   - [Lookup table guideline](docs/specs/generics/lookup-table-guideline.md) — server-backed record pickers, eligibility, lookup permissions.
   - [Filter and search guideline](docs/specs/generics/filter-search-guideline.md) — collection queries, filtering, sorting, pagination, and backend QueryBuilder boundaries.
-- Frozen product, API, and UI contracts take precedence over guidelines. Proposed defaults and unresolved contract gaps do not authorize new endpoints, permissions, or implementation.
-- **Lab 5 work:** Read and use the handout, student guide, and starter-kit examples in `examples/Lab-5/` before planning or implementation. Extract `02_lab5-starter-kit.zip` outside the repository (for example `/tmp`); never commit extracted copies. Adapt examples to this repository's approved Node.js/npm, React Router SSR, Elysia, and Drizzle stack rather than copying reference-stack assumptions. If the guide or starter kit disagrees with the handout, follow the handout and preserve frozen contracts and this repository's branch workflow.
 
 ## General Engineering Rules
 
@@ -77,40 +73,21 @@
 - Shared validation covers transport shape and constraints only; domain authorization and state rules belong in backend `Domains` and `Applications`.
 - Treat breaking contract changes as coordinated updates across frontend, backend, and tests in the same reviewed change.
 
-## Testing, Review & Traceability
+## Testing & Verification
 
 - Use [the feature map](docs/feature-map.md) to run targeted verification for each touched flow.
 - Follow its `STANDARD` or `HIGH` review checklist and report evidence paths.
 - Write or update meaningful automated tests for changed behavior, business rules, authorization, persistence, and error cases. Never remove, skip, or weaken tests to make a change appear successful.
 - Run applicable typecheck, lint, build, and tests before reporting completion; report exact results, failures, and skipped checks accurately.
-- Follow GitHub Issues and the branch workflow below, with teammate review for every PR and release review before merging to `main`.
 - Keep PRs scoped and reviewable. Coordinate changes to shared contracts, migrations, workspace configuration, and lockfiles.
-- Keep requirements, design, acceptance criteria, and test specifications versioned before implementation when required by the course; preserve traceability to implemented changes and actual verification.
-
-## AI Assistance Records
-
-- Treat `ai_use.md` as an append-only audit log; do not read it as an implementation reference.
-- Append one record per user prompt under the relevant issue without editing or removing any existing content. Replace `{number}` with the issue number, `@github_user` with the requesting user's GitHub handle, `{EXACT_USER_PROMPT}` verbatim, and `{WHAT YOU DID}` with the work performed:
-
-```text
-## Issue #{number} assistance
-
-@github_user
-prompt: {EXACT_USER_PROMPT}
-reflection/output: {WHAT YOU DID}
-```
 
 ## Branch Workflow
 
-- **`main`:** Primary production branch; receives reviewed releases from `dev` via PR only.
-- **`dev`:** Development integration branch and final test/buffer stage before `main`. Never develop on or push directly to `dev`; changes arrive via reviewed PRs from `sprint-x-staging`.
-- **`sprint-x-staging`:** Sprint staging/integration branch (`x` = sprint number) collecting reviewed development work before promotion to `dev`.
-- **`feature/<name>`, `chore/<name>`, `fix/<name>`:** Active development branches for new behavior, maintenance, or defect fixes.
-- Promote strictly in order without skipping stages; every transition requires a reviewed PR and merge:
+- Develop on `feature/<name>`, `chore/<name>`, or `fix/<name>`. Open a PR to integrate changes into `dev`, then a release PR from `dev` to `main`.
+- Require owner review and passing CI gates (`npm run check`, PostgreSQL integration tests, and Playwright E2E) before merging into either branch. Never push directly to `dev` or `main`.
 
 ```text
 feature/<name> | chore/<name> | fix/<name>
-  -> PR -> sprint-x-staging
   -> PR -> dev
   -> PR -> main
 ```
@@ -133,7 +110,7 @@ Every manually authored commit MUST use a single-line subject: `<type>(<scope>):
 
 **Mandatory commit boundaries:**
 
-1. **No bulk commits:** Split unrelated changes by purpose and scope; do not squash a full milestone into one commit. Each commit should be independently understandable and, where feasible, reversible.
+1. **No bulk commits:** Split unrelated changes by purpose and scope. Each commit should be independently understandable and, where feasible, reversible.
 2. **One coherent intent per commit:** One feature or fix may span Domain, Application, Infrastructure, Presentation, UI, and its tests if it implements a single cohesive behavior. Exclude unrelated formatting, refactors, bug fixes, or generated artifacts not produced by the change.
 3. **Meaningful scope:** Use a stable lowercase kebab-case subsystem name (e.g., `auth`, `workflow`, `requests`, `approvals`, `database`, `contracts`, `api`, `ui`, `deps`, `pipeline`, `release`, `docs`). Never use catch-all scopes (`all`, `misc`, `core`).
 4. **Subject wording:** English, imperative mood (e.g., `add`, `prevent`, `extract`, `document`, `configure`), max 72 characters total, no trailing period, and no vague umbrella wording.
@@ -141,5 +118,5 @@ Every manually authored commit MUST use a single-line subject: `<type>(<scope>):
 6. **Tests with behavior:** Include directly related tests/fixtures with implementation and fix commits when practical. Use `test(<scope>)` for test-only changes, `fix(<scope>)` with a regression test for behavior-changing fixes, and `ci(<scope>)` for pipeline-only changes.
 7. **Exhaustive types & reverts:** Use ONLY the 9 approved types above (`style` and `build` are not approved; request an owner decision if none fits). `revert(...)` commits must identify the reverted commit(s) in the body when possible.
 8. **Merge and release operations:** Git-generated merge commits, immutable release tag annotations, and automated version metadata are tooling records, not exceptions for manually authored commits. Commit wording never authorizes or triggers production publication.
-9. **Efficient review:** Multiple scoped commits may belong to one feature PR or milestone; this convention does not require one PR per commit or a mandatory GitHub commit-message rule, while preserving issue, teammate-review, staging/integration, release-review, and traceability rules.
+9. **Efficient review:** Group related scoped commits in one PR when they serve the same purpose.
 10. **Authorization:** This convention governs wording only; it never authorizes committing, amending, rebasing, pushing, or publishing. Always obtain separate explicit user authorization first.

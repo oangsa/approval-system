@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { expect, test } from "vitest";
 
 const root = resolve(import.meta.dirname, "../../../..");
@@ -30,9 +30,13 @@ test("only the root contains AGENTS.md", () =>
     expect(files.filter((file) => /(^|[\\/])AGENTS\.md$/.test(file))).toEqual(["AGENTS.md"]);
 });
 
-test("search excludes the audit log and Prettier excludes TypeScript", () =>
+test("the retired AI assistance log stays absent", () =>
 {
-    expect(lines(".rgignore")).toContain("ai_use.md");
+    expect(files.some((file) => basename(file) === "ai_use.md")).toBe(false);
+});
+
+test("Prettier excludes TypeScript", () =>
+{
     expect(lines(".prettierignore")).toEqual(expect.arrayContaining(["**/*.ts", "**/*.tsx"]));
 });
 
