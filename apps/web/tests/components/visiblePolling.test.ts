@@ -38,3 +38,41 @@ test.each(["hidden", "visible"] as const)("polling starts %s and stops on unmoun
     expect(refresh).toHaveBeenCalledTimes(4);
     expect(vi.getTimerCount()).toBe(0);
 });
+
+test.each(["ticks", "restore", "cleanup", "reject"] as const)("single-flight polling handles %s", async (scenario) =>
+{
+    vi.useFakeTimers();
+    const state = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    let settle!: () => void;
+    const pending = new Promise<void>((resolve, reject) =>
+    {
+        settle = scenario === "reject" ? () => reject(new Error("offline")) : resolve;
+    });
+    const refresh = vi.fn();
+    const stop = startVisiblePolling(100, () => pending, refresh);
+    try
+    {
+        await vi.advanceTimersByTimeAsync(350);
+        if (scenario === "restore" || scenario === "cleanup")
+        {
+            for (const visibility of ["hidden", "visible", "hidden", "visible"] as const)
+            {
+                state.mockReturnValue(visibility);
+                document.dispatchEvent(new Event("visibilitychange"));
+            }
+        }
+        expect(refresh).not.toHaveBeenCalled();
+        expect(vi.getTimerCount()).toBe(1);
+        if (scenario === "cleanup") stop();
+        settle();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(refresh).toHaveBeenCalledTimes(scenario === "restore" ? 1 : 0);
+        await vi.advanceTimersByTimeAsync(100);
+        expect(refresh).toHaveBeenCalledTimes(scenario === "cleanup" ? 0 : scenario === "restore" ? 2 : 1);
+    }
+    finally
+    {
+        stop();
+    }
+    expect(vi.getTimerCount()).toBe(0);
+});

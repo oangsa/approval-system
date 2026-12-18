@@ -380,7 +380,7 @@ export function NotificationProvider({
             return;
         }
 
-        const stopPolling = startVisiblePolling(pollIntervalMs, () => void runPoll(false), () => void revalidate());
+        const stopPolling = startVisiblePolling(pollIntervalMs, runPoll, revalidate);
         return () =>
         {
             stopPolling();
