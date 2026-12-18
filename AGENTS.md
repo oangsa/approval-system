@@ -74,6 +74,8 @@
 
 ## Testing, Review & Traceability
 
+- Use [the feature map](docs/feature-map.md) to run targeted verification for each touched flow.
+- Follow its `STANDARD` or `HIGH` review checklist and report evidence paths.
 - Write or update meaningful automated tests for changed behavior, business rules, authorization, persistence, and error cases. Never remove, skip, or weaken tests to make a change appear successful.
 - Run applicable typecheck, lint, build, and tests before reporting completion; report exact results, failures, and skipped checks accurately.
 - Follow GitHub Issues and the branch workflow below, with teammate review for every PR and release review before merging to `main`.
