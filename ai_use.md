@@ -7628,3 +7628,84 @@ However, the new behavior is not completely propagated through the authoritative
 
 Please update the specs and commit before push
 reflection/output: Recorded locale-aware report ordering and export parity in API §6.8, Issue #17 acceptance criteria, the STS, central test and traceability specifications, and the verification ledger. Reran the focused web, API, PostgreSQL and Chromium suites for PR #120.
+
+## Issue #25 assistance
+
+@oangsa
+prompt: I have updated the root `eslint.config` to enforce our architectural boundaries, naming conventions, timer/storage restrictions, and `eslint-plugin-react-hooks` rules. No application code has been updated yet.
+
+Your task is to audit and fix all resulting ESLint violations across the monorepo without weakening the rules or changing existing product behavior.
+
+## Hard Constraints
+- Read and follow the root `AGENTS.md` (strict TypeScript, Allman braces, double quotes, semicolons, PascalCase for classes/interfaces-with-`I`/class methods/React components, camelCase for functions/variables, no new libraries).
+- Do NOT silence violations with `eslint-disable`, `@ts-expect-error`, `as any`, or by weakening rules in `eslint.config`.
+- Do NOT add excuse or workaround comments in code to explain lint fixes.
+- Preserve all existing API, UI, and shared contract behavior. Do not weaken, skip, or delete existing tests.
+- Do NOT commit, amend, or push changes.
+
+## Workflow
+1. Run `npm run lint` and collect the full violation list grouped by workspace (`apps/api`, `apps/web`, `packages/contracts`) and ESLint rule.
+2. Classify every violation before editing:
+   - **Config false positive:** Only if a legitimate wiring/composition file or test file was unintentionally matched (e.g., composition root or shared helper). Document the exact justification before narrowing the `eslint.config` glob.
+   - **Mechanical fix:** Naming conventions, explicit `any`, simple formatting, or straightforward import cleanup.
+   - **Structural fix:** Clean Architecture boundary leaks, raw `fetch()` outside `apps/web/app/api/`, stateful logic inside thin route files, raw `setInterval` inside `apps/web/app/modules/` or `components/`, or `react-hooks/*` violations (render-time ref mutations, synchronous `setState` in `useEffect`, missing hook dependencies).
+3. Present the grouped violation summary and your minimal fix plan first. Wait for my approval before modifying code if there are structural fixes or any proposed `eslint.config` adjustments.
+4. Once approved, apply fixes cleanly:
+   - For raw `setInterval` violations in UI/feature modules, extract a small, reusable visibility-aware polling helper under `apps/web/app/lib/` with deterministic cleanup and unit tests instead of keeping raw timers in feature components.
+   - For `react-hooks/*` violations (including `NotificationProvider.tsx` or other large modules), fix the underlying state/ref/effect pattern rather than suppressing the rule, and add or update unit tests to prove behavior and race-condition handling remain intact.
+   - For Clean Architecture boundary violations, route dependencies through Domain `Ports.ts` interfaces and `apps/api/src/Presentations/composition.ts`.
+5. After all fixes are applied, run `npm run check` (`typecheck`, `lint`, `test`, `build`) and report exact pass/fail output, files changed, and any remaining edge cases.
+reflection/output: Audited 72 errors across 39 files. Classified 7 mechanical and 65 structural findings, presented the workspace and rule counts, and paused for approval before implementation. No ESLint configuration changes were proposed.
+
+## Issue #25 assistance
+
+@oangsa
+prompt: I have updated the root `AGENTS.md` to align with our new `eslint.config.js` guardrails. Re-read `AGENTS.md` first before making any edits.
+
+Your 8-phase fix plan for all 72 ESLint errors is approved, with zero changes to `eslint.config.js`. Proceed under these constraints:
+
+1. **No rule weakening:** Keep `eslint.config.js` untouched. Do not add `eslint-disable`, `@ts-expect-error`, `as any`, or excuse/workaround comments.
+2. **Phase 2 (`AttachmentCleanupRepository.ts`):** Move the pure retry/backoff calculation (`ComputeCleanupBackoffMinutes`) into the appropriate `Domains` rules module if it has no infrastructure dependencies, rather than adding unnecessary indirection, and preserve exact retry/backoff behavior.
+3. **Phase 3 (Thin routes):** Ensure the extracted localized document-title helper runs client-side only so SSR rendering of public routes (`home`, `login`, `invalid-url`, `unauthorized`) remains completely safe.
+4. **Phase 4 (`NotificationProvider.tsx`):** Extract a focused, visibility-aware polling helper under `apps/web/app/lib/` with deterministic cleanup and fake-timer unit tests covering hidden-tab start, visibility restoration, no duplicate timers, and unmount cleanup.
+5. **Phase 5–6 (High-risk React modules):**
+   - For `RequestWizard.tsx` (12 errors), verify draft preservation, request-type switching, async race handling, attachments, and submission immediately after refactoring.
+   - For `ReviewQueuePage.tsx` (`react-hooks/purity` and effect/dependency errors), remove render-time impure calls cleanly without breaking time-dependent due-date rendering or refresh behavior.
+   - For collection pages and `preferencesContext.tsx`, preserve stale-response guards, loading transitions, and session-switch isolation.
+6. **Phase 7 (Test harnesses):** Preserve the browser-compatible `XMLHttpRequest` mock API in `requestWizardAttachments.test.tsx` and keep all test assertions and coverage intact.
+7. **Audit log:** Append the required assistance record to `ai_use.md` without reading prior entries as reference or altering existing content.
+8. **Verification & report:** Run targeted regression tests for all 6 high-risk areas, then run `npm run check` (`typecheck`, `lint`, `test`, `build`). Report exact command outputs, changed files grouped by phase, and explicitly note any suites not executed (such as Postgres integration or Playwright E2E). Do not commit, amend, or push.
+reflection/output: Reread the updated AGENTS.md and fixed all 72 lint errors without changing ESLint configuration or dependencies. Moved retry scheduling to AttachmentRules, extracted client-side title and visibility-aware polling helpers, corrected React state, ref and effect handling, and updated test harnesses. Added SSR, polling and deadline tests. An intermediate notification race test caught a missed revalidation on repeated visible events. Restored it and verified one active interval. Targeted regression tests passed. npm run check exited 0 with 110 files and 1032 tests passing and five React Router v8 future flag warnings. Separate PostgreSQL, storage, initialization, release and Playwright suites were not run. No commit, amendment or push.
+
+## Issue #25 assistance
+
+@oangsa
+prompt: Before we stage or commit anything, run the remaining unexecuted verification suites and perform a quick self-audit on the 50 changed files.
+
+Tasks:
+1. Verify no hidden suppressions or workaround comments were introduced across `git diff` (check for `eslint-disable`, `@ts-expect-error`, `@ts-ignore`, `as any`, or explanatory excuse comments).
+2. Run the real PostgreSQL integration suite (`npm run db:test:up`, `npm run db:test:migrate`, `npm run test:integration`, then clean up if appropriate)—specifically confirming `attachmentCleanup` and `requests`/`decisions` pass against real Postgres.
+3. Run the Playwright E2E suite (`npm run test:e2e`) to verify SSR public routes, hydration, `RequestWizard`, `ReviewQueuePage`, notifications, and preferences in a real browser.
+4. Summarize the exact implementation of the new shared helpers (`useScopedState`, `useDocumentTitle`, and `visiblePolling`) in 3–5 bullet points each so I can review them quickly.
+5. Report exact pass/fail outputs and any environment blockers. Do NOT commit, amend, or push.
+reflection/output: Audited all 50 files, including untracked additions. No code suppressions or workaround comments found. Passed 325 PostgreSQL tests (19 attachment cleanup, 35 requests, 57 decisions), 1 initialization test, 102 Chromium E2E tests, 4 additional SSR/hydration comparisons, 14 release tests and 1032 coverage tests. The storage guard passed and 15 live GCS tests skipped because GCS_TEST_BUCKET was unset. Restored the disposable PostgreSQL service to its previous stopped state. No product or test edits, staging, commits, amendments or pushes.
+
+## Issue #25 assistance
+
+@oangsa
+prompt: The verification report and shared helper designs look good. You are authorized to stage and create local scoped atomic commits for the current working tree. Do NOT push, amend published history, or rebase.
+
+Before committing:
+1. Check `.prettierignore` to ensure `**/*.ts` and `**/*.tsx` are ignored so Prettier never conflicts with ESLint's Allman brace rule, and ensure `ai_use.md` is listed in `.rgignore` so future agent searches ignore the audit log. (Skip if already configured.)
+2. Split all changes into clean, independently revertible scoped atomic commits following the `AGENTS.md` convention (`<type>(<scope>): <short message>`, imperative, <= 72 chars, no trailing period, approved types only):
+   - `chore(lint): enforce architecture boundaries and react hook rules` (`eslint.config.js`, `package.json`, `package-lock.json`)
+   - `docs(agents): trim lint-enforced prose rules from AGENTS.md` (`AGENTS.md`, `.rgignore`, `.prettierignore` if modified)
+   - `refactor(api): fix PDF renderer naming and move backoff rule to domain` (Phase 1 API + Phase 2 + related API tests)
+   - `refactor(ui): extract client-only document title hook from routes` (Phase 3 + SSR title tests)
+   - `refactor(notifications): extract visibility-aware polling helper` (Phase 4 + `visiblePolling` tests)
+   - `refactor(ui): resolve react hooks state, ref, and purity violations` (Phase 5–6 + `useScopedState`)
+   - `test(ui): make frontend test doubles and probes lint-compliant` (Phase 7)
+   - `docs(audit): record issue 25 AI assistance entries` (`ai_use.md`)
+3. If any file spans two groups, use `git add -p` or adjust the grouping logically so every commit remains cohesive and passes `git diff --cached --check`.
+4. After committing, run `git status` and `git log -n 10 --stat` and report the exact commit list and working-tree status. Do NOT push.
+reflection/output: Verified existing Prettier exclusions for TypeScript and TSX and added ai_use.md to .rgignore. Grouped the working tree into the eight requested local commits, checking staged paths and whitespace separately for each group. No push, history amendment or rebase.
