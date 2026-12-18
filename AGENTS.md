@@ -21,6 +21,11 @@
 - **Testing:** Vitest for unit, API, contract, and real-PostgreSQL integration tests; Playwright for browser E2E.
 - **Delivery:** Docker, GitHub Actions CI/CD, and deployment to Google Cloud Platform.
 
+## Engineering Knowledge Base
+
+- Before modifying unfamiliar or high-risk code, check `docs/KNOWLEDGE.md` and load only the matching `docs/knowledge/<domain>.md` files for the touched paths or error symptoms.
+- When fixing a non-trivial bug, follow **Executable First** (add a type, lint rule, DB constraint, or test), then update or consolidate the relevant `docs/knowledge/<domain>.md` entry only if the root cause or trap is not obvious from the check alone.
+
 ## Specifications & Course Rules
 
 - Authoritative specifications live in `docs/specs/`. Read the relevant requirements, design, API, UI, test, and traceability specs before implementation.
