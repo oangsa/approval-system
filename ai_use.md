@@ -7759,3 +7759,59 @@ Split the changes into three scoped commits following `AGENTS.md`:
 
 Run `git diff --cached --check` before each commit, then report `git status` and `git log -n 4 --stat`. Do NOT push.
 reflection/output: Split the dependency, property tests and assistance records into separate local commits with staged whitespace checks. No push, amendment or rebase.
+
+## Issue #25 assistance
+
+@oangsa
+prompt: Next milestone (Layer 3 & Layer 5): build a verified `docs/feature-map.md` and an opt-in Playwright evidence workflow so agents can self-verify touched user flows and surface reviewable evidence without letting documentation drift from code.
+
+## Hard Constraints
+- Follow root `AGENTS.md` strictly (Allman braces, double quotes, semicolons, strict TypeScript, naming conventions, zero `eslint-disable`, zero `@ts-expect-error`, zero `as any`, no workaround comments, no new dependencies).
+- Keep `eslint.config.js` untouched and do NOT alter production API/UI behavior or weaken existing tests.
+- Do NOT slow down the default `npm run test:e2e` run; keep extra trace/screenshot capture strictly opt-in via an environment flag (e.g., `PW_EVIDENCE=1`).
+- Do NOT commit, amend, or push changes.
+
+## Workflow
+1. Inspect the repository first:
+   - `apps/web/app/routes.ts` and all route wrappers under `apps/web/app/routes/`
+   - Feature modules under `apps/web/app/modules/`
+   - Backend route/domain entry points under `apps/api/src/Presentations/Routes/` and `apps/api/src/Domains/`
+   - Existing Playwright config (`playwright.config.*`), E2E specs, and seeded personas (`apps/api/scripts/seed-test.ts` and Playwright fixtures)
+2. Create `docs/feature-map.md` structured cleanly for both agents and human reviewers, containing:
+   - A concise usage header explaining how to run targeted verification and collect evidence when changing a feature.
+   - A **Feature Map Table** covering every user-facing feature/flow in the application with exact columns:
+     - `Feature / Flow`
+     - `Routes` (exact route paths and `apps/web/app/routes/...` files)
+     - `Frontend Owner` (`apps/web/app/modules/...`)
+     - `Backend Owner` (`apps/api/src/Presentations/Routes/...` and `apps/api/src/Domains/...`)
+     - `Seeded Persona / Roles` (matching actual test seed accounts)
+     - `Verification Command` (exact targeted Playwright command or unit/integration fallback if a route has no dedicated spec yet—explicitly marked as `GAP` if missing E2E coverage)
+     - `Review Risk` (`HIGH` for auth, RBAC, approval decisions, workflow transitions, delegations, attachments/security, migrations; `STANDARD` for read/UI/preferences)
+   - A **High-Risk Review Checklist** defining what evidence is required for `STANDARD` changes (targeted Playwright run + screenshot/trace) vs. `HIGH` changes (evidence + mandatory deep human diff review + Postgres/property tests).
+3. Add a deterministic **Feature Map Drift Test** (e.g., `tests/featureMap.test.ts` or under the existing Vitest workspace config—pick whichever workspace `npm test` already executes without changing CI structure) that parses `docs/feature-map.md` and verifies:
+   - Every repository file path referenced in `docs/feature-map.md` actually exists on disk.
+   - Every Playwright spec path referenced in a verification command exists on disk.
+   - Every route file declared in `apps/web/app/routes.ts` appears in `docs/feature-map.md` so new routes cannot be added without updating the map.
+4. Wire an opt-in evidence mode into the Playwright configuration and root `package.json`:
+   - When `PW_EVIDENCE=1` is set, capture Playwright traces and screenshots cleanly (e.g., `trace: "on"`, `screenshot: "on"`) into the existing gitignored report/results directory without modifying behavior when `PW_EVIDENCE` is unset.
+   - Add a root script `"test:e2e:evidence"` in `package.json` that runs Playwright with `PW_EVIDENCE=1` and accepts forwarded spec/grep arguments.
+5. Add a brief 2-bullet pointer in root `AGENTS.md` under `Testing, Review & Traceability` directing agents to consult `docs/feature-map.md` for targeted verification commands and `HIGH` vs. `STANDARD` review evidence requirements (keep `/no-prose` discipline—no bloated prose).
+6. Append the required assistance record to `ai_use.md` without reading prior entries as reference or altering existing content.
+7. Run `npm run check` (`typecheck`, `lint`, `test`, `build`) plus one fast smoke run of `npm run test:e2e:evidence` against a single lightweight spec (such as public SSR/landing or login) to prove evidence artifacts generate cleanly. Report:
+   - Complete list of mapped features and any `GAP` routes lacking dedicated E2E coverage
+   - Verification results and generated evidence artifact paths
+   - Exact changed files
+reflection/output: Mapped the route tree, owners, roles, targeted tests and review requirements. Flagged /unauthorized for missing E2E coverage. Added web Vitest drift checks, guidance and opt-in Playwright evidence while preserving sensitive account capture restrictions. Ran npm run check, the fallback and property tests, and a passing landing smoke test with verified PNG and trace artifacts.
+
+## Issue #25 assistance
+
+@oangsa
+prompt: The Step B feature map, drift tests, and Playwright evidence workflow look clean and verified. You are authorized to stage and create local scoped atomic commits for the current working tree. Do NOT push, amend, or rebase.
+
+Split the changes into three scoped commits following `AGENTS.md`:
+1. `docs(verification): add feature map, drift test, and review pointers` (`docs/feature-map.md`, `apps/web/tests/unit/featureMap.test.ts`, `AGENTS.md`)
+2. `test(e2e): add opt-in Playwright evidence capture mode` (`playwright.config.ts`, `package.json`)
+3. `docs(audit): record issue 25 Layer 3 and 5 feature-map assistance` (`ai_use.md`)
+
+Run `git diff --cached --check` before each commit, then report `git status` and `git log -n 4 --stat`. Do NOT push.
+reflection/output: Split Step B into local verification, Playwright and audit commits with staged diff checks before each commit. Checked the working tree and recent commit statistics. No push, amend or rebase.
