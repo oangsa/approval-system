@@ -1,3 +1,4 @@
+import { useScopedState } from "~/lib/useScopedState";
 import { UrlParameterNotice } from "~/components/navigation/UrlParameterNotice";
 import { useRecoverableSearchParams } from "~/components/navigation/useRecoverableSearchParams";
 import { CollectionFilterButton, CollectionFilterChips, CollectionFilterEditor } from "~/components/collections/CollectionFilterControls";
@@ -52,13 +53,10 @@ export function AdminUsersPage()
     const [refresh, setRefresh] = useState(0);
     const key = `${generation}:${serialized}:${refresh}`;
     const [state, setState] = useState<{ key: string; result?: Awaited<ReturnType<typeof searchManagedUsers>>; problem?: AccountProblem } | null>(null);
-    const [search, setSearch] = useState(params.get("search") ?? "");
-    const [create, setCreate] = useState(false);
-    const [filtersOpen, setFiltersOpen] = useState(false);
-    useEffect(() =>
-    {
-        setCreate(false); setFiltersOpen(false); setSearch(new URLSearchParams(serialized).get("search") ?? "");
-    }, [serialized, generation]);
+    const loadScope = JSON.stringify([serialized, generation]);
+    const [create, setCreate] = useScopedState(loadScope, false);
+    const [filtersOpen, setFiltersOpen] = useScopedState(loadScope, false);
+    const [search, setSearch] = useScopedState(loadScope, params.get("search") ?? "");
     useEffect(() =>
     {
         if (!admin || !query) return;

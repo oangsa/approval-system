@@ -1,3 +1,4 @@
+import { useScopedState } from "~/lib/useScopedState";
 import { FeedbackNotice } from "~/components/feedback/FeedbackNotice";
 import { UrlParameterNotice } from "~/components/navigation/UrlParameterNotice";
 import { useRecoverableSearchParams } from "~/components/navigation/useRecoverableSearchParams";
@@ -47,7 +48,6 @@ export function DelegationsPage()
     const serialized = params.toString();
     const filterStatus = query ? params.get("status") ?? "" : "";
     const [refresh, setRefresh] = useState(0);
-    const [state, setState] = useState<{ key: string; data: Awaited<ReturnType<typeof searchDelegations>> | null; error: IMessageFailure | null } | null>(null);
     const [filtersOpen, setFiltersOpen] = useState(false);
     const [create, setCreate] = useState(false);
     const [revoke, setRevoke] = useState<DelegationDTO | null>(null);
@@ -56,12 +56,12 @@ export function DelegationsPage()
     const [mutationError, setMutationError] = useState<IMessageFailure | null>(null);
     const scope = `${identityScope}:${refresh}`;
     const key = `${scope}:${serialized}`;
+    const [state, setState] = useScopedState<{ key: string; data: Awaited<ReturnType<typeof searchDelegations>> | null; error: IMessageFailure | null } | null>(key, null);
     const recoveredKey = useRef("");
     useEffect(() =>
     {
         if (!eligible || !query) return;
         const controller = new AbortController();
-        setState({ key, data: null, error: null });
         void searchDelegations(query, controller.signal, generation).then((data) =>
         {
             if (controller.signal.aborted) return;
@@ -81,7 +81,7 @@ export function DelegationsPage()
             if (!controller.signal.aborted) setState({ key, data: null, error: { key: "incoming.actionFailed", cause: failure } });
         });
         return () => controller.abort();
-    }, [eligible, generation, key, query, scope, serialized, setParams]);
+    }, [eligible, generation, key, query, scope, serialized, setParams, setState]);
     const current = state?.key === key ? state : null;
     const pageSize = current?.data?.pagination.pageSize ?? 20;
     const pageSizes = [...new Set([10, 20, 50, 100, pageSize])].sort((first, second) => first - second);

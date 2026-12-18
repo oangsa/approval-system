@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useI18n } from "~/lib/i18n";
 import { HeaderPreferences } from "~/components/preferences/HeaderPreferences";
@@ -32,7 +32,10 @@ function PublicAccountForm({ mode }: IPublicAccountPageProps)
         };
     }, []);
     const owner = useRef(generation);
-    owner.current = generation;
+    useLayoutEffect(() =>
+    {
+        owner.current = generation;
+    });
     const [email, setEmail] = useState("");
     const [name, setName] = useState("");
     const [password, setPassword] = useState("");

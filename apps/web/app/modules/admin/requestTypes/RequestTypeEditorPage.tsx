@@ -1,3 +1,4 @@
+import { useScopedState } from "~/lib/useScopedState";
 import { FeedbackNotice } from "~/components/feedback/FeedbackNotice";
 import type { z } from "zod";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -82,9 +83,10 @@ export function RequestTypeEditorPage()
     const [code, setCode] = useState("");
     const [draft, setDraft] = useState<RequestTypeDraftContent>(emptyDraft);
     const [dirty, setDirty] = useState(false);
-    const [loading, setLoading] = useState(!isNew);
     const [loadAttempt, setLoadAttempt] = useState(0);
-    const [loadFailure, setLoadFailure] = useState<{ value: unknown } | null>(null);
+    const loadScope = JSON.stringify([isAdmin, id, generation, loadAttempt]);
+    const [loading, setLoading] = useScopedState(loadScope, !isNew);
+    const [loadFailure, setLoadFailure] = useScopedState<{ value: unknown } | null>(loadScope, null);
     const loadView = loadFailure ? presentLocalizedFailure(loadFailure.value, t("admin.loadTypeFailed"), locale) : null;
     const loadError = loadView ? formatErrorWithRequestId(loadView.message, loadView.requestId, locale) : "";
     const terminalLoadError = loadView?.terminal ?? false;
@@ -110,8 +112,6 @@ export function RequestTypeEditorPage()
     {
         if (!isAdmin || !id) return;
         const controller = new AbortController();
-        setLoading(true);
-        setLoadFailure(null);
         readAdminRequestType(id, controller.signal, generation).then((loaded) =>
         {
             if (controller.signal.aborted) return;
@@ -141,7 +141,7 @@ export function RequestTypeEditorPage()
             if (!controller.signal.aborted) setLoading(false);
         });
         return () => controller.abort();
-    }, [isAdmin, id, generation, loadAttempt]);
+    }, [isAdmin, id, generation, loadAttempt, setLoadFailure, setLoading]);
 
     useEffect(() =>
     {

@@ -1,3 +1,4 @@
+import * as fc from "fast-check";
 import { createHash, randomUUID } from "node:crypto";
 import { afterAll, expect, test, vi } from "vitest";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -44,18 +45,18 @@ async function fixture(monetary = false, supportsLineItems = false, stages: ISta
     const draft = () => service.Mutate(actor, "create", null, content, randomUUID());
     return { actor, content, draft, ownerId, reviewerId, departmentId, typeId, versionId, policyId, assignmentId };
 }
+async function reviewerActor(id: string)
+{
+    const familyId = randomUUID();
+    await db.insert(sessionFamilies).values({ id: familyId, userId: id, authVersion: 0, createdAt: new Date(), expiresAt: new Date(Date.now() + 3600000) });
+    return (await new IdentityRepository(db).ReadCurrentIdentity(id, familyId))!;
+}
 async function pending(parallel = false, future = false, finalParallel = false)
 {
     const item = await fixture(false, false, [{ stageNumber: 1, reviewerAssignmentKeys: parallel ? ["review", "peer"] : ["review"], slaBusinessMinutes: 480 }, ...(future ? [{ stageNumber: 2 as const, reviewerAssignmentKeys: finalParallel ? ["review", "peer"] : ["review"], slaBusinessMinutes: 480 }] : [])]);
     const peer = await fixture();
     if (parallel) await db.insert(reviewerAssignmentRules).values({ id: randomUUID(), assignmentKey: "peer", departmentId: item.departmentId, reviewerId: peer.reviewerId });
-    async function actor(id: string)
-    {
-        const familyId = randomUUID();
-        await db.insert(sessionFamilies).values({ id: familyId, userId: id, authVersion: 0, createdAt: new Date(), expiresAt: new Date(Date.now() + 3600000) });
-        return (await new IdentityRepository(db).ReadCurrentIdentity(id, familyId))!;
-    }
-    const reviewer = await actor(item.reviewerId), other = await actor(peer.reviewerId);
+    const reviewer = await reviewerActor(item.reviewerId), other = await reviewerActor(peer.reviewerId);
     const draft = await item.draft();
     const submitted = await service.Mutate(item.actor, "submit", draft.id, { expectedVersion: 0 }, randomUUID());
     return { ...item, reviewer, other, submitted, slot: submitted.currentApprovers.find((slot) => slot.stageNumber === 1 && slot.reviewer.id === item.reviewerId)!.slotId, peerSlot: submitted.currentApprovers.find((slot) => slot.stageNumber === 1 && slot.reviewer.id === peer.reviewerId)?.slotId };
@@ -1034,4 +1035,85 @@ test.each(["missing", "extra", "unknown", "balanced"] as const)("TP-R2 rejects m
     }
     await expect(decisions.Decide(item.reviewer, item.slot, approve, randomUUID())).rejects.toMatchObject({ code: "INVALID_REQUEST_TRANSITION" });
     expect(await evidence(item.submitted.id)).toEqual(malformed);
+});
+
+const commands = ["submit", "resubmit", "withdraw", "APPROVE", "REJECT", "RETURN"] as const;
+type Command = typeof commands[number];
+type Status = RequestDetail["status"];
+const transitions: Record<Status, Partial<Record<Command, Status>>> = {
+    DRAFT: { submit: "PENDING" },
+    PENDING: { APPROVE: "APPROVED", REJECT: "REJECTED", RETURN: "RETURNED", withdraw: "WITHDRAWN" },
+    RETURNED: { resubmit: "PENDING" },
+    APPROVED: {},
+    REJECTED: {},
+    WITHDRAWN: {},
+};
+
+test("bounded workflow sequences preserve persisted status, versions and single-slot decisions", async () =>
+{
+    const step = fc.record({ command: fc.constantFrom(...commands), stale: fc.boolean() });
+    await fc.assert(fc.asyncProperty(fc.array(step, { minLength: 3, maxLength: 7 }), fc.constantFrom("withdraw", "APPROVE", "REJECT"), async (steps, finish) =>
+    {
+        const item = await fixture();
+        const reviewer = await reviewerActor(item.reviewerId);
+        const { id } = await item.draft();
+        let slot: string = randomUUID();
+        let status: Status = "DRAFT";
+        let version = 0;
+        let votes = 0;
+
+        async function execute(command: Command, stale = false)
+        {
+            const next = stale ? undefined : transitions[status][command];
+            if (command === "submit" || command === "resubmit" || command === "withdraw")
+            {
+                const result = service.Mutate(item.actor, command, id, { expectedVersion: stale ? version - 1 : version }, randomUUID());
+                if (next)
+                {
+                    const detail = await result;
+                    if (next === "PENDING") slot = detail.currentApprovers[0]!.slotId;
+                }
+                else
+                {
+                    await expect(result).rejects.toMatchObject({ code: transitions[status][command] ? "REQUEST_STALE" : "INVALID_REQUEST_TRANSITION" });
+                }
+            }
+            else
+            {
+                const body = { decision: command, expectedVersion: stale ? 1 : 0, reason: "Please review the supporting documentation" };
+                const decide = (client: DecisionService) => client.Decide(reviewer, slot, body, randomUUID());
+                if (next)
+                {
+                    const outcomes = await contend(() => decide(decisions), () => decide(independent));
+                    expect(outcomes.filter((outcome) => outcome.status === "fulfilled")).toHaveLength(1);
+                    expect(outcomes).toContainEqual(expect.objectContaining({ status: "rejected", reason: expect.objectContaining({ code: "APPROVAL_TASK_STALE" }) }));
+                    votes++;
+                }
+                else
+                {
+                    await expect(decide(decisions)).rejects.toMatchObject({ code: "APPROVAL_TASK_STALE" });
+                }
+            }
+            if (next)
+            {
+                status = next;
+                version++;
+            }
+            const read = observer.connection;
+            expect(await read.select({ status: requests.status, version: requests.version }).from(requests).where(eq(requests.id, id))).toEqual([{ status, version }]);
+            expect(await read.$count(approvalDecisions, eq(approvalDecisions.slotId, slot))).toBe(status === "PENDING" || status === "WITHDRAWN" ? 0 : 1);
+        }
+
+        await execute("submit");
+        await execute("withdraw", true);
+        await execute("RETURN", true);
+        await execute("RETURN");
+        await execute("resubmit");
+        for (const { command, stale } of steps) await execute(command, stale);
+        if (transitions[status].resubmit) await execute("resubmit");
+        if (transitions[status].withdraw) await execute(finish);
+        expect(["APPROVED", "REJECTED", "WITHDRAWN"]).toContain(status);
+        for (const command of commands) await execute(command);
+        expect((await evidence(id)).votes).toHaveLength(votes);
+    }), { numRuns: 13, examples: [[[], "APPROVE"], [[], "REJECT"], [[], "withdraw"]] });
 });

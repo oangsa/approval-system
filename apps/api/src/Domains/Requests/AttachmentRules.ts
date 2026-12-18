@@ -357,3 +357,20 @@ export function ValidateAttachmentUpload(
 
     return result;
 }
+
+const BACKOFF_SCHEDULE_MINUTES = [1, 2, 4, 8, 16, 32, 60, 60, 60] as const;
+
+/**
+ * Computes exponential backoff delay in minutes before the next cleanup retry:
+ * [1, 2, 4, 8, 16, 32, 60, 60, 60] for attempts 1..9 before terminal FAILED on attempt 10.
+ */
+export function computeCleanupBackoffMinutes(attemptCount: number): number
+{
+    if (!Number.isInteger(attemptCount) || attemptCount <= 1)
+    {
+        return BACKOFF_SCHEDULE_MINUTES[0];
+    }
+
+    const index = Math.min(attemptCount - 1, BACKOFF_SCHEDULE_MINUTES.length - 1);
+    return BACKOFF_SCHEDULE_MINUTES[index]!;
+}

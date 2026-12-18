@@ -1,3 +1,4 @@
+import { useScopedState } from "~/lib/useScopedState";
 import { UrlParameterNotice } from "~/components/navigation/UrlParameterNotice";
 import { dateRangeParams, useRecoverableSearchParams } from "~/components/navigation/useRecoverableSearchParams";
 import { useI18n } from "~/lib/i18n";
@@ -53,14 +54,15 @@ function RequesterListContent({ generation, userId }: IRequesterListContentProps
     const filters = readRequestFilters(params);
     const typeState = useRequestTypeSelection(query ? filters.typeId : "", generation);
     const term = (params.get("search") ?? "").trim();
-    const [input, setInput] = useState(term);
+    const [input, setInput] = useScopedState(term, term);
     const [dialogOpen, setDialogOpen] = useState(false);
     const [attempt, setAttempt] = useState(0);
     const scope = `${generation}:${userId}:${serialized}`;
+    const loadScope = JSON.stringify([scope, attempt]);
+    const [error, setError] = useScopedState<{ scope: string; failure: unknown } | null>(loadScope, null);
     const recoveryScope = useRef("");
     const searchInput = useRef<HTMLInputElement>(null);
     const [result, setResult] = useState<{ scope: string; items: RequestSummary[]; pagination: NonNullable<IRequestCollectionProps<RequestSummary>["pagination"]> } | null>(null);
-    const [error, setError] = useState<{ scope: string; failure: unknown } | null>(null);
     function update(key: string, value: string)
     {
         setParams((current) =>
@@ -71,7 +73,6 @@ function RequesterListContent({ generation, userId }: IRequesterListContentProps
             return next;
         });
     }
-    useEffect(() => setInput(term), [term]);
     useEffect(() =>
     {
         if (input.trim() === term) return;
@@ -90,7 +91,6 @@ function RequesterListContent({ generation, userId }: IRequesterListContentProps
     {
         if (!query) return;
         const controller = new AbortController();
-        setError(null);
         searchRequests(query, controller.signal, generation).then((data) =>
         {
             if (controller.signal.aborted) return;
@@ -109,7 +109,7 @@ function RequesterListContent({ generation, userId }: IRequesterListContentProps
             if (!controller.signal.aborted) setError({ scope, failure });
         });
         return () => controller.abort();
-    }, [query, scope, attempt, generation, userId, serialized, setParams]);
+    }, [query, scope, attempt, generation, userId, serialized, setParams, setError]);
     const visible = query && result?.scope === scope && input.trim() === term ? result : null;
     const visibleError = error?.scope === scope && input.trim() === term ? presentLocalizedFailure(error.failure, t("requests.loadListError"), locale) : null;
     function clearFilters()

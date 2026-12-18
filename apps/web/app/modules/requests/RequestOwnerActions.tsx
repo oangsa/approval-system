@@ -1,6 +1,6 @@
 import { useI18n } from "~/lib/i18n";
 import { formatMessageFailure, presentLocalizedFailure, type IMessageFailure } from "~/lib/i18n/errors";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import type { RequestDetail, RequestSummary } from "@workflow/contracts";
 import { isApiFailure } from "~/api/errors";
@@ -45,7 +45,10 @@ export function RequestOwnerActions({ detail, onChanged, onUnavailable, onFocusF
     }
     const trigger = useRef<HTMLButtonElement>(null);
     const fallbackRef = useRef(onFocusFallback);
-    fallbackRef.current = onFocusFallback;
+    useLayoutEffect(() =>
+    {
+        fallbackRef.current = onFocusFallback;
+    });
     const dialog = useRef<HTMLDialogElement>(null);
     const attempt = useRef(new WithdrawalAttempt());
     const current = latest ?? detail;

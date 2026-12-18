@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useDocumentTitle } from "~/lib/i18n/useDocumentTitle";
 import type { MetaArgs } from "react-router";
 import { routeLocale } from "~/lib/i18n/routeLocale";
 import { Link } from "react-router";
@@ -12,10 +12,7 @@ export function meta({ matches }: Pick<MetaArgs, "matches"> = { matches: [] })
 export default function UnauthorizedRoute()
 {
     const { t } = useI18n();
-    useEffect(() =>
-    {
-        document.title = t("unauthorized.documentTitle");
-    }, [t]);
+    useDocumentTitle(t("unauthorized.documentTitle"));
 
     return (
         <main className="mx-auto max-w-xl space-y-3 p-8">

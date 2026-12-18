@@ -1,5 +1,5 @@
 import { ArrowLeft, Link2Off } from "lucide-react";
-import { useEffect } from "react";
+import { useDocumentTitle } from "~/lib/i18n/useDocumentTitle";
 import { data, useNavigate, type MetaArgs } from "react-router";
 import { ActionButton } from "~/components/actions/ActionButton";
 import { PageHeader } from "~/components/layout/PageHeader";
@@ -21,10 +21,7 @@ export default function InvalidUrlRoute()
     const { t } = useI18n();
     const navigate = useNavigate();
     const title = t("root.invalidUrl");
-    useEffect(() =>
-    {
-        document.title = title;
-    }, [title]);
+    useDocumentTitle(title);
 
     function goBack()
     {

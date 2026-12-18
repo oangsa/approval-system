@@ -1,3 +1,4 @@
+import { useScopedState } from "~/lib/useScopedState";
 import { useI18n } from "~/lib/i18n";
 import { presentLocalizedFailure } from "~/lib/i18n/errors";
 import { useEffect, useState } from "react";
@@ -12,14 +13,15 @@ export function RequestEditPage()
     const { locale, t } = useI18n();
     const { id } = useParams();
     const { user, generation } = useSession();
+    const canEdit = user?.roles.includes("REQUESTER");
     const scope = `${generation}:${user?.id}:${id}`;
     const [attempt, setAttempt] = useState(0);
-    const [state, setState] = useState<{ scope: string; result?: Awaited<ReturnType<typeof resumeDraft>>; failure?: unknown } | null>(null);
+    const loadScope = JSON.stringify([scope, attempt]);
+    const [state, setState] = useScopedState<{ scope: string; result?: Awaited<ReturnType<typeof resumeDraft>>; failure?: unknown } | null>(loadScope, null);
     useEffect(() =>
     {
-        if (!id || !user?.roles.includes("REQUESTER")) return;
+        if (!id || !canEdit) return;
         const controller = new AbortController();
-        setState(null);
         resumeDraft(id, controller.signal, generation).then((result) =>
         {
             if (!controller.signal.aborted) setState({ scope, result });
@@ -28,8 +30,8 @@ export function RequestEditPage()
             if (!controller.signal.aborted) setState({ scope, failure: failure ?? new Error("Request failed") });
         });
         return () => controller.abort();
-    }, [id, user?.id, generation, scope, attempt]);
-    if (!user?.roles.includes("REQUESTER")) return <p role="alert">{t("requests.editDenied")}</p>;
+    }, [id, canEdit, generation, scope, attempt, setState]);
+    if (!canEdit) return <p role="alert">{t("requests.editDenied")}</p>;
     const current = state?.scope === scope ? state : null;
     if (current?.result) return <RequestWizard key={scope} initial={current.result} />;
     if (current?.failure)

@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useScopedState } from "~/lib/useScopedState";
+import { useState } from "react";
 import {
     applicableFields,
     createFieldRecord,
@@ -29,32 +30,27 @@ export interface IRequestTypePreviewProps
 export function RequestTypePreview({ code, definition }: IRequestTypePreviewProps)
 {
     const { t, locale } = useI18n();
-    const [previewLocale, setPreviewLocale] = useState<"en" | "th">(locale);
+    const [previewLocale, setPreviewLocale] = useScopedState<"en" | "th">(locale, locale);
     const [values, setValues] = useState<Record<string, unknown>>(() => createFieldRecord());
     const [lineItems, setLineItems] = useState<IEditableLineItem[]>([]);
     const [monetaryAmount, setMonetaryAmount] = useState("");
     const [previewIssues, setPreviewIssues] = useState<IFieldIssue[]>([]);
     const [validated, setValidated] = useState(false);
 
-    useEffect(() => setPreviewLocale(locale), [locale]);
-
-    useEffect(() =>
+    const [previousFields, setPreviousFields] = useState<RequestTypeDraftContent["fields"] | null>(null);
+    if (previousFields !== definition.fields)
     {
-        setValues((current) =>
+        setPreviousFields(definition.fields);
+        const next = createFieldRecord(values);
+        for (const field of definition.fields)
         {
-            let changed = false;
-            const next = createFieldRecord(current);
-            for (const field of definition.fields)
+            if (!hasOwnField(next, field.key) && field.defaultValue !== undefined)
             {
-                if (!hasOwnField(next, field.key) && field.defaultValue !== undefined)
-                {
-                    next[field.key] = field.defaultValue;
-                    changed = true;
-                }
+                next[field.key] = field.defaultValue;
             }
-            return changed ? next : current;
-        });
-    }, [definition.fields]);
+        }
+        setValues(next);
+    }
 
     const definitionIssues = validateRequestTypeDefinition(definition);
     const previewDefinition: PublishedRequestType = {

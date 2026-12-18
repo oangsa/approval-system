@@ -1,3 +1,4 @@
+import { useScopedState } from "~/lib/useScopedState";
 import { formatInstantBangkok } from "~/lib/i18n/formatters";
 import { useI18n, type TranslationKey } from "~/lib/i18n";
 import { formatMessageFailure, type IMessageFailure } from "~/lib/i18n/errors";
@@ -25,9 +26,10 @@ export function DelegationForm({ onClose, onCreated }: IDelegationFormProps)
     const [all, setAll] = useState(true);
     const [selected, setSelected] = useState<string[]>([]);
     const [page, setPage] = useState(1);
-    const [tasks, setTasks] = useState<Awaited<ReturnType<typeof loadDelegationTasks>> | null>(null);
-    const [taskError, setTaskError] = useState<IMessageFailure | null>(null);
     const [retry, setRetry] = useState(0);
+    const loadScope = JSON.stringify([all, page, generation, retry]);
+    const [tasks, setTasks] = useScopedState<Awaited<ReturnType<typeof loadDelegationTasks>> | null>(loadScope, null);
+    const [taskError, setTaskError] = useScopedState<IMessageFailure | null>(loadScope, null);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<IMessageFailure | null>(null);
     const [fieldError, setFieldError] = useState<TranslationKey | null>(null);
@@ -45,7 +47,6 @@ export function DelegationForm({ onClose, onCreated }: IDelegationFormProps)
     {
         if (all) return;
         const controller = new AbortController();
-        setTasks(null); setTaskError(null);
         void loadDelegationTasks(page, controller.signal, generation).then((result) =>
 {
  if (!controller.signal.aborted) setTasks(result);
@@ -54,7 +55,7 @@ export function DelegationForm({ onClose, onCreated }: IDelegationFormProps)
  if (!controller.signal.aborted) setTaskError({ key: "incoming.actionFailed", cause: failure });
 });
         return () => controller.abort();
-    }, [all, page, generation, retry]);
+    }, [all, page, generation, retry, setTaskError, setTasks]);
     async function submit(event: React.FormEvent<HTMLFormElement>)
     {
         event.preventDefault();

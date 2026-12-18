@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
@@ -81,20 +81,22 @@ function clearPreferenceCookies(): void
     document.cookie = `${LANGUAGE_COOKIE_NAME}=; Path=/; Max-Age=0; SameSite=Lax`;
 }
 
+let mounts = 0;
+
 function StatefulProbe()
 {
     const { theme, resolvedTheme, language } = usePreferences();
     const { t } = useI18n();
     const [draft, setDraft] = useState("");
-    const mountCount = useRef(0);
-    if (mountCount.current === 0)
+    const [mountCount, setMountCount] = useState(0);
+    const recordMount = useCallback((node: HTMLDivElement | null) =>
     {
-        mountCount.current = 1;
-    }
+        if (node) setMountCount(++mounts);
+    }, []);
 
     return (
-        <div>
-            <p data-testid="probe-state">{`${theme}:${resolvedTheme}:${language}:${mountCount.current}`}</p>
+        <div ref={recordMount}>
+            <p data-testid="probe-state">{`${theme}:${resolvedTheme}:${language}:${mountCount}`}</p>
             <p data-testid="probe-title">{t("landing.title")}</p>
             <label htmlFor="draft-input">Draft</label>
             <input id="draft-input" value={draft} onChange={(event) => setDraft(event.target.value)} />
@@ -110,6 +112,7 @@ describe("PreferencesProvider, ThemeControl, and LanguageControl (FT-051, FT-052
 
     beforeEach(() =>
     {
+        mounts = 0;
         clearPreferenceCookies();
         document.documentElement.className = "";
         document.documentElement.removeAttribute("data-theme");

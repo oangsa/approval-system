@@ -1,3 +1,4 @@
+import { useScopedState } from "~/lib/useScopedState";
 import { useEffect, useState } from "react";
 import { type IPageResult } from "@workflow/contracts";
 import { ActionButton } from "~/components/actions/ActionButton";
@@ -18,26 +19,27 @@ export function ConfigurationLookup({ label, kind, values, multiple = false, opt
     const { generation } = useSession();
     const { t, locale } = useI18n();
     const [open, setOpen] = useState(false);
-    const [labels, setLabels] = useState<ISelection[]>([]);
     const [selected, setSelected] = useState<string[]>([]);
     const [input, setInput] = useState("");
     const [term, setTerm] = useState("");
     const [page, setPage] = useState(1);
     const [result, setResult] = useState<IPageResult<ISelection> | null>(null);
-    const [loading, setLoading] = useState(false);
-    const [lookupFailure, setLookupFailure] = useState<unknown>(null);
     const [retry, setRetry] = useState(0);
+    const loadScope = JSON.stringify([open, kind, term, page, generation, retry]);
+    const [loading, setLoading] = useScopedState(loadScope, open);
+    const [lookupFailure, setLookupFailure] = useScopedState<unknown>(loadScope, null);
     const identities = JSON.stringify(values);
+    const labelScope = JSON.stringify([kind, identities, generation]);
+    const [labels, setLabels] = useScopedState<ISelection[]>(labelScope, []);
     useEffect(() =>
     {
         const controller = new AbortController();
-        setLabels([]);
         void Promise.all((JSON.parse(identities) as string[]).map((id) => lookupSelection(kind, id, controller.signal, generation).catch((): ISelection => ({ id, label: "", labelKey: "admin.chooseAgain" })))).then((items) =>
         {
             if (!controller.signal.aborted) setLabels(items);
         });
         return () => controller.abort();
-    }, [kind, identities, generation]);
+    }, [kind, identities, generation, setLabels]);
     useEffect(() =>
     {
         const timer = setTimeout(() =>
@@ -50,8 +52,6 @@ export function ConfigurationLookup({ label, kind, values, multiple = false, opt
     {
         if (!open) return;
         const controller = new AbortController();
-        setLoading(true);
-        setLookupFailure(null);
         void lookupConfiguration(kind, term, page, controller.signal, generation).then((next) =>
         {
             if (!controller.signal.aborted)
@@ -70,7 +70,7 @@ export function ConfigurationLookup({ label, kind, values, multiple = false, opt
             if (!controller.signal.aborted) setLoading(false);
         });
         return () => controller.abort();
-    }, [open, kind, term, page, generation, retry]);
+    }, [open, kind, term, page, generation, retry, setLoading, setLookupFailure]);
     const lookupErrorView = lookupFailure !== null ? presentLocalizedFailure(lookupFailure, t("admin.lookupFailed"), locale) : null;
     const error = lookupErrorView ? formatErrorWithRequestId(lookupErrorView.message, lookupErrorView.requestId, locale) : "";
     function choose(item: ISelection)

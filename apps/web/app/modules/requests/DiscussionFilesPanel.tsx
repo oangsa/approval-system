@@ -59,12 +59,22 @@ interface ISubmittedAttachmentsState
 
 export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
 {
+    const { user, generation } = useSession();
+    const sessionScope = `${generation}:${user?.id ?? ""}:${detail.id}`;
+    return <ScopedDiscussion key={sessionScope} detail={detail} sessionScope={sessionScope} />;
+}
+
+interface IScopedDiscussionProps extends IDiscussionFilesPanelProps
+{
+    sessionScope: string;
+}
+
+function ScopedDiscussion({ detail, sessionScope }: IScopedDiscussionProps)
+{
     const { t, locale } = useI18n();
     const { user, generation } = useSession();
     const signedIn = Boolean(user);
-    const sessionScope = `${generation}:${user?.id ?? ""}:${detail.id}`;
     const sessionScopeRef = useRef(sessionScope);
-    sessionScopeRef.current = sessionScope;
 
     const commentInputId = useId();
     const commentCounterId = useId();
@@ -119,24 +129,10 @@ export function DiscussionFilesPanel({ detail }: IDiscussionFilesPanelProps)
 
     useEffect(() =>
     {
-        setCommentPage(1);
-        setCommentAttempt(0);
-        setCommentsState(null);
-        setDraftBody("");
-        setSubmittingComment(false);
-        setCommentSubmitError(null);
-        setWorkingAttempt(0);
-        setWorkingState(null);
-        setRevisionPage(1);
-        setRevisionAttempt(0);
-        setRevisionsState(null);
-        setSelectedRevisionId(null);
-        setSubmittedAttachmentAttempt(0);
-        setSubmittedAttachmentsState(null);
-        setDownloadingId(null);
-        setDownloadError(null);
+        sessionScopeRef.current = sessionScope;
         return () =>
         {
+            sessionScopeRef.current = "";
             abortActionControllers();
         };
     }, [sessionScope, abortActionControllers]);

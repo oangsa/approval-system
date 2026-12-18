@@ -114,7 +114,7 @@ export class ReportPdfRenderer implements IReportPdfRenderer
 
     public async Render(input: IReportPdfDocumentInput): Promise<Uint8Array>
     {
-        const fonts = this.resolveFonts();
+        const fonts = this.ResolveFonts();
         return new Promise<Uint8Array>((resolve, reject) =>
         {
             let settled = false;
@@ -154,7 +154,7 @@ export class ReportPdfRenderer implements IReportPdfRenderer
                     resolve(new Uint8Array(Buffer.concat(chunks)));
                 });
 
-                this.drawDocument(doc, fonts, input);
+                this.DrawDocument(doc, fonts, input);
                 doc.end();
             }
             catch (error)
@@ -164,7 +164,7 @@ export class ReportPdfRenderer implements IReportPdfRenderer
         });
     }
 
-    private resolveFonts(): IResolvedFonts
+    private ResolveFonts(): IResolvedFonts
     {
         const baseModuleUrl = this.options.moduleUrl ?? import.meta.url;
         const candidates = this.options.fontsDir
@@ -187,7 +187,7 @@ export class ReportPdfRenderer implements IReportPdfRenderer
         throw new Error("Required Sarabun font files could not be resolved");
     }
 
-    private drawDocument(doc: PDFKit.PDFDocument, fonts: IResolvedFonts, input: IReportPdfDocumentInput): void
+    private DrawDocument(doc: PDFKit.PDFDocument, fonts: IResolvedFonts, input: IReportPdfDocumentInput): void
     {
         doc.registerFont(REGULAR_FONT_NAME, fonts.regular);
         doc.registerFont(BOLD_FONT_NAME, fonts.bold);

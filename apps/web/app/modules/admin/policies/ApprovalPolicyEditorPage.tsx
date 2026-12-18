@@ -1,3 +1,4 @@
+import { useScopedState } from "~/lib/useScopedState";
 import { FeedbackNotice } from "~/components/feedback/FeedbackNotice";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
@@ -29,12 +30,13 @@ export function ApprovalPolicyEditorPage()
     const [record, setRecord] = useState<ApprovalPolicyDTO | null>(null);
     const [content, setContent] = useState<PolicyContent>(initial);
     const [code, setCode] = useState("");
-    const [loading, setLoading] = useState(id !== "new");
     const [busy, setBusy] = useState(false);
-    const [errorState, setErrorState] = useState<{ failure: unknown } | { unavailable: true } | null>(null);
-    const error = errorState ? "unavailable" in errorState ? t("admin.policyUnavailable") : configurationError(errorState.failure, t("admin.policyFailed"), locale) : "";
     const [notice, setNotice] = useState("");
     const [retry, setRetry] = useState(0);
+    const loadScope = JSON.stringify([admin, id, generation, retry]);
+    const [loading, setLoading] = useScopedState(loadScope, id !== "new");
+    const [errorState, setErrorState] = useScopedState<{ failure: unknown } | { unavailable: true } | null>(loadScope, null);
+    const error = errorState ? "unavailable" in errorState ? t("admin.policyUnavailable") : configurationError(errorState.failure, t("admin.policyFailed"), locale) : "";
     const [confirmation, setConfirmation] = useState<"publish" | "disable" | null>(null);
     const [sample, setSample] = useState("");
     const attempts = useRef(new RequestTypeActionAttempt());
@@ -44,7 +46,6 @@ export function ApprovalPolicyEditorPage()
     {
         if (!admin || id === "new") return;
         const controller = new AbortController();
-        setLoading(true); setErrorState(null);
         void searchConfiguration("approval-policies", { search: [{ name: "id", condition: "EQUAL", value: id }], pageSize: 1 }, controller.signal, generation).then((result) =>
         {
             if (controller.signal.aborted) return;
@@ -62,10 +63,10 @@ export function ApprovalPolicyEditorPage()
             if (!controller.signal.aborted) setLoading(false);
         });
         return () => controller.abort();
-    }, [admin, id, generation, retry]);
+    }, [admin, id, generation, retry, setErrorState, setLoading]);
     async function action(operation: "save" | "branch" | "publish" | "disable")
     {
-        setBusy(true); setErrorState(null); setNotice("");
+        setBusy(true);
         try
         {
             const result = operation === "save" && !record ? await createPolicy({ ...content, code }, generation) : await policyAction(record!.id, operation === "save" ? "patch" : operation, { expectedVersion: record!.version, ...(operation === "save" ? policyContentSchema.parse(content) : {}) }, attempts.current, generation);

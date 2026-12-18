@@ -1,3 +1,4 @@
+import { useScopedState } from "~/lib/useScopedState";
 import { UrlParameterNotice } from "~/components/navigation/UrlParameterNotice";
 import { dateRangeParams, useRecoverableSearchParams } from "~/components/navigation/useRecoverableSearchParams";
 import { CollectionFilterButton, CollectionFilterChips, CollectionFilterEditor } from "~/components/collections/CollectionFilterControls";
@@ -5,7 +6,7 @@ import { CollectionSearchField } from "~/components/collections/CollectionSearch
 import { useI18n } from "~/lib/i18n";
 import { formatMessageFailure, type IMessageFailure } from "~/lib/i18n/errors";
 import { BulkApprovalPanel } from "./BulkApprovalPanel";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useSyncExternalStore, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { type ApprovalTask, type RequestDetail } from "@workflow/contracts";
 import { buildReviewQueueQuery, queuePageSizes, queueQueryKeys } from "./reviewQueueQuery";
@@ -57,7 +58,7 @@ export function ReviewQueuePage()
     const [filtersOpen, setFiltersOpen] = useState(false);
     const orderBy = query?.orderBy ?? "dueAt asc";
     const recovery = useRef("");
-    const [draft, setDraft] = useState(appliedTerm);
+    const [draft, setDraft] = useScopedState(appliedTerm, appliedTerm);
     const [attempt, setAttempt] = useState(0);
     useEffect(() =>
     {
@@ -75,12 +76,6 @@ export function ReviewQueuePage()
     }, []);
     const [selection, setSelection] = useState<{ key: string; ids: string[] }>({ key: "", ids: [] });
     const retryIds = useRef<{ scope: string; ids: string[] } | null>(null);
-    const [state, setState] = useState<IQueueState | null>(null);
-
-    useEffect(() =>
-    {
-        setDraft(appliedTerm);
-    }, [appliedTerm]);
 
     const commitSearch = useCallback((value: string) =>
     {
@@ -119,6 +114,7 @@ export function ReviewQueuePage()
     }, [draft, appliedTerm, commitSearch]);
 
     const key = `${generation}:${user?.id ?? ""}:${JSON.stringify(query)}:${attempt}`;
+    const [state, setState] = useScopedState<IQueueState | null>(key, null);
     useEffect(() =>
     {
         if (!eligible || !query)
@@ -126,7 +122,6 @@ export function ReviewQueuePage()
             return;
         }
         const controller = new AbortController();
-        setState({ key, result: null, labels: {}, error: null, retry: "none" });
         void searchApprovalTasks(query, controller.signal, generation).then(async (result) =>
         {
             if (controller.signal.aborted)
@@ -194,7 +189,7 @@ export function ReviewQueuePage()
             setState({ key, result: null, labels: {}, error: { key: denied ? "reviews.ReviewQueueIsUnavailable" : "reviews.CouldNotLoadReviewsPleaseTryAgain", cause: failure }, retry: denied ? "none" : "retry" });
         });
         return () => controller.abort();
-    }, [eligible, generation, key, query, setParams]);
+    }, [eligible, generation, key, query, serialized, setParams, setState]);
     const current = eligible && query && draft.trim() === appliedTerm && state?.key === key ? state : null;
     const selectedIds = selection.key === key ? selection.ids : [];
     const selectedTasks = current?.result?.items.filter((task) => selectedIds.includes(task.id) && task.canCurrentUserDecide && task.status === "ACTIONABLE") ?? [];
@@ -319,7 +314,37 @@ export function ReviewQueuePage()
 {
  retryIds.current = { scope: `${generation}:${serialized}`, ids }; setAttempt((value) => value + 1);
 }} />
-            {query && <RequestCollection items={current?.result?.items ?? []} pagination={current?.result?.pagination ?? null} loading={!current || (!current.result && !current.error)} error={formatMessageFailure(current?.error, locale)} columns={[t("incoming.select"), t("reviews.Request"), t("reviews.Stage"), t("reviews.Status"), t("reviews.AssignedReviewer"), t("reviews.Due")]} loadingMessage={t("reviews.LoadingReviews")} emptyMessage={filtered ? t("reviews.NoReviewsMatchYourFilters") : t("reviews.NoReviewsAssigned")} onRetry={onRetry} emptyAction={filtered ? <Button onClick={clearFilters}>{t("reviews.ResetFilters")}</Button> : undefined} mobileSortHeader sort={{ orderBy, fields: { [t("reviews.Request")]: "requestNumber", [t("reviews.Stage")]: "stageNumber", [t("reviews.Due")]: "dueAt" }, onChange: (value) => update("sort", value) }} pageSize={{ value: query?.pageSize ?? 20, options: queuePageSizes, onChange: (value) => update("pageSize", value) }} onPageChange={applyPage} renderDesktopRow={(task) => <><td className="p-3">{checkbox(task)}</td><td className="p-3">{taskLink(task)}<div>{description(task)}</div></td><td className="p-3">{task.stageNumber}</td><td className="p-3"><StatusBadge status={task.status} /></td><td className="p-3">{assignmentLabel(task)}</td><td className="p-3">{formatDueLabel(task, locale)} {task.status === "ACTIONABLE" && task.dueAt && new Date(task.dueAt).getTime() <= Date.now() && <OverdueBadge />}</td></>} renderMobileCard={(task) => <div className="space-y-1 wrap-anywhere"><label className="flex items-center gap-2">{checkbox(task)}<span>{t("incoming.selectTask")}</span></label>{taskLink(task)}<p>{description(task)}</p><p>{t("reviews.Stage")} {task.stageNumber} · <StatusBadge status={task.status} /></p><p>{assignmentLabel(task)}</p><p>{formatDueLabel(task, locale)} {task.status === "ACTIONABLE" && task.dueAt && new Date(task.dueAt).getTime() <= Date.now() && <OverdueBadge />}</p></div>} />}
+            {query && <RequestCollection items={current?.result?.items ?? []} pagination={current?.result?.pagination ?? null} loading={!current || (!current.result && !current.error)} error={formatMessageFailure(current?.error, locale)} columns={[t("incoming.select"), t("reviews.Request"), t("reviews.Stage"), t("reviews.Status"), t("reviews.AssignedReviewer"), t("reviews.Due")]} loadingMessage={t("reviews.LoadingReviews")} emptyMessage={filtered ? t("reviews.NoReviewsMatchYourFilters") : t("reviews.NoReviewsAssigned")} onRetry={onRetry} emptyAction={filtered ? <Button onClick={clearFilters}>{t("reviews.ResetFilters")}</Button> : undefined} mobileSortHeader sort={{ orderBy, fields: { [t("reviews.Request")]: "requestNumber", [t("reviews.Stage")]: "stageNumber", [t("reviews.Due")]: "dueAt" }, onChange: (value) => update("sort", value) }} pageSize={{ value: query?.pageSize ?? 20, options: queuePageSizes, onChange: (value) => update("pageSize", value) }} onPageChange={applyPage} renderDesktopRow={(task) => <><td className="p-3">{checkbox(task)}</td><td className="p-3">{taskLink(task)}<div>{description(task)}</div></td><td className="p-3">{task.stageNumber}</td><td className="p-3"><StatusBadge status={task.status} /></td><td className="p-3">{assignmentLabel(task)}</td><td className="p-3">{formatDueLabel(task, locale)} {task.status === "ACTIONABLE" && task.dueAt && <TaskDeadline dueAt={task.dueAt} />}</td></>} renderMobileCard={(task) => <div className="space-y-1 wrap-anywhere"><label className="flex items-center gap-2">{checkbox(task)}<span>{t("incoming.selectTask")}</span></label>{taskLink(task)}<p>{description(task)}</p><p>{t("reviews.Stage")} {task.stageNumber} · <StatusBadge status={task.status} /></p><p>{assignmentLabel(task)}</p><p>{formatDueLabel(task, locale)} {task.status === "ACTIONABLE" && task.dueAt && <TaskDeadline dueAt={task.dueAt} />}</p></div>} />}
         </>}
     </div>;
+}
+
+interface ITaskDeadlineProps
+{
+    dueAt: string;
+}
+
+function TaskDeadline({ dueAt }: ITaskDeadlineProps)
+{
+    const deadline = Date.parse(dueAt);
+    const subscribe = useCallback((notify: () => void) =>
+    {
+        let timer: number | undefined;
+        function schedule()
+        {
+            const remaining = deadline - Date.now();
+            if (remaining > 0)
+            {
+                timer = window.setTimeout(schedule, Math.min(remaining, 2147483647));
+            }
+            else
+            {
+                notify();
+            }
+        }
+        schedule();
+        return () => window.clearTimeout(timer);
+    }, [deadline]);
+    const overdue = useSyncExternalStore(subscribe, () => deadline <= Date.now(), () => false);
+    return overdue ? <OverdueBadge /> : null;
 }

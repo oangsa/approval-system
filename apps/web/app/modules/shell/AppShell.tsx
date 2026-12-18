@@ -64,6 +64,7 @@ export function AppShell({ children }: IAppShellProps)
     {
         if (!drawerOpen) return;
         const panel = drawerPanel.current;
+        const trigger = drawerTrigger.current;
         panel?.showModal();
         panel?.querySelector<HTMLElement>("a")?.focus();
         function onResize()
@@ -75,7 +76,7 @@ export function AppShell({ children }: IAppShellProps)
         {
             window.removeEventListener("resize", onResize);
             panel?.close();
-            drawerTrigger.current?.focus();
+            trigger?.focus();
         };
     }, [drawerOpen]);
     useEffect(() =>

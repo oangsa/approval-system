@@ -4,7 +4,6 @@ import {
     type IPrivateObjectStorage,
 } from "../../Domains/Requests/AttachmentPorts";
 
-const BACKOFF_SCHEDULE_MINUTES = [1, 2, 4, 8, 16, 32, 60, 60, 60] as const;
 const DEFAULT_BATCH_SIZE = 50;
 const DEFAULT_RECONCILE_LIMIT = 100;
 const DEFAULT_LEASE_DURATION_MS = 5 * 60 * 1000;
@@ -27,21 +26,6 @@ export interface IAttachmentCleanupRunSummary
     retriedJobs: number;
     failedJobs: number;
     staleClaims: number;
-}
-
-/**
- * Computes exponential backoff delay in minutes before the next cleanup retry:
- * [1, 2, 4, 8, 16, 32, 60, 60, 60] for attempts 1..9 before terminal FAILED on attempt 10.
- */
-export function ComputeCleanupBackoffMinutes(attemptCount: number): number
-{
-    if (!Number.isInteger(attemptCount) || attemptCount <= 1)
-    {
-        return BACKOFF_SCHEDULE_MINUTES[0];
-    }
-
-    const index = Math.min(attemptCount - 1, BACKOFF_SCHEDULE_MINUTES.length - 1);
-    return BACKOFF_SCHEDULE_MINUTES[index]!;
 }
 
 function sanitizeCleanupError(error: unknown, storageKey: string): string

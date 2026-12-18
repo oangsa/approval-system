@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, lte, or, sql } from "drizzle-orm";
-import { ComputeCleanupBackoffMinutes } from "../../../Applications/Requests/AttachmentCleanupWorker";
+import { computeCleanupBackoffMinutes } from "../../../Domains/Requests/AttachmentRules";
 import type {
     CleanupJobFailureOutcome,
     IAttachmentCleanupRepository,
@@ -340,7 +340,7 @@ export class AttachmentCleanupRepository implements IAttachmentCleanupRepository
                 return "FAILED";
             }
 
-            const delayMinutes = ComputeCleanupBackoffMinutes(nextAttemptCount);
+            const delayMinutes = computeCleanupBackoffMinutes(nextAttemptCount);
             const nextAttemptAt = new Date(now.getTime() + delayMinutes * 60_000);
             await tx
                 .update(attachmentCleanupJobs)

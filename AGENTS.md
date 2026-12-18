@@ -1,155 +1,122 @@
 # AGENTS.md
 
+## Deterministic Checks First
+
+- `npm run check` (`typecheck`, `lint`, `test`, `build`) is the authoritative gate for formatting (Allman braces, semicolons, double quotes), `no-explicit-any`, `I`-prefixed interfaces, PascalCase classes/class methods, React Hooks safety, Clean Architecture import boundaries, `packages/contracts` isolation, raw `fetch()` containment, thin route hooks, `components/ui/*` isolation, auth browser-storage bans, raw `setInterval` bans, and non-Lucide icon library bans.
+- When a check fails, fix the underlying code or architecture. Never silence checks with `eslint-disable`, `@ts-expect-error`, `as any`, or workaround comments.
+
 ## Tech Stack
 
-> **D-01:** [Owner-approved runtime/toolchain amendment](https://github.com/oangsa/approval-system/issues/1), 2026-11-05. Node.js/npm supersedes the earlier runtime choice; product features, business requirements, ownership and estimates remain unchanged.
-
-- **Repository:** Monorepo using npm Workspaces; one root `AGENTS.md` and one root `package-lock.json`.
-- **Language / runtime:** TypeScript throughout; Node.js 24 runtime and npm for workspace management and scripts.
-- **Frontend:** React Router 7 Framework Mode (`ssr: true`), React, TypeScript, shadcn/ui, Tailwind CSS.
-- **Rendering:** SSR for public pages; client-side data loading and hydrated, SPA-style navigation for authenticated pages. Do not assume `ssr: true` disables SSR per route.
-- **Frontend architecture:** Feature-based modular structure with thin route modules, reusable UI components, and dedicated API/service layers.
-- **Backend:** Elysia on Node.js 24 through `@elysia/node`, using OOP and Clean Architecture.
+- **Repository:** Monorepo using npm Workspaces (`apps/*`, `packages/*`), one root `AGENTS.md`, and one root `package-lock.json`. Do not create nested `AGENTS.md` files.
+- **Language / runtime:** Strict TypeScript throughout; Node.js 24 and npm for workspace management and scripts.
+- **Frontend:** React Router 7 Framework Mode (`ssr: true`), React, TypeScript, shadcn/ui, Tailwind CSS, Lucide icons (`lucide-react`).
+- **Rendering:** SSR for public pages; client-side data loading and hydrated SPA-style navigation for authenticated pages. Do not assume `ssr: true` disables SSR per route.
+- **Frontend architecture:** Feature-based modular structure with thin route modules (`app/routes/`), feature modules (`app/modules/`), reusable UI components (`app/components/`), API transport (`app/api/`), and service orchestration (`app/services/`).
+- **Backend:** Elysia on Node.js 24 (`@elysia/node`), OOP, and Clean Architecture.
 - **Persistence:** PostgreSQL with Drizzle ORM and versioned migrations.
 - **Shared contracts:** One `packages/contracts` workspace package using Zod schemas and inferred TypeScript types.
-- **Authentication:** Email + application password (no OAuth); access JWT and rotating refresh token stored in an HttpOnly cookie.
-- **Testing:** Vitest for unit, API, contract and real-PostgreSQL integration tests; Playwright for browser E2E.
+- **Authentication:** Email + application password (no OAuth); access JWT in memory and rotating refresh token in an HttpOnly cookie.
+- **Testing:** Vitest for unit, API, contract, and real-PostgreSQL integration tests; Playwright for browser E2E.
 - **Delivery:** Docker, GitHub Actions CI/CD, and deployment to Google Cloud Platform.
 
-## General Rules
+## Engineering Knowledge Base
 
-- Follow this single root `AGENTS.md` for every workspace package. Do not create nested `AGENTS.md` files.
-- All required specifications are in `docs/specs/`. Read the relevant requirements, design, API, UI, test, and traceability specifications there before implementation.
-- For Lab 5 work, read and use the handout, student guide, and starter-kit examples in `examples/Lab-5/` before planning or implementation. Extract `02_lab5-starter-kit.zip` locally when needed, preferably outside the repository (for example under `/tmp`); do not commit extracted copies. Adapt the examples to this repository’s approved Node.js/npm, React Router SSR, Elysia, and Drizzle stack rather than copying reference-stack assumptions. Follow the Lab 5 handout if the guide or starter kit disagrees, and preserve frozen product/API/UI contracts and this repository’s branch workflow.
-- Read the applicable shared guidelines before related work:
-  - [Styling contract](docs/specs/generics/styling-contract.md) for UI styling, tokens, shared layouts, responsive behavior, accessibility, themes, and localization.
-  - [Lookup table guideline](docs/specs/generics/lookup-table-guideline.md) for server-backed record pickers, selection behavior, eligibility, and lookup permissions.
-  - [Filter and search guideline](docs/specs/generics/filter-search-guideline.md) for collection queries, filtering, sorting, pagination, and backend QueryBuilder boundaries.
-- These guidelines derive from the authoritative specifications; frozen product/API/UI contracts take precedence. Proposed defaults and unresolved contract gaps do not authorize new endpoints, permissions, or implementation.
-- Keep changes limited to the requested scope. Inspect related code, contracts, tests, and existing patterns before editing; reuse existing abstractions where appropriate.
-- Use strict TypeScript; avoid `any`, duplicated types, dead code, speculative abstractions, and unrelated refactors.
-- Use **PascalCase** for classes, interfaces (prefixed with `I`), React components, and class methods; **camelCase** for ordinary functions, variables, and properties.
-- Use **Allman-style braces** in TypeScript: opening braces on a new line for functions, classes, methods, and control-flow statements. Follow TSX/JSX syntax where required.
-- Keep each module focused and small. Do not introduce a new library, service, or architectural layer when the existing stack can meet the requirement.
-- Prefer reusable, testable implementations over duplicated logic. Preserve existing behavior unless the requested change explicitly changes it.
-- Use **Lucide** icons through `lucide-react` for application UI. Do not substitute other icon libraries or emojis; adapt reference-project icons to Lucide equivalents.
-- Never commit credentials, real tokens, `.env` files containing secrets, or production data. Document configuration through safe examples.
+- Before modifying unfamiliar or high-risk code, check `docs/KNOWLEDGE.md` and load only the matching `docs/knowledge/<domain>.md` files for the touched paths or error symptoms.
+- When fixing a non-trivial bug, follow **Executable First** (add a type, lint rule, DB constraint, or test), then update or consolidate the relevant `docs/knowledge/<domain>.md` entry only if the root cause or trap is not obvious from the check alone.
+
+## Design and Engineering References
+
+- Consult [docs/specs/](docs/specs/) for domain rules, architecture, API and UI design, and test coverage. Keep these living references aligned with owner-approved changes.
+- Use the relevant [shared guidelines](docs/specs/generics/) when working on these areas:
+  - [Styling contract](docs/specs/generics/styling-contract.md) — styling, tokens, shared layouts, responsive behavior, accessibility, themes, and localization.
+  - [Lookup table guideline](docs/specs/generics/lookup-table-guideline.md) — server-backed record pickers, eligibility, lookup permissions.
+  - [Filter and search guideline](docs/specs/generics/filter-search-guideline.md) — collection queries, filtering, sorting, pagination, and backend QueryBuilder boundaries.
+
+## General Engineering Rules
+
+- Keep changes strictly within the requested scope. Inspect related code, contracts, tests, and existing patterns before editing; reuse existing abstractions where appropriate.
+- Avoid duplicated types, dead code, speculative abstractions, and unrelated refactors. Keep each module focused and small.
+- Do not introduce a new library, service, or architectural layer when the existing stack can meet the requirement.
+- Prefer reusable, testable implementations over duplicated logic. Preserve existing behavior unless the requested change explicitly modifies it.
+- **Unlinted naming & UI rules:** Use `PascalCase` for React components and `camelCase` for ordinary functions, variables, and properties. Use `lucide-react` exclusively for application UI icons—never use emojis or substitute other icon libraries; adapt reference icons to Lucide equivalents.
+- **Secrets & config hygiene:** Never commit credentials, real tokens, `.env` files containing secrets, private keys, recovery credentials, or production/personal data. Document configuration through safe `.env.example` files.
 
 ## Frontend Rules — `apps/web`
 
-- Follow React Router 7 Framework Mode conventions; keep route wrappers thin and feature logic under `app/modules/` (or the established feature-module directory).
-- Keep HTTP transport in the API layer and UI-facing request orchestration in the service layer; do not scatter raw `fetch()` calls across components.
-- Use shadcn/ui as **base UI primitives**. Do not modify generated/raw shadcn components to add feature-specific behavior; compose or wrap them in shared/feature components instead.
-- Style with Tailwind CSS; avoid introducing another styling system. Reuse shared components before creating new ones.
-- Include subtle interaction motion for hover/focus feedback, sidebar/drawer changes, and dialog/tab transitions, following the UI specification and styling contract. Use Tailwind transitions by default; optional Motion for React (`motion/react`) is for justified transitions. Respect reduced motion and never delay actions or server-confirmed results.
-- Define TypeScript interfaces for component props. Keep feature-specific state, form behavior, and field mapping in the feature module.
-- Use Zod schemas from `packages/contracts` for shared API data and form validation. Do not maintain a separate, conflicting copy of shared DTOs in the frontend.
-- Keep authenticated pages client-data-driven as agreed; use appropriate loading/hydration fallbacks and prevent sensitive data from leaking into public SSR output.
-- Provide meaningful loading, empty, validation, and error states. Show human-readable labels/codes instead of raw database IDs when practical.
+- Follow React Router 7 Framework Mode conventions; keep route wrappers in `app/routes/` thin and place feature logic, feature state, form behavior, and field mapping under `app/modules/`.
+- Keep HTTP transport in `app/api/` and UI-facing request orchestration in `app/services/`.
+- Treat `app/components/ui/` (shadcn/ui) as unmodified base primitives; compose or wrap them in shared or feature components for feature-specific behavior.
+- Style with Tailwind CSS only; avoid introducing another styling system and reuse shared components before creating new ones.
+- Include subtle interaction motion for hover/focus feedback, sidebar/drawer changes, and dialog/tab transitions per the UI spec and styling contract. Use Tailwind transitions by default; use `motion/react` only when justified. Respect reduced motion and never delay actions or server-confirmed results.
+- Define `I`-prefixed TypeScript interfaces for component props.
+- Use Zod schemas from `packages/contracts` for shared API data and form validation; do not maintain conflicting frontend DTO copies.
+- Keep authenticated pages client-data-driven with appropriate loading and hydration fallbacks, and prevent sensitive data from leaking into public SSR output.
+- Provide meaningful loading, empty, validation, and error states. Display human-readable labels/codes instead of raw database IDs when practical.
 
 ## Backend Rules — `apps/api`
 
-- Preserve Clean Architecture dependency direction: **Presentation → Application → Domain**, with **Infrastructure implementing inner-layer interfaces**.
-- **Domain:** entities, value objects, business rules, domain errors, and repository contracts. Do not import Elysia, Drizzle, HTTP, or database-driver code into Domain.
-- **Application:** use cases and orchestration through interfaces. Keep HTTP and SQL concerns outside application services.
-- **Infrastructure:** Drizzle schema, migrations, database connections, and repository implementations. Do not put domain decisions in repositories.
-- **Presentation:** Elysia routes/controllers, authentication middleware, Zod request/response validation, and exception-to-HTTP mapping. Keep controllers thin.
-- Enforce authentication, role/record authorization, ownership restrictions, and all workflow transitions on the server; never trust UI visibility or client-supplied identities as authorization.
-- Use database transactions for related state changes and audit records. Handle concurrent decisions, stale updates, and retries without duplicate or partial effects.
+- Preserve Clean Architecture direction (`Presentations -> Applications -> Domains`, with `Infrastructures` implementing `Domains` ports) and layer responsibilities:
+  - **Domains:** entities, value objects, business rules, domain errors, and port/repository contracts.
+  - **Applications:** use cases and orchestration through Domain ports; keep HTTP and SQL concerns outside services.
+  - **Infrastructures:** Drizzle schema, migrations, database connections, and repository/adapter implementations; do not put domain decisions in repositories.
+  - **Presentations:** thin Elysia routes/controllers, authentication middleware, Zod request/response validation, and exception-to-HTTP mapping.
+- Enforce authentication, role/record authorization, ownership restrictions, and all workflow transitions server-side; never trust UI visibility or client-supplied identities.
+- Use database transactions for related state changes and audit records. Handle concurrent decisions, stale updates, and retries atomically without duplicate or partial effects.
 - Use descriptive names and aliases for joined query fields; avoid ambiguous abbreviations.
-- Change Drizzle schema only through intentional, reviewed schema changes with migrations. Do not edit generated migration files casually or overwrite existing data.
-- Hash application passwords securely. Rotate and revoke refresh tokens correctly; never expose refresh tokens to browser JavaScript or store them in localStorage.
+- Change Drizzle schema only through intentional, reviewed schema changes with migrations. Never casually edit generated migration files or overwrite existing data.
+- Hash application passwords securely. Rotate and revoke refresh tokens properly; never expose refresh tokens to browser JavaScript.
 
 ## Shared Contract Rules — `packages/contracts`
 
-- Define shared HTTP request/response and validation schemas in Zod once; infer TypeScript types from those schemas.
-- Both `apps/web` and `apps/api` must consume the same published workspace contracts. Avoid circular dependencies and importing application code into this package.
-- Keep `packages/contracts` free from React, Elysia, Drizzle, database operations, and environment-specific code.
-- Shared validation checks transport data shape and constraints; domain-specific authorization and state rules belong in the backend Domain/Application layers.
-- Treat breaking contract changes as coordinated updates to frontend, backend, and relevant tests in the same reviewed change.
+- Define shared HTTP request/response and validation schemas once in Zod; infer TypeScript types from them.
+- Both `apps/web` and `apps/api` must consume the same workspace contracts without circular dependencies.
+- Shared validation covers transport shape and constraints only; domain authorization and state rules belong in backend `Domains` and `Applications`.
+- Treat breaking contract changes as coordinated updates across frontend, backend, and tests in the same reviewed change.
 
-## Testing and Git Rules
+## Testing & Verification
 
-- Write or update meaningful automated tests for changed behavior, business rules, authorization, persistence, and relevant error cases. Do not remove, skip, or weaken tests to make a change appear successful.
-- Run applicable typecheck, lint, build, and tests before reporting completion; report actual results and any failures or skipped checks accurately.
-- Follow GitHub Issues and the branch workflow below, with teammate review for each pull request and release review before merging to `main`.
-- Keep pull requests scoped and reviewable. Coordinate changes to shared contracts, migrations, workspace configuration, and lockfiles.
-- Keep requirements, design, acceptance criteria, and test specifications versioned before implementation when required by the course; preserve traceability to implemented changes and actual verification.
-
-## AI Assistance Records
-
-- Agents must record each user prompt and a reflection/output in the root `ai_use.md` under the relevant issue using the format below.
-- Replace `{number}` with the issue number and `@github_user` with the requesting user's GitHub handle. Preserve the exact user prompt verbatim in `{EXACT_USER_PROMPT}` and describe the work performed in `{WHAT YOU DID}`.
-- Append new records without changing or removing any existing `ai_use.md` content.
-
-```text
-## Issue #{number} assistance
-
-@github_user
-prompt: {EXACT_USER_PROMPT}
-reflection/output: {WHAT YOU DID}
-```
+- Use [the feature map](docs/feature-map.md) to run targeted verification for each touched flow.
+- Follow its `STANDARD` or `HIGH` review checklist and report evidence paths.
+- Write or update meaningful automated tests for changed behavior, business rules, authorization, persistence, and error cases. Never remove, skip, or weaken tests to make a change appear successful.
+- Run applicable typecheck, lint, build, and tests before reporting completion; report exact results, failures, and skipped checks accurately.
+- Keep PRs scoped and reviewable. Coordinate changes to shared contracts, migrations, workspace configuration, and lockfiles.
 
 ## Branch Workflow
 
-- **`main`:** The primary and production branch. It receives the final reviewed release from `dev` through a pull request.
-- **`dev`:** The development integration branch and final test/buffer stage before `main`. Do not develop on it or push changes directly to it; changes arrive through reviewed pull requests from `sprint-x-staging`.
-- **`sprint-x-staging`:** The sprint staging/integration branch, where `x` is the sprint number. It collects reviewed development work before promotion to `dev`.
-- **`feature/<name>`, `chore/<name>`, `fix/<name>`:** The actual development branches. Choose the prefix matching the work: new behavior, maintenance, or defect correction.
-- Promote changes in this order without skipping stages. Each transition requires a reviewed pull request and merge:
+- Develop on `feature/<name>`, `chore/<name>`, or `fix/<name>`. Open a PR to integrate changes into `dev`, then a release PR from `dev` to `main`.
+- Require owner review and passing CI gates (`npm run check`, PostgreSQL integration tests, and Playwright E2E) before merging into either branch. Never push directly to `dev` or `main`.
 
 ```text
-feature/xyz (or chore/<name>, fix/<name>)
-  -> PR -> sprint-x-staging
+feature/<name> | chore/<name> | fix/<name>
   -> PR -> dev
   -> PR -> main
 ```
 
 ## Scoped Atomic Commit Convention
 
-Every manually authored source/history commit in this Workflow and Approval System repository MUST use a single-line subject in this format:
+Every manually authored commit MUST use a single-line subject: `<type>(<scope>): <short message>`.
 
-```text
-<type>(<scope>): <short message>
-```
+| Approved type | Intended change |
+|---|---|
+| `feat` | New application or API behavior |
+| `fix` | Defect correction, including regressions and hotfixes |
+| `docs` | Documentation or contract wording |
+| `chore` | Dependencies and general non-feature maintenance |
+| `refactor` | Behavior-preserving internal restructuring |
+| `test` | Tests without changing product behavior |
+| `perf` | Performance optimization without intended behavior change |
+| `ci` | CI/CD pipelines and automation configuration |
+| `revert` | Revert a prior commit or bounded change |
 
-Only the following types are approved:
+**Mandatory commit boundaries:**
 
-| Approved type | Intended change | Example |
-|---|---|---|
-| `feat` | New application or API behavior | `feat(approvals): add approval decision validation` |
-| `fix` | Defect correction, including regressions and hotfixes | `fix(workflow): prevent duplicate transitions` |
-| `docs` | Documentation or contract wording | `docs(api): clarify health response contract` |
-| `chore` | Dependencies and general non-feature maintenance | `chore(deps): update dependency lockfile` |
-| `refactor` | Behavior-preserving internal restructuring | `refactor(api): extract error response mapping` |
-| `test` | Tests without changing product behavior | `test(database): cover unsafe target rejection` |
-| `perf` | Performance optimization without intended behavior change | `perf(requests): reduce list query overhead` |
-| `ci` | CI/CD pipelines and automation configuration | `ci(pipeline): add contract validation gate` |
-| `revert` | Revert a prior commit or bounded change | `revert(api): undo unsafe response caching` |
-
-**Commit boundaries (mandatory):**
-
-1. **No bulk commits:** split unrelated changes by purpose and scope. Do not commit a complete milestone as one large change merely to save review time. Each commit SHOULD be independently understandable and, where feasible, independently reversible.
-2. **One coherent intent per commit:** a single feature or fix MAY span Domain, Application, Infrastructure, Presentation, UI, and its tests when those changes implement one cohesive behavior. Atomic does not mean one file or one layer. Avoid unrelated formatting, refactors, generated artifacts, or bug fixes in the same commit; include required generated files only with the change that produces them.
-3. **Meaningful scope required:** use a stable lowercase, kebab-case domain/component name, such as `auth`, `workflow`, `requests`, `approvals`, `database`, `contracts`, `api`, `ui`, `deps`, `pipeline`, `release`, or `docs`. Choose the primary affected subsystem. Do not use catch-all scopes such as `all`, `misc`, or `core` for unrelated edits.
-4. **Short message:** write an English, imperative, descriptive subject using verbs such as `add`, `prevent`, `extract`, `document`, or `configure`. Target at most 72 characters for the complete subject, with no trailing period. Do not use a broad subject to hide unrelated changes.
-5. **Stage deliberately:** review unstaged and staged diffs; stage only files/hunks belonging to the intent, for example with `git add -p`, then inspect `git diff --cached` before committing. Never commit secrets, local environment configuration, private keys, recovery credentials, personal or customer information, or generated data dumps.
-6. **Tests belong with their behavior:** include directly related tests/fixtures in implementation and fix commits when practical. Test-only changes SHOULD use `test(<scope>)`; behavior-changing bug fixes SHOULD use `fix(<scope>)` with a regression test when practical. Pipeline-only changes SHOULD use `ci(<scope>)`.
-7. **Approved types are exhaustive:** use ONLY `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `perf`, `ci`, or `revert`. Types such as `style` and `build` are not approved; classify accurately under an approved type or request an owner decision if none fits. Reverts MUST identify reverted commits in the body when possible while retaining the scoped subject format.
-8. **Merge and release operations:** Git-generated merge subjects, immutable release tag annotations, and automated version metadata are tooling records, not exceptions for manually authored work. Release authorization is separate from commit wording: no commit subject may by itself authorize or trigger production publication.
-9. **Efficient review:** multiple scoped commits may belong to one feature pull request or milestone. This convention does not require a separate PR for every commit or a mandatory commit-message GitHub rule. Preserve the existing issue, teammate-review, staging/integration, release-review, and traceability requirements; commits remain smaller than milestones.
-10. **Authority:** this convention governs how to write future commits; it does not authorize committing, amending/rebasing history, pushing, or publishing. Obtain separate explicit user authorization for those operations. Authorized source/configuration/documentation edits remain permitted without implying authorization to record or publish them.
-
-Example: one foundation milestone split into scoped commits:
-
-```text
-chore(workspaces): configure npm workspace packages
-chore(api): configure Elysia Node runtime
-chore(ui): configure React Router SSR foundation
-test(contracts): verify shared health response schema
-test(database): guard isolated PostgreSQL targets
-ci(pipeline): run workspace verification
-docs(setup): document local development commands
-```
-
-These subject examples describe commit organization only; they do not authorize implementing future business features.
+1. **No bulk commits:** Split unrelated changes by purpose and scope. Each commit should be independently understandable and, where feasible, reversible.
+2. **One coherent intent per commit:** One feature or fix may span Domain, Application, Infrastructure, Presentation, UI, and its tests if it implements a single cohesive behavior. Exclude unrelated formatting, refactors, bug fixes, or generated artifacts not produced by the change.
+3. **Meaningful scope:** Use a stable lowercase kebab-case subsystem name (e.g., `auth`, `workflow`, `requests`, `approvals`, `database`, `contracts`, `api`, `ui`, `deps`, `pipeline`, `release`, `docs`). Never use catch-all scopes (`all`, `misc`, `core`).
+4. **Subject wording:** English, imperative mood (e.g., `add`, `prevent`, `extract`, `document`, `configure`), max 72 characters total, no trailing period, and no vague umbrella wording.
+5. **Deliberate staging:** Review diffs and stage only files/hunks belonging to the commit intent (`git add -p`, inspect `git diff --cached`). Never commit secrets, local `.env` files, private keys, recovery credentials, personal/customer data, or generated dumps.
+6. **Tests with behavior:** Include directly related tests/fixtures with implementation and fix commits when practical. Use `test(<scope>)` for test-only changes, `fix(<scope>)` with a regression test for behavior-changing fixes, and `ci(<scope>)` for pipeline-only changes.
+7. **Exhaustive types & reverts:** Use ONLY the 9 approved types above (`style` and `build` are not approved; request an owner decision if none fits). `revert(...)` commits must identify the reverted commit(s) in the body when possible.
+8. **Merge and release operations:** Git-generated merge commits, immutable release tag annotations, and automated version metadata are tooling records, not exceptions for manually authored commits. Commit wording never authorizes or triggers production publication.
+9. **Efficient review:** Group related scoped commits in one PR when they serve the same purpose.
+10. **Authorization:** This convention governs wording only; it never authorizes committing, amending, rebasing, pushing, or publishing. Always obtain separate explicit user authorization first.

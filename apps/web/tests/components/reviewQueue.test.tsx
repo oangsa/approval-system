@@ -275,3 +275,26 @@ test("queue refresh preserves the confirmed tasks and an account switch clears t
     expect(await screen.findByText("Direct assignment · Reviewer")).toBeVisible();
     expect(screen.queryByText("Approve 1 selected tasks?")).not.toBeInTheDocument();
 });
+
+test("shows the overdue badge at the deadline without another search", async () =>
+{
+    vi.useFakeTimers();
+    try
+    {
+        const dueAt = new Date(Date.now() + 1000).toISOString();
+        vi.mocked(searchApprovalTasks).mockResolvedValue({ ...page, items: [{ ...task, dueAt }] });
+        vi.mocked(requestApi.read).mockResolvedValue(detail("Due soon", "REQ-1"));
+        const view = show();
+        await act(() => vi.advanceTimersByTimeAsync(999));
+        expect(screen.getByText(/Due soon/)).toBeInTheDocument();
+        expect(screen.queryByText("Overdue")).toBeNull();
+        await act(() => vi.advanceTimersByTimeAsync(1));
+        expect(screen.getByText("Overdue")).toBeInTheDocument();
+        expect(searchApprovalTasks).toHaveBeenCalledTimes(1);
+        view.unmount();
+    }
+    finally
+    {
+        vi.useRealTimers();
+    }
+});

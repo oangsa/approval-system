@@ -1,3 +1,4 @@
+import { useScopedState } from "~/lib/useScopedState";
 import { UrlParameterNotice } from "~/components/navigation/UrlParameterNotice";
 import { useRecoverableSearchParams } from "~/components/navigation/useRecoverableSearchParams";
 import { CollectionSearchField } from "~/components/collections/CollectionSearchField";
@@ -66,14 +67,10 @@ export function EscalationsPage({ navigationPending }: IEscalationsPageProps)
         activeController.current?.abort();
         return () => activeController.current?.abort();
     }, [key, admin, navigationPending]);
-    const [selected, setSelected] = useState<AdminApprovalTaskSummary | null>(null);
     const [reviewer, setReviewer] = useState<DelegationCandidate | null>(null);
-    const [term, setTerm] = useState(params.get("search") ?? "");
-    useEffect(() =>
-    {
-        setTerm(params.get("search") ?? "");
-        setSelected(null);
-    }, [locationKey, params]);
+    const loadScope = JSON.stringify([locationKey, serialized]);
+    const [term, setTerm] = useScopedState(loadScope, params.get("search") ?? "");
+    const [selected, setSelected] = useScopedState<AdminApprovalTaskSummary | null>(loadScope, null);
     useEffect(() =>
     {
         if (!admin)

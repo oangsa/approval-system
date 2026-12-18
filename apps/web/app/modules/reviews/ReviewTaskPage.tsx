@@ -1,3 +1,4 @@
+import { useScopedState } from "~/lib/useScopedState";
 import type { DecisionRequest } from "@workflow/contracts";
 import { useI18n } from "~/lib/i18n";
 import { approverSlotLabel } from "~/modules/requests/requestPresentation";
@@ -41,14 +42,13 @@ export function ReviewTaskPage()
     const [acceptedScope, setAcceptedScope] = useState("");
     const scope = `${generation}:${user?.id}:${taskId}`;
     const [attempt, setAttempt] = useState(0);
-    const [state, setState] = useState<IState | null>(null);
     const eligible = status === "authenticated" && !!user;
     const key = `${generation}:${user?.id ?? ""}:${taskId ?? ""}:${attempt}`;
+    const [state, setState] = useScopedState<IState | null>(key, null);
     useEffect(() =>
     {
         if (!eligible || !taskId) return;
         const controller = new AbortController();
-        setState({ key, result: null });
         void readApprovalTaskResult(taskId, controller.signal, generation).then((result) =>
         {
             if (!controller.signal.aborted) setState({ key, result });
@@ -62,7 +62,7 @@ export function ReviewTaskPage()
             }
         });
         return () => controller.abort();
-    }, [eligible, taskId, generation, key]);
+    }, [eligible, taskId, generation, key, setState]);
     const current = eligible && state?.key === key ? state : null;
     const result = current?.result;
     const slots = result?.detail?.currentApprovers.filter((slot) => slot.stageNumber === result.detail?.currentStageNumber) ?? [];

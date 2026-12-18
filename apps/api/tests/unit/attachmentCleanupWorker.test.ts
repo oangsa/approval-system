@@ -1,7 +1,7 @@
+import { computeCleanupBackoffMinutes } from "../../src/Domains/Requests/AttachmentRules";
 import { describe, expect, it, vi } from "vitest";
 import {
     AttachmentCleanupWorker,
-    ComputeCleanupBackoffMinutes,
 } from "../../src/Applications/Requests/AttachmentCleanupWorker";
 import {
     PrivateObjectStorageError,
@@ -19,7 +19,7 @@ describe("AttachmentCleanupWorker", () =>
         const delays = [1, 2, 4, 8, 16, 32, 60, 60, 60];
         for (let attempt = 1; attempt <= 9; attempt++)
         {
-            expect(ComputeCleanupBackoffMinutes(attempt)).toBe(delays[attempt - 1]);
+            expect(computeCleanupBackoffMinutes(attempt)).toBe(delays[attempt - 1]);
         }
 
         const jobOnTenthAttempt: IClaimedCleanupJob = {

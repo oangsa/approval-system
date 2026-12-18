@@ -1,3 +1,4 @@
+import { useScopedState } from "~/lib/useScopedState";
 import { FeedbackNotice } from "~/components/feedback/FeedbackNotice";
 import { UrlParameterNotice } from "~/components/navigation/UrlParameterNotice";
 import { dateRangeParams, useRecoverableSearchParams } from "~/components/navigation/useRecoverableSearchParams";
@@ -33,17 +34,15 @@ export function ReportsPage()
     const scopePrefix = `${generation}:${user?.id ?? ""}:${[...(user?.roles ?? [])].sort().join(",")}:${user?.department?.id ?? ""}:${labelLocale ?? ""}:`;
     const scope = scopePrefix + serialized;
     const [attempt, setAttempt] = useState(0);
+    const [pdfState, setPdfState] = useScopedState<{ scope: string; downloading: boolean; error?: unknown } | null>(scope, null);
+    const [state, setState] = useScopedState<{ scope: string; attempt: number; result?: Awaited<ReturnType<typeof searchReports>>; error?: unknown } | null>(scope, null);
     const [open, setOpen] = useState(false);
-    const [state, setState] = useState<{ scope: string; attempt: number; result?: Awaited<ReturnType<typeof searchReports>>; error?: unknown } | null>(null);
-    const [pdfState, setPdfState] = useState<{ scope: string; downloading: boolean; error?: unknown } | null>(null);
-    const [term, setTerm] = useState(params.get("search") ?? "");
+    const [term, setTerm] = useScopedState(serialized, params.get("search") ?? "");
     const recovered = useRef("");
     const pdfAbortRef = useRef<AbortController | null>(null);
     const pdfAttemptRef = useRef(0);
-    useEffect(() => setTerm(params.get("search") ?? ""), [serialized]);
     useEffect(() =>
     {
-        setPdfState(null);
         return () =>
         {
             pdfAttemptRef.current += 1;
@@ -55,7 +54,6 @@ export function ReportsPage()
     {
         if (!query || !user) return;
         const controller = new AbortController();
-        setState((previous) => previous?.scope === scope && previous.attempt === attempt ? null : previous);
         searchReports(query, controller.signal, generation, labelLocale).then((result) =>
         {
             if (controller.signal.aborted) return;
@@ -74,7 +72,7 @@ export function ReportsPage()
  if (!controller.signal.aborted) setState({ scope, attempt, error });
 });
         return () => controller.abort();
-    }, [query, generation, scope, scopePrefix, serialized, attempt, setParams, user, labelLocale]);
+    }, [query, generation, scope, scopePrefix, serialized, attempt, setParams, user, labelLocale, setState]);
     function update(key: string, value: string)
     {
         const next = new URLSearchParams(serialized);

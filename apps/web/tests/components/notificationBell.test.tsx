@@ -61,10 +61,11 @@ const originalVisibility = Object.getOwnPropertyDescriptor(document, "visibility
 function ReadStateProbe()
 {
     const notifications = useNotifications();
+    const { loadInbox } = notifications;
     useEffect(() =>
     {
-        notifications.loadInbox({ filter: "all", pageNumber: 1, pageSize: 20 });
-    }, [notifications.loadInbox]);
+        loadInbox({ filter: "all", pageNumber: 1, pageSize: 20 });
+    }, [loadInbox]);
     return <div>
         <span data-testid="state">{JSON.stringify({ count: notifications.unreadCount, items: notifications.inboxItems, preview: notifications.previewItems, busy: notifications.markingAll, error: notifications.inboxError, bellError: notifications.error })}</span>
         <button onClick={() => void notifications.markAllRead()}>Mark all</button>
